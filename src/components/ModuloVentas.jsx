@@ -37,6 +37,15 @@ const coincidePlataforma = (platMatriz = "", platElegida = "") => {
   const b = normalizarPlat(platElegida);
   if (!a || !b) return false;
   if (a === b) return true;
+
+  // Evita que "Spotify (Invitación)" se cruce con "Spotify (Asignada)" o viceversa
+  const varA = a.match(/\(([^)]+)\)/)?.[1] || "";
+  const varB = b.match(/\(([^)]+)\)/)?.[1] || "";
+  if (varA && varB && varA !== varB) return false;
+  if ((varA.includes("invit") && !varB.includes("invit")) || (!varA.includes("invit") && varB.includes("invit"))) {
+    return false;
+  }
+
   if (a.includes(b) || b.includes(a)) return true;
   if ((a.includes("disney") && b.includes("disney")) || (a.includes("espn") && b.includes("espn"))) return true;
   if ((a.includes("prime") && b.includes("prime")) || (a.includes("amazon") && b.includes("prime"))) return true;
