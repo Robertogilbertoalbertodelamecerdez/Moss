@@ -5,7 +5,8 @@ import {
   PLATAFORMAS,
   formatearFechaDMA,
   obtenerFechaBoliviaISO,
-  sumarDiasBoliviaISO
+  sumarDiasBoliviaISO,
+  extraerFechaLocalISO
 } from "@/config";
 import { extraerDatosProveedor } from "@/utils/extractorProveedor";
 import { generarMensajeEntrega, enviarWhatsappDirecto } from "@/utils/mensajesMoss";
@@ -25,6 +26,41 @@ import {
   ShieldCheck,
   FileText
 } from "lucide-react";
+
+const normalizarPlat = (txt = "") =>
+  String(txt || "")
+    .toLowerCase()
+    .replace(/\s+/g, " ")
+    .trim();
+
+const coincidePlataforma = (platMatriz = "", platElegida = "") => {
+  const a = normalizarPlat(platMatriz);
+  const b = normalizarPlat(platElegida);
+  if (!a || !b) return false;
+  if (a === b) return true;
+  if (a.includes(b) || b.includes(a)) return true;
+  if ((a.includes("disney") && b.includes("disney")) || (a.includes("espn") && b.includes("espn"))) return true;
+  if ((a.includes("prime") && b.includes("prime")) || (a.includes("amazon") && b.includes("prime"))) return true;
+  if ((a.includes("max") || a.includes("hbo")) && (b.includes("max") || b.includes("hbo"))) return true;
+  if ((a.includes("chat") || a.includes("gpt")) && (b.includes("chat") || b.includes("gpt"))) return true;
+  if (a.includes("crunchy") && b.includes("crunchy")) return true;
+  if (a.includes("netflix") && b.includes("netflix")) return true;
+  if (a.includes("capcut") && b.includes("capcut")) return true;
+  if (a.includes("canva") && b.includes("canva")) return true;
+  if (a.includes("claude") && b.includes("claude")) return true;
+  if (a.includes("gemini") && b.includes("gemini")) return true;
+  if (a.includes("flujo") && b.includes("flujo")) return true;
+  if (a.includes("iptv") && b.includes("iptv")) return true;
+  if (a.includes("spotify") && b.includes("spotify")) return true;
+  if (a.includes("youtube") && b.includes("youtube")) return true;
+  return false;
+};
+
+const matrizEstaActivaParaVenta = (m) => {
+  if (!m || m.en_papelera) return false;
+  const est = String(m.estado || "Activa").trim().toLowerCase();
+  return est === "activa" || est === "disponible" || est === "";
+};
 
 export default function ModuloVentas({
   esSuperAdmin = true,
@@ -81,7 +117,6 @@ export default function ModuloVentas({
   const [meses, setMeses] = useState(1);
   const [diasPersonalizados, setDiasPersonalizados] = useState(30);
 
-  // Recordatorio de pago intermedio al proveedor cuando el cliente paga > 30 días
   const [mesesPagadosProv, setMesesPagadosProv] = useState(1);
   const [cadaCuantosMesesAvisar, setCadaCuantosMesesAvisar] = useState(1);
 
@@ -117,7 +152,7 @@ export default function ModuloVentas({
   };
 
   const configPlatActual =
-    plataformasList.find((p) => p.nombre === plataforma) || {
+    plataformasList.find((p) => coincidePlataforma(p.nombre, plataforma)) || {
       nombre: plataforma,
       pidePass: true,
       pidePerfil: true,
@@ -128,7 +163,7 @@ export default function ModuloVentas({
     };
 
   const obtenerPrecioFijoMarcus = (nombrePlat, cantMeses = 1) => {
-    const cfg = plataformasList.find((p) => p.nombre === nombrePlat);
+    const cfg = plataformasList.find((p) => coincidePlataforma(p.nombre, nombrePlat));
     const unitario = Number(cfg?.precioSubAdmin ?? cfg?.precioRevendedor ?? 10);
     return unitario * Number(cantMeses || 1);
   };
@@ -142,9 +177,8 @@ export default function ModuloVentas({
     return matrices
       .filter(
         (m) =>
-          !m.en_papelera &&
-          m.estado === "Activa" &&
-          m.plataforma === nombrePlat &&
+          matrizEstaActivaParaVenta(m) &&
+          coincidePlataforma(m.plataforma, nombrePlat) &&
           !matricesCompletasEnCarritoIds.includes(m.id)
       )
       .reduce(
@@ -158,7 +192,7 @@ export default function ModuloVentas({
   };
 
   const aplicarAtajoPrecio = (nombrePlat, rolComprador, cantMeses = 1) => {
-    const cfg = plataformasList.find((p) => p.nombre === nombrePlat);
+    const cfg = plataformasList.find((p) => coincidePlataforma(p.nombre, nombrePlat));
     if (!cfg) return;
     const m = Number(cantMeses || 1);
     const pCli = Number(cfg.precioCliente ?? 20) * m;
@@ -308,10 +342,14 @@ export default function ModuloVentas({
 
   const seleccionarPlataforma = (nombrePlat, libresPlat = null) => {
     setPlataforma(nombrePlat);
-    setMatrizSeleccionadaId("");
-    aplicarAtajoPrecio(nombrePlat, tipoComprador, meses);
     const cupos = libresPlat !== null ? libresPlat : contarCuposLibresPlataforma(nombrePlat);
-    const cfg = plataformasList.find((p) => p.nombre === nombrePlat);
+    const candidatas = matrices.filter(
+      (m) => matrizEstaActivaParaVenta(m) && coincidePlataforma(m.plataforma, nombrePlat)
+    );
+    setMatrizSeleccionadaId(candidatas[0]?.id || "");
+    aplicarAtajoPrecio(nombrePlat, tipoComprador, meses);
+
+    const cfg = plataformasList.find((p) => coincidePlataforma(p.nombre, nombrePlat));
     if (cfg && cfg.pidePass === false) {
       setTipoCuenta("Por Invitación");
       setOrigen("proveedor");
@@ -345,18 +383,26 @@ export default function ModuloVentas({
   };
 
   const obtenerPerfilesLibresDeMatriz = (matriz) => {
-    if (!matriz || !matriz.perfiles_matriz) return [];
+    if (!matriz) return [];
     if (matricesCompletasEnCarritoIds.includes(matriz.id)) return [];
-    const libres = matriz.perfiles_matriz.filter(
+    const arr = Array.isArray(matriz.perfiles_matriz) ? matriz.perfiles_matriz : [];
+    const libres = arr.filter(
       (p) => !p.ocupado && !p.caido && !perfilesEnCarritoIds.includes(p.id)
     );
-    libres.sort((a, b) => (a.es_extra_final !== b.es_extra_final ? (a.es_extra_final ? 1 : -1) : a.numero_slot - b.numero_slot));
+    libres.sort((a, b) =>
+      a.es_extra_final !== b.es_extra_final
+        ? a.es_extra_final
+          ? 1
+          : -1
+        : Number(a.numero_slot || 0) - Number(b.numero_slot || 0)
+    );
     return libres;
   };
 
+  // Matrices disponibles en Stock (tanto propias como de otros admins si eres Super Admin o Sub-Admin)
   const matricesDisponibles = matrices.filter((m) => {
-    if (m.en_papelera || m.estado !== "Activa") return false;
-    if (m.plataforma !== plataforma) return false;
+    if (!matrizEstaActivaParaVenta(m)) return false;
+    if (!coincidePlataforma(m.plataforma, plataforma)) return false;
     const libres = obtenerPerfilesLibresDeMatriz(m);
     if (tipoCuenta === "Cuenta Completa") {
       const totalPerfiles = (m.perfiles_matriz || []).length;
@@ -385,7 +431,8 @@ export default function ModuloVentas({
     let notasFinales = notasCuenta.trim();
 
     if (origen === "stock" && !esModoInvitacionActual) {
-      const matrizObj = matricesDisponibles.find((m) => m.id === matrizSeleccionadaId) || matricesDisponibles[0];
+      const matrizObj =
+        matricesDisponibles.find((m) => m.id === matrizSeleccionadaId) || matricesDisponibles[0];
       if (!matrizObj) {
         notificar("No tienes stock libre en esta plataforma", "error");
         return null;
@@ -1024,17 +1071,17 @@ export default function ModuloVentas({
             {origen === "stock" && !esModoInvitacionActual ? (
               <div className="bg-[#0B120A] border border-[#233820] rounded-xl p-3.5 space-y-2">
                 <label className="text-xs text-[#66FF00] font-semibold">
-                  Selecciona Matriz Disponible:
+                  Selecciona Matriz Disponible ({matricesDisponibles.length}):
                 </label>
                 {matricesDisponibles.length === 0 ? (
                   <p className="text-xs text-orange-400 mt-1">
-                    No hay matrices libres en Stock. Cambia al botón "Proveedor" arriba.
+                    No hay matrices libres en Stock para {plataforma}. Cambia al botón "Proveedor" arriba.
                   </p>
                 ) : (
                   <select
                     value={matrizSeleccionadaId || matricesDisponibles[0]?.id || ""}
                     onChange={(e) => setMatrizSeleccionadaId(e.target.value)}
-                    className="w-full mt-1.5 bg-[#070B06] border border-[#2A4226] rounded-xl p-2.5 text-white text-xs"
+                    className="w-full mt-1.5 bg-[#070B06] border border-[#66FF00] rounded-xl p-2.5 text-white text-xs font-bold"
                   >
                     {matricesDisponibles.map((m) => {
                       const sig = obtenerSiguientePerfilLibre(m);
@@ -1265,14 +1312,10 @@ export default function ModuloVentas({
               </div>
             </div>
 
-            {/* RECORDATORIO DE RENOVACIÓN AL PROVEEDOR PARA COMPRAS MAYORES A 30 DÍAS */}
             {Number(diasPersonalizados) > 30 && (
               <div className="bg-amber-950/35 border-2 border-amber-400 rounded-2xl p-3.5 space-y-2.5">
                 <p className="text-xs font-black text-amber-300">
                   📦 Recordatorio de Pago al Proveedor (Plan de {diasPersonalizados} días):
-                </p>
-                <p className="text-[11px] text-gray-300">
-                  Si pagas mes a mes al proveedor (ej. Prime Video cada mes), indica cuántos meses pagaste hoy y cada cuántos meses avisarte en <b>Renovaciones</b>.
                 </p>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
                   <div className="flex items-center justify-between bg-[#070B06] p-2.5 rounded-xl border border-amber-500/40">
