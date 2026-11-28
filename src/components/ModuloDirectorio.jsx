@@ -5,7 +5,8 @@ import {
   PLATAFORMAS,
   formatearFechaDMA,
   obtenerFechaBoliviaISO,
-  sumarDiasBoliviaISO
+  sumarDiasBoliviaISO,
+  extraerFechaLocalISO
 } from "@/config";
 import { extraerDatosProveedor } from "@/utils/extractorProveedor";
 import { generarMensajeEntrega, enviarWhatsappDirecto } from "@/utils/mensajesMoss";
@@ -27,7 +28,11 @@ import {
   ShieldCheck,
   FileText,
   ExternalLink,
-  Bell
+  Check,
+  MoreVertical,
+  Eye,
+  History,
+  RefreshCw
 } from "lucide-react";
 
 export default function ModuloDirectorio({
@@ -48,15 +53,31 @@ export default function ModuloDirectorio({
   const [busqueda, setBusqueda] = useState("");
   const [filtroPlataforma, setFiltroPlataforma] = useState("Todas");
   const [filtroProveedorId, setFiltroProveedorId] = useState("todos");
-  const [filtroRevendedorId, setFiltroRevendedorId] = useState("todos");
   const [filtroEstado, setFiltroEstado] = useState("todos");
+
+  const [menuTresPuntosId, setMenuTresPuntosId] = useState(null);
+  const [subDetallesModal, setSubDetallesModal] = useState(null);
+  const [subHistorialRenovModal, setSubHistorialRenovModal] = useState(null);
+  const [historialRenovPorSub, setHistorialRenovPorSub] = useState({});
 
   const [mensajeActivo, setMensajeActivo] = useState(null);
   const [confirmarEliminarDefinitivoId, setConfirmarEliminarDefinitivoId] = useState(null);
 
-  // Modal rápido de Notas / Código 2FA en Directorio
   const [subNotasModal, setSubNotasModal] = useState(null);
   const [textoNotasDirEdit, setTextoNotasDirEdit] = useState("");
+
+  // Modal Renovar / Ampliar plan desde cualquier cuenta
+  const [subRenovarDir, setSubRenovarDir] = useState(null);
+  const [mesesRenovarDir, setMesesRenovarDir] = useState(1);
+  const [diasRenovarDir, setDiasRenovarDir] = useState(30);
+  const [precioRenovarDir, setPrecioRenovarDir] = useState("");
+  const [origenRenovarDir, setOrigenRenovarDir] = useState("misma");
+  const [matrizRenovarDirId, setMatrizRenovarDirId] = useState("");
+  const [provRenovarDirId, setProvRenovarDirId] = useState("");
+  const [correoRenovarProv, setCorreoRenovarProv] = useState("");
+  const [passRenovarProv, setPassRenovarProv] = useState("");
+  const [perfilRenovarProv, setPerfilRenovarProv] = useState("");
+  const [costoRenovarProv, setCostoRenovarProv] = useState("0");
 
   const [subReemplazo, setSubReemplazo] = useState(null);
   const [origenReemp, setOrigenReemp] = useState("proveedor");
@@ -79,9 +100,11 @@ export default function ModuloDirectorio({
 
   const calcularDiasRestantes = (fechaCorte) => {
     if (!fechaCorte) return 999;
-    const hoy = new Date(hoyISO + "T00:00:00-04:00");
-    const corte = new Date(fechaCorte + "T00:00:00-04:00");
-    return Math.ceil((corte - hoy) / (1000 * 60 * 60 * 24));
+    const limpia = extraerFechaLocalISO(fechaCorte);
+    if (!limpia || !/^\d{4}-\d{2}-\d{2}$/.test(limpia)) return 999;
+    const [ah, mh, dh] = hoyISO.split("-").map(Number);
+    const [ac, mc, dc] = limpia.split("-").map(Number);
+    return Math.round((Date.UTC(ac, mc - 1, dc) - Date.UTC(ah, mh - 1, dh)) / (1000 * 60 * 60 * 24));
   };
 
   const esVentaFieDeSubAdminParaMateus = (s) => {
@@ -94,18 +117,17 @@ export default function ModuloDirectorio({
     return provMoss || Boolean(matDeMateus) || s.tipo_comprador === "subadmin";
   };
 
-  // Alternar entre "✓ Ya Avisado" y "⏳ No Avisado" directamente desde el Directorio
-  const toggleAvisadoRenovacionEnDirectorio = async (s) => {
+  // Marca el check de avisado directamente en la cuenta sin moverla a otro apartado
+  const toggleCheckAvisadoEnCuenta = async (s) => {
     const nuevo = !s.avisado_renovacion;
     await supabase
       .from("suscripciones")
       .update({ avisado_renovacion: nuevo })
       .eq("id", s.id);
     await recargarTodo();
-    notificar(nuevo ? "✓ Marcado como Ya Avisado" : "⏳ Marcado como No Avisado");
+    notificar(nuevo ? "✓ Marcado como avisado" : "Check de avisado quitado");
   };
 
-  // Guardar Notas / 2FA desde el botón rápido de Notas del Directorio
   const guardarNotasRapidasSuscripcion = async () => {
     if (!subNotasModal) return;
     await supabase
@@ -113,7 +135,6 @@ export default function ModuloDirectorio({
       .update({ notas: textoNotasDirEdit })
       .eq("id", subNotasModal.id);
 
-    // Si pertenece a una matriz y la matriz no tenía nota, sincronizarla también en la matriz
     if (subNotasModal.matriz_id) {
       await supabase
         .from("matrices_stock")
@@ -126,6 +147,126 @@ export default function ModuloDirectorio({
     notificar("📝 Notas / Código 2FA guardados");
   };
 
+  const abrirModalRenovarCuenta = (s) => {
+    const matricesLibres = matrices.filter(
+      (m) =>
+        !m.en_papelera &&
+        m.estado === "Activa" &&
+        m.plataforma === s.plataforma &&
+        (m.perfiles_matriz || []).some((p) => !p.ocupado && !p.caido)
+    );
+    setSubRenovarDir(s);
+    setMesesRenovarDir(1);
+    setDiasRenovarDir(30);
+    setPrecioRenovarDir(String(s.precio_venta || ""));
+    setOrigenRenovarDir("misma");
+    setMatrizRenovarDirId(matricesLibres[0]?.id || "");
+    setProvRenovarDirId(s.proveedor_id || proveedores[0]?.id || "");
+    setCorreoRenovarProv("");
+    setPassRenovarProv("");
+    setPerfilRenovarProv(s.nombre_perfil || "1 Dispositivo");
+    setCostoRenovarProv("0");
+  };
+
+  const confirmarRenovarCuentaDirectorio = async (e) => {
+    e.preventDefault();
+    if (!subRenovarDir) return;
+
+    const diasSumar = Math.max(1, Number(diasRenovarDir || 30));
+    const mesesSumar = Math.max(1, Number(mesesRenovarDir || Math.round(diasSumar / 30)));
+    const fCorteLimpia = extraerFechaLocalISO(subRenovarDir.fecha_corte);
+    const baseFecha = fCorteLimpia > hoyISO ? fCorteLimpia : hoyISO;
+    const nuevaFechaCorte = sumarDiasBoliviaISO(diasSumar, baseFecha);
+    const montoCobrado = Number(precioRenovarDir || subRenovarDir.precio_venta || 0);
+
+    const registroHist = {
+      fecha: new Date().toLocaleDateString("es-BO"),
+      dias: diasSumar,
+      nuevaCorte: formatearFechaDMA(nuevaFechaCorte),
+      monto: montoCobrado
+    };
+
+    setHistorialRenovPorSub((prev) => ({
+      ...prev,
+      [subRenovarDir.id]: [registroHist, ...(prev[subRenovarDir.id] || [])]
+    }));
+
+    let datosUpdate = {
+      precio_venta: montoCobrado,
+      meses_contratados: mesesSumar,
+      dias_totales: diasSumar,
+      fecha_venta: hoyISO,
+      fecha_corte: nuevaFechaCorte,
+      creado_en: new Date().toISOString(),
+      avisado_renovacion: false,
+      estado: "Activa"
+    };
+
+    if (origenRenovarDir === "otra_matriz") {
+      const mat = matrices.find((m) => m.id === matrizRenovarDirId);
+      if (!mat) return notificar("Selecciona una matriz con cupos libres", "error");
+      const libres = (mat.perfiles_matriz || [])
+        .filter((p) => !p.ocupado && !p.caido)
+        .sort((a, b) => a.numero_slot - b.numero_slot);
+      const slot = libres[0];
+      if (!slot) return notificar("Esa matriz no tiene perfiles libres", "error");
+
+      if (subRenovarDir.perfil_id) {
+        await supabase.from("perfiles_matriz").update({ ocupado: false }).eq("id", subRenovarDir.perfil_id);
+      }
+      await supabase.from("perfiles_matriz").update({ ocupado: true }).eq("id", slot.id);
+
+      datosUpdate = {
+        ...datosUpdate,
+        origen: "stock",
+        matriz_id: mat.id,
+        perfil_id: slot.id,
+        proveedor_id: mat.proveedor_id || null,
+        nombre_proveedor: mat.nombre_proveedor || null,
+        telefono_proveedor: mat.telefono_proveedor || null,
+        correo_cuenta: mat.correo,
+        password_cuenta: mat.password,
+        nombre_perfil: slot.nombre_perfil,
+        pin_perfil: slot.pin
+      };
+    } else if (origenRenovarDir === "proveedor") {
+      if (!correoRenovarProv.trim()) return notificar("Ingresa el correo del proveedor", "error");
+      if (subRenovarDir.perfil_id) {
+        await supabase.from("perfiles_matriz").update({ ocupado: false }).eq("id", subRenovarDir.perfil_id);
+      }
+      const provObj = proveedores.find((p) => p.id === (provRenovarDirId || proveedores[0]?.id));
+      datosUpdate = {
+        ...datosUpdate,
+        origen: "proveedor",
+        matriz_id: null,
+        perfil_id: null,
+        proveedor_id: provObj ? provObj.id : null,
+        nombre_proveedor: provObj ? provObj.nombre : "Proveedor Externo",
+        telefono_proveedor: provObj ? provObj.telefono : "",
+        correo_cuenta: correoRenovarProv.trim(),
+        password_cuenta: passRenovarProv.trim(),
+        nombre_perfil: perfilRenovarProv.trim() || "1 Dispositivo",
+        costo_proveedor: Number(costoRenovarProv || 0)
+      };
+    }
+
+    await supabase.from("suscripciones").update(datosUpdate).eq("id", subRenovarDir.id);
+    await supabase.from("movimientos_yolo").insert([
+      {
+        admin_propietario: subRenovarDir.admin_propietario || "admin",
+        tipo: "Renovacion",
+        monto: Math.abs(montoCobrado),
+        afecta_ganancia_neta: true,
+        descripcion: `Renovación ${subRenovarDir.plataforma} - ${subRenovarDir.nombre_cliente}`,
+        referencia_id: subRenovarDir.id
+      }
+    ]);
+
+    setSubRenovarDir(null);
+    await recargarTodo();
+    notificar(`¡Renovada hasta ${formatearFechaDMA(nuevaFechaCorte)}! Ya subió al primer lugar.`);
+  };
+
   const abrirMensajeDeSuscripcion = (s, tituloForzado = null) => {
     const tituloUsar =
       tituloForzado !== null
@@ -136,7 +277,8 @@ export default function ModuloDirectorio({
 
     const esSpotifyInv =
       String(s.plataforma || "").toLowerCase().includes("spotify") &&
-      (s.tipo_cuenta === "Por Invitación" || String(s.plataforma || "").toLowerCase().includes("invitaci"));
+      (s.tipo_cuenta === "Por Invitación" ||
+        String(s.plataforma || "").toLowerCase().includes("invitaci"));
 
     const msg = generarMensajeEntrega(
       s.nombre_cliente,
@@ -354,7 +496,6 @@ export default function ModuloDirectorio({
     });
   };
 
-  // Filtrado completo: incluye Filtro por Proveedor, Vence Hoy (dias === 0) y Por Vencer (dias <= 3)
   const suscripcionesFiltradas = suscripciones
     .filter((s) => {
       const owner = s.admin_propietario || "admin";
@@ -378,7 +519,6 @@ export default function ModuloDirectorio({
 
       if (filtroPlataforma !== "Todas" && s.plataforma !== filtroPlataforma) return false;
 
-      // Filtro por Proveedor (verifica el proveedor directo o el proveedor de la matriz que la alberga)
       if (filtroProveedorId !== "todos") {
         const provObj = proveedores.find((pr) => pr.id === filtroProveedorId);
         const matAsociada = s.matriz_id ? matrices.find((m) => m.id === s.matriz_id) : null;
@@ -391,18 +531,13 @@ export default function ModuloDirectorio({
       }
 
       const dias = calcularDiasRestantes(s.fecha_corte);
-      if (filtroEstado === "vence_hoy" && (dias > 0 || s.estado !== "Activa")) return false;
-      if (filtroEstado === "vence_3" && (dias > 3 || s.estado !== "Activa")) return false;
+      if (filtroEstado === "vence_hoy" && dias !== 0) return false;
+      if (filtroEstado === "vence_1d" && dias !== 1) return false;
+      if (filtroEstado === "vence_3" && (dias > 3 || dias < 0)) return false;
+      if (filtroEstado === "vencidos" && dias >= 0) return false;
       if (filtroEstado === "caidos" && s.estado !== "Caida") return false;
       if (filtroEstado === "revendedores" && s.tipo_comprador !== "revendedor" && !vinculadaAMateus) return false;
       if (filtroEstado === "reembolsados" && s.estado !== "Reembolsada") return false;
-
-      if (filtroRevendedorId !== "todos") {
-        const revObj = revendedores.find((r) => r.id === filtroRevendedorId);
-        const coincide =
-          s.revendedor_id === filtroRevendedorId || (revObj && s.telefono_cliente === revObj.telefono);
-        if (!coincide) return false;
-      }
 
       if (busqueda.trim() !== "") {
         const q = busqueda.toLowerCase();
@@ -431,11 +566,7 @@ export default function ModuloDirectorio({
       await supabase.from("perfiles_matriz").update({ caido: nuevo === "Caida" }).eq("id", s.perfil_id);
     }
     await recargarTodo();
-    notificar(
-      nuevo === "Caida"
-        ? "Cuenta marcada como Caída (Ya tienes habilitado el botón amarillo Dar Reemplazo)"
-        : "Cuenta reactivada"
-    );
+    notificar(nuevo === "Caida" ? "Cuenta marcada como Caída" : "Cuenta reactivada");
   };
 
   const guardarEdicionManual = async (e) => {
@@ -523,16 +654,14 @@ export default function ModuloDirectorio({
 
     await supabase
       .from("movimientos_yolo")
-      .update({
-        monto: Math.abs(nuevoPrecioCobrado)
-      })
+      .update({ monto: Math.abs(nuevoPrecioCobrado) })
       .eq("referencia_id", subEditar.id)
       .eq("tipo", "Ingreso Venta");
 
     setSubEditar(null);
     setMatrizNuevaEdicionId("");
     await recargarTodo();
-    notificar("¡Precios, proveedor, notas y datos actualizados!");
+    notificar("¡Datos actualizados!");
     if (editada) abrirMensajeDeSuscripcion(editada);
   };
 
@@ -572,7 +701,7 @@ export default function ModuloDirectorio({
     }
 
     await recargarTodo();
-    notificar("♻️ ¡Cuenta recuperada de la papelera y restaurada en el Directorio!");
+    notificar("♻️ ¡Cuenta recuperada de la papelera!");
   };
 
   const eliminarParaSiempreConfirmado = async (s) => {
@@ -581,7 +710,7 @@ export default function ModuloDirectorio({
     await supabase.from("suscripciones").delete().eq("id", s.id);
     setConfirmarEliminarDefinitivoId(null);
     await recargarTodo();
-    notificar("🗑️ Cuenta eliminada para siempre de la base de datos.");
+    notificar("🗑️ Cuenta eliminada para siempre.");
   };
 
   return (
@@ -621,7 +750,7 @@ export default function ModuloDirectorio({
         </div>
       )}
 
-      {/* BARRA DE BÚSQUEDA + FILTRO DE PLATAFORMA + FILTRO DE PROVEEDOR + FILTRO DE REVENDEDOR */}
+      {/* BARRA DE BÚSQUEDA + FILTRO DE PLATAFORMA + FILTRO DE PROVEEDOR + FILTROS HOY / 1 DÍA */}
       <div className="bg-[#111A10] border border-[#233820] rounded-2xl p-4 space-y-3">
         <div className="grid grid-cols-1 md:grid-cols-4 gap-2.5">
           <div className="relative md:col-span-2">
@@ -646,7 +775,6 @@ export default function ModuloDirectorio({
             ))}
           </select>
 
-          {/* FILTRO POR PROVEEDOR EN DIRECTORIO */}
           <select
             value={filtroProveedorId}
             onChange={(e) => setFiltroProveedorId(e.target.value)}
@@ -663,11 +791,13 @@ export default function ModuloDirectorio({
 
         <div className="flex flex-wrap items-center gap-2">
           {[
-            { id: "todos", label: `Todos por Hora (${suscripcionesFiltradas.length})` },
-            { id: "vence_hoy", label: "🚨 Vence Hoy / Vencidos" },
-            { id: "vence_3", label: "⏳ Por Vencer (≤ 3 días)" },
-            { id: "revendedores", label: "🤝 Revendedores y Fíe Admin" },
-            { id: "caidos", label: "⚠️ Caídos" },
+            { id: "todos", label: `Todos (${suscripcionesFiltradas.length})` },
+            { id: "vence_hoy", label: "• Hoy" },
+            { id: "vence_1d", label: "• 1 día" },
+            { id: "vence_3", label: "• Por vencer (≤ 3d)" },
+            { id: "vencidos", label: "• Vencidos" },
+            { id: "caidos", label: "• Caídos" },
+            { id: "revendedores", label: "🤝 Revendedores y Fíe" },
             { id: "reembolsados", label: "Reembolsados" },
             { id: "papelera", label: "🗑️ Papelera" }
           ].map((b) => (
@@ -686,7 +816,7 @@ export default function ModuloDirectorio({
         </div>
       </div>
 
-      {/* LISTA DE SUSCRIPCIONES */}
+      {/* LISTA DE CUENTAS CON BOTÓN RENOVAR, CHECK DE AVISADO Y MENÚ EMERGENTE DE 3 PUNTITOS (⋮) */}
       <div className="space-y-3">
         {suscripcionesFiltradas.map((s) => {
           const dias = calcularDiasRestantes(s.fecha_corte);
@@ -707,12 +837,13 @@ export default function ModuloDirectorio({
           const gananciaNetaDeMarcusEnEsta =
             Number(s.precio_venta || 0) - Number(s.costo_proveedor || 0);
 
-          const estaPorVencerOVencida = dias <= 3 && s.estado === "Activa";
+          const menuAbierto = menuTresPuntosId === s.id;
+          const puedeDarReemplazo = s.estado === "Caida" || dias < 0;
 
           return (
             <div
               key={s.id}
-              className={`bg-[#111A10] border rounded-2xl p-4 space-y-3 ${
+              className={`relative bg-[#111A10] border rounded-2xl p-4 space-y-3 ${
                 s.estado === "Caida"
                   ? "border-2 border-red-500 bg-red-950/15"
                   : esFieDeSubAdmin
@@ -730,26 +861,9 @@ export default function ModuloDirectorio({
                       ⏳ Plan: {diasPlan} días
                     </span>
 
-                    {/* ETIQUETA / BOTÓN EN DISTINTO COLOR: ✓ YA AVISADO (VERDE) VS ⏳ NO AVISADO (NARANJA) */}
-                    {(estaPorVencerOVencida || s.avisado_renovacion) && (
-                      <button
-                        type="button"
-                        onClick={() => toggleAvisadoRenovacionEnDirectorio(s)}
-                        className={`px-2.5 py-0.5 text-[11px] font-black rounded-full flex items-center gap-1 cursor-pointer border transition ${
-                          s.avisado_renovacion
-                            ? "bg-emerald-500 text-black border-emerald-300 shadow-[0_0_10px_rgba(16,185,129,0.35)]"
-                            : "bg-orange-950 text-orange-300 border-orange-500 hover:bg-orange-900"
-                        }`}
-                        title="Toca para cambiar entre Ya Avisado y No Avisado"
-                      >
-                        <Bell className="w-3 h-3" />
-                        {s.avisado_renovacion ? "✓ Ya Avisado" : "⏳ No Avisado"}
-                      </button>
-                    )}
-
                     {esFieDeSubAdmin ? (
                       <span className="px-2.5 py-0.5 text-[11px] font-black rounded-full bg-amber-400 text-black">
-                        👑 Fíe Admin {subAdminObj?.nombre || "Marcus"}: Su Costo Bs {Number(s.costo_proveedor || 0).toFixed(1)} · Cobró Bs {s.precio_venta} (Su Ganancia: Bs {gananciaNetaDeMarcusEnEsta.toFixed(1)})
+                        👑 Fíe {subAdminObj?.nombre || "Marcus"}: Costo Bs {Number(s.costo_proveedor || 0).toFixed(1)} · Cobró Bs {s.precio_venta} (Ganancia: Bs {gananciaNetaDeMarcusEnEsta.toFixed(1)})
                       </span>
                     ) : (
                       <span className="px-2 py-0.5 text-[11px] font-black rounded-full bg-[#182916] text-[#66FF00] border border-[#66FF00]/40">
@@ -793,21 +907,21 @@ export default function ModuloDirectorio({
 
                   <p className="text-xs text-gray-300">
                     Correo: <span className="font-mono text-white">{s.correo_cuenta}</span>
-                    {s.password_cuenta ? (
+                    {s.password_cuenta && !String(s.password_cuenta).startsWith("http") ? (
                       <> | Clave: <span className="font-mono text-[#66FF00]">{s.password_cuenta}</span></>
                     ) : null}
                     {s.nombre_perfil ? (
                       <> | 👤 <b className="text-white">{s.nombre_perfil}</b></>
                     ) : null}
-                    {s.pin_perfil ? (
+                    {s.pin_perfil && !String(s.plataforma || "").toLowerCase().includes("spotify") ? (
                       <> | 📌 PIN: <b className="text-[#66FF00] font-mono">{s.pin_perfil}</b></>
                     ) : null}
                   </p>
                 </div>
 
                 <div className="text-right space-y-0.5">
-                  <p className={`text-xs font-black ${dias <= 0 ? "text-red-400" : dias <= 3 ? "text-orange-400" : "text-gray-300"}`}>
-                    {dias < 0 ? `Venció hace ${Math.abs(dias)}d` : dias === 0 ? "🚨 ¡Vence HOY!" : `Quedan ${dias} día(s)`}
+                  <p className={`text-xs font-black ${dias < 0 ? "text-red-400" : dias <= 1 ? "text-orange-400" : "text-gray-300"}`}>
+                    {dias < 0 ? `Venció hace ${Math.abs(dias)}d` : dias === 0 ? "• Hoy" : dias === 1 ? "• 1 día" : `Quedan ${dias}d`}
                   </p>
                   <p className="text-[11px] text-gray-400">
                     Corte: <b className="text-gray-200">{formatearFechaDMA(s.fecha_corte)}</b>
@@ -822,7 +936,7 @@ export default function ModuloDirectorio({
                     onClick={() => recuperarCuentaDePapelera(s)}
                     className="px-4 py-2 bg-[#66FF00] hover:bg-[#52cc00] text-black rounded-xl text-xs font-black flex items-center gap-1.5 cursor-pointer"
                   >
-                    <RotateCcw className="w-4 h-4" /> ♻️ Recuperar Cuenta al Directorio
+                    <RotateCcw className="w-4 h-4" /> ♻️ Recuperar Cuenta
                   </button>
 
                   {confirmarEliminarDefinitivoId === s.id ? (
@@ -856,7 +970,7 @@ export default function ModuloDirectorio({
                   )}
                 </div>
               ) : (
-                <div className="flex flex-wrap gap-2 pt-2 border-t border-[#1E331A]">
+                <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-[#1E331A]">
                   <button
                     onClick={() => abrirMensajeDeSuscripcion(s)}
                     className="px-3 py-1.5 bg-[#66FF00] text-black rounded-xl text-xs font-extrabold flex items-center gap-1 cursor-pointer"
@@ -865,53 +979,28 @@ export default function ModuloDirectorio({
                     {s.fue_reemplazada ? "Ver Reemplazo / WhatsApp" : "Entregar / WhatsApp"}
                   </button>
 
-                  {/* BOTÓN DE NOTAS / CÓDIGO 2FA EN CADA TARJETA DEL DIRECTORIO */}
+                  {/* BOTÓN RENOVAR SIEMPRE DISPONIBLE EN CUALQUIER CUENTA */}
                   <button
                     type="button"
-                    onClick={() => {
-                      setSubNotasModal(s);
-                      setTextoNotasDirEdit(notasEfectivas);
-                    }}
-                    className={`px-3 py-1.5 rounded-xl text-xs font-extrabold flex items-center gap-1 cursor-pointer border ${
-                      notasEfectivas
-                        ? "bg-cyan-500 text-black border-cyan-300 shadow-[0_0_12px_rgba(34,211,238,0.3)]"
-                        : "bg-[#0B1418] text-cyan-300 border-cyan-500/40"
+                    onClick={() => abrirModalRenovarCuenta(s)}
+                    className="px-3 py-1.5 bg-[#1A2B18] hover:bg-amber-400 text-amber-300 hover:text-black border border-amber-400/60 rounded-xl text-xs font-black flex items-center gap-1 cursor-pointer transition"
+                  >
+                    <RefreshCw className="w-3.5 h-3.5" /> Renovar
+                  </button>
+
+                  {/* CHECK DE AVISADO: SE MARCA EN VERDE EN LA MISMA CUENTA SIN MOVERLA A OTRO APARTADO */}
+                  <button
+                    type="button"
+                    onClick={() => toggleCheckAvisadoEnCuenta(s)}
+                    className={`px-3 py-1.5 rounded-xl text-xs font-extrabold flex items-center gap-1 cursor-pointer border transition ${
+                      s.avisado_renovacion
+                        ? "bg-emerald-500 text-black border-emerald-300 shadow-[0_0_12px_rgba(16,185,129,0.35)]"
+                        : "bg-[#070B06] text-gray-300 border-[#2A4226] hover:border-emerald-400"
                     }`}
                   >
-                    <FileText className="w-3.5 h-3.5" /> 📝 Notas / 2FA
+                    <Check className="w-3.5 h-3.5" />
+                    {s.avisado_renovacion ? "Avisado ✓" : "Marcar Avisado"}
                   </button>
-
-                  <button
-                    onClick={() => {
-                      setSubEditar({
-                        ...s,
-                        notas: notasEfectivas,
-                        meses_contratados: s.meses_contratados || 1,
-                        dias_totales: s.dias_totales || Number(s.meses_contratados || 1) * 30
-                      });
-                      setMatrizNuevaEdicionId("");
-                    }}
-                    className="px-3 py-1.5 bg-[#1A2B18] text-white border border-[#66FF00]/40 rounded-xl text-xs font-bold flex items-center gap-1 cursor-pointer"
-                  >
-                    <Edit3 className="w-3.5 h-3.5 text-[#66FF00]" /> Editar Precios / Notas / Datos
-                  </button>
-
-                  <button
-                    onClick={() => toggleCaido(s)}
-                    className="px-2.5 py-1.5 bg-red-950/70 text-red-300 border border-red-800/50 rounded-xl text-xs font-bold flex items-center gap-1 cursor-pointer"
-                  >
-                    <AlertTriangle className="w-3.5 h-3.5" />
-                    {s.estado === "Caida" ? "Quitar Caído" : "Marcar Caído"}
-                  </button>
-
-                  {s.estado === "Caida" && (
-                    <button
-                      onClick={() => abrirModalReemplazo(s)}
-                      className="px-3.5 py-1.5 bg-amber-400 hover:bg-amber-300 text-black rounded-xl text-xs font-black flex items-center gap-1 cursor-pointer shadow-[0_0_20px_rgba(251,191,36,0.5)] ring-2 ring-amber-300"
-                    >
-                      <RefreshCcw className="w-3.5 h-3.5" /> 🔄 Dar Reemplazo
-                    </button>
-                  )}
 
                   {s.estado !== "Reembolsada" ? (
                     <button
@@ -929,13 +1018,119 @@ export default function ModuloDirectorio({
                     </button>
                   )}
 
-                  <button
-                    onClick={() => enviarAPapelera(s)}
-                    className="ml-auto p-1.5 bg-gray-900 text-gray-400 hover:text-red-400 rounded-xl cursor-pointer"
-                    title="Enviar a la Papelera"
-                  >
-                    <Trash2 className="w-4 h-4" />
-                  </button>
+                  {/* MENÚ EMERGENTE DE 3 PUNTITOS (⋮) EN CADA CUENTA */}
+                  <div className="relative ml-auto">
+                    <button
+                      type="button"
+                      onClick={() => setMenuTresPuntosId(menuAbierto ? null : s.id)}
+                      className="p-1.5 rounded-xl bg-[#070B06] hover:bg-[#1A2B18] border border-[#2A4226] text-gray-200 cursor-pointer"
+                      title="Más opciones de la cuenta"
+                    >
+                      <MoreVertical className="w-4 h-4" />
+                    </button>
+
+                    {menuAbierto && (
+                      <div className="absolute right-0 bottom-10 w-60 bg-[#0B120A] border-2 border-[#66FF00] rounded-2xl shadow-2xl p-2 z-30 space-y-1 text-xs animate-modal">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setMenuTresPuntosId(null);
+                            setSubDetallesModal(s);
+                          }}
+                          className="w-full px-3 py-2 rounded-xl hover:bg-[#162914] text-left font-bold text-white flex items-center gap-2 cursor-pointer"
+                        >
+                          <Eye className="w-3.5 h-3.5 text-[#66FF00]" /> Ver más detalles
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setMenuTresPuntosId(null);
+                            toggleCaido(s);
+                          }}
+                          className="w-full px-3 py-2 rounded-xl hover:bg-red-950/60 text-left font-bold text-red-300 flex items-center gap-2 cursor-pointer"
+                        >
+                          <AlertTriangle className="w-3.5 h-3.5" />{" "}
+                          {s.estado === "Caida" ? "Quitar caída" : "Marcar caída"}
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setMenuTresPuntosId(null);
+                            abrirModalRenovarCuenta(s);
+                          }}
+                          className="w-full px-3 py-2 rounded-xl hover:bg-[#162914] text-left font-bold text-amber-300 flex items-center gap-2 cursor-pointer"
+                        >
+                          <RefreshCw className="w-3.5 h-3.5" /> Renovar / ampliar plan
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setMenuTresPuntosId(null);
+                            setSubNotasModal(s);
+                            setTextoNotasDirEdit(notasEfectivas);
+                          }}
+                          className="w-full px-3 py-2 rounded-xl hover:bg-[#162914] text-left font-bold text-cyan-300 flex items-center gap-2 cursor-pointer"
+                        >
+                          <FileText className="w-3.5 h-3.5" /> Agregar nota / 2FA
+                        </button>
+
+                        {puedeDarReemplazo && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setMenuTresPuntosId(null);
+                              abrirModalReemplazo(s);
+                            }}
+                            className="w-full px-3 py-2 rounded-xl hover:bg-amber-950/70 text-left font-black text-amber-400 flex items-center gap-2 cursor-pointer"
+                          >
+                            <RefreshCcw className="w-3.5 h-3.5" /> 🔄 Dar reemplazo
+                          </button>
+                        )}
+
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setMenuTresPuntosId(null);
+                            setSubHistorialRenovModal(s);
+                          }}
+                          className="w-full px-3 py-2 rounded-xl hover:bg-[#162914] text-left font-bold text-purple-300 flex items-center gap-2 cursor-pointer"
+                        >
+                          <History className="w-3.5 h-3.5" /> Historial de renovaciones ({(historialRenovPorSub[s.id] || []).length})
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setMenuTresPuntosId(null);
+                            setSubEditar({
+                              ...s,
+                              notas: notasEfectivas,
+                              meses_contratados: s.meses_contratados || 1,
+                              dias_totales: s.dias_totales || Number(s.meses_contratados || 1) * 30
+                            });
+                            setMatrizNuevaEdicionId("");
+                          }}
+                          className="w-full px-3 py-2 rounded-xl hover:bg-[#162914] text-left font-bold text-[#66FF00] flex items-center gap-2 cursor-pointer"
+                        >
+                          <Edit3 className="w-3.5 h-3.5" /> Edición total
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setMenuTresPuntosId(null);
+                            enviarAPapelera(s);
+                          }}
+                          className="w-full px-3 py-2 rounded-xl hover:bg-red-950/80 text-left font-bold text-red-400 flex items-center gap-2 cursor-pointer border-t border-[#1E331A]"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" /> Eliminar (A Papelera)
+                        </button>
+                      </div>
+                    )}
+                  </div>
                 </div>
               )}
             </div>
@@ -943,7 +1138,179 @@ export default function ModuloDirectorio({
         })}
       </div>
 
-      {/* MODAL RÁPIDO DE NOTAS / CÓDIGO 2FA EN DIRECTORIO */}
+      {/* MODAL VER MÁS DETALLES */}
+      {subDetallesModal && (
+        <div className="fixed inset-0 bg-black/85 flex items-center justify-center p-4 z-50">
+          <div className="bg-[#111A10] border-2 border-[#66FF00] rounded-3xl p-6 max-w-md w-full space-y-3 text-xs animate-modal">
+            <div className="flex justify-between items-center border-b border-[#233820] pb-2">
+              <h3 className="font-black text-[#66FF00] text-base">Detalles Completos — {subDetallesModal.plataforma}</h3>
+              <button onClick={() => setSubDetallesModal(null)} className="text-gray-400"><X className="w-5 h-5" /></button>
+            </div>
+            <p><b>Comprador:</b> {subDetallesModal.nombre_cliente} ({subDetallesModal.telefono_cliente})</p>
+            {subDetallesModal.nombre_cliente_final && (
+              <p><b>Cliente Final:</b> {subDetallesModal.nombre_cliente_final} ({subDetallesModal.telefono_cliente_final || "S/N"})</p>
+            )}
+            <p><b>Correo:</b> <span className="font-mono text-white">{subDetallesModal.correo_cuenta}</span></p>
+            {subDetallesModal.password_cuenta && (
+              <p><b>Clave / Link:</b> <span className="font-mono text-[#66FF00]">{subDetallesModal.password_cuenta}</span></p>
+            )}
+            <p><b>Perfil / Dato:</b> {subDetallesModal.nombre_perfil || "-"} {subDetallesModal.pin_perfil ? `· ${subDetallesModal.pin_perfil}` : ""}</p>
+            <p><b>Proveedor:</b> {subDetallesModal.nombre_proveedor || "Sin asignar"}</p>
+            <p><b>Precio Cobrado:</b> Bs {Number(subDetallesModal.precio_venta || 0).toFixed(2)} · <b>Costo / Fíe:</b> Bs {Number(subDetallesModal.costo_proveedor || 0).toFixed(2)}</p>
+            <p><b>Fecha Venta:</b> {formatearFechaDMA(subDetallesModal.fecha_venta)} · <b>Corte:</b> {formatearFechaDMA(subDetallesModal.fecha_corte)}</p>
+            {subDetallesModal.notas && (
+              <div className="bg-[#070B06] border border-cyan-500/40 rounded-xl p-2.5 font-mono text-cyan-200 whitespace-pre-line">
+                {subDetallesModal.notas}
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* MODAL HISTORIAL DE RENOVACIONES */}
+      {subHistorialRenovModal && (
+        <div className="fixed inset-0 bg-black/85 flex items-center justify-center p-4 z-50">
+          <div className="bg-[#111A10] border-2 border-purple-500 rounded-3xl p-6 max-w-md w-full space-y-3 text-xs animate-modal">
+            <div className="flex justify-between items-center border-b border-[#233820] pb-2">
+              <h3 className="font-black text-purple-300 text-base">Historial de Renovaciones</h3>
+              <button onClick={() => setSubHistorialRenovModal(null)} className="text-gray-400"><X className="w-5 h-5" /></button>
+            </div>
+            {(historialRenovPorSub[subHistorialRenovModal.id] || []).length === 0 ? (
+              <p className="text-gray-400 py-4 text-center">
+                Corte actual: <b>{formatearFechaDMA(subHistorialRenovModal.fecha_corte)}</b> ({subHistorialRenovModal.dias_totales || 30} días). Sin renovaciones adicionales en esta sesión.
+              </p>
+            ) : (
+              (historialRenovPorSub[subHistorialRenovModal.id] || []).map((h, i) => (
+                <div key={i} className="bg-[#070B06] border border-[#1E331A] rounded-xl p-2.5 flex justify-between items-center">
+                  <span>{h.fecha} · +{h.dias}d (Corte {h.nuevaCorte})</span>
+                  <b className="text-[#66FF00]">Bs {Number(h.monto).toFixed(2)}</b>
+                </div>
+              ))
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* MODAL RENOVAR / AMPLIAR PLAN */}
+      {subRenovarDir && (
+        <div className="fixed inset-0 bg-black/85 flex items-center justify-center p-4 z-50 overflow-y-auto">
+          <form onSubmit={confirmarRenovarCuentaDirectorio} className="bg-[#111A10] border-2 border-[#66FF00] rounded-3xl p-6 max-w-lg w-full space-y-4 animate-modal">
+            <div className="flex justify-between items-center border-b border-[#233820] pb-2">
+              <h3 className="font-black text-[#66FF00]">Renovar / Ampliar — {subRenovarDir.nombre_cliente}</h3>
+              <button type="button" onClick={() => setSubRenovarDir(null)} className="text-gray-400"><X className="w-5 h-5" /></button>
+            </div>
+
+            <div className="grid grid-cols-3 gap-1.5">
+              {[
+                { id: "misma", label: "Misma Cuenta" },
+                { id: "otra_matriz", label: "📦 Stock (Otra)" },
+                { id: "proveedor", label: "🚚 Proveedor" }
+              ].map((op) => (
+                <button
+                  key={op.id}
+                  type="button"
+                  onClick={() => setOrigenRenovarDir(op.id)}
+                  className={`py-2 px-2 rounded-xl text-xs font-black border cursor-pointer ${
+                    origenRenovarDir === op.id ? "bg-[#66FF00] text-black border-[#66FF00]" : "bg-[#070B06] text-gray-300 border-[#2A4226]"
+                  }`}
+                >
+                  {op.label}
+                </button>
+              ))}
+            </div>
+
+            {origenRenovarDir === "otra_matriz" && (
+              <select
+                value={matrizRenovarDirId}
+                onChange={(e) => setMatrizRenovarDirId(e.target.value)}
+                className="w-full bg-[#070B06] border border-[#66FF00] rounded-xl p-2 text-xs text-white font-bold"
+              >
+                <option value="">-- Selecciona Matriz con cupos libres --</option>
+                {matrices
+                  .filter(
+                    (m) =>
+                      !m.en_papelera &&
+                      m.estado === "Activa" &&
+                      (m.perfiles_matriz || []).some((p) => !p.ocupado && !p.caido)
+                  )
+                  .map((m) => (
+                    <option key={m.id} value={m.id}>
+                      {m.plataforma} — {m.correo}
+                    </option>
+                  ))}
+              </select>
+            )}
+
+            {origenRenovarDir === "proveedor" && (
+              <div className="bg-[#070B06] border border-amber-400/60 rounded-xl p-3 space-y-2">
+                <select
+                  value={provRenovarDirId || proveedores[0]?.id || ""}
+                  onChange={(e) => setProvRenovarDirId(e.target.value)}
+                  className="w-full bg-[#111A10] border border-[#2A4226] rounded-xl p-2 text-xs text-white"
+                >
+                  {proveedores.map((p) => (
+                    <option key={p.id} value={p.id}>{p.nombre} ({p.telefono})</option>
+                  ))}
+                </select>
+                <div className="grid grid-cols-2 gap-2">
+                  <input type="text" placeholder="Nuevo Correo *" value={correoRenovarProv} onChange={(e) => setCorreoRenovarProv(e.target.value)} className="bg-[#111A10] border border-amber-400 rounded-lg p-2 text-xs text-white" />
+                  <input type="text" placeholder="Nueva Clave" value={passRenovarProv} onChange={(e) => setPassRenovarProv(e.target.value)} className="bg-[#111A10] border border-amber-400 rounded-lg p-2 text-xs text-white" />
+                  <input type="text" placeholder="Perfil" value={perfilRenovarProv} onChange={(e) => setPerfilRenovarProv(e.target.value)} className="bg-[#111A10] border border-[#2A4226] rounded-lg p-2 text-xs text-white" />
+                  <input type="number" step="0.01" placeholder="Costo Prov (Bs)" value={costoRenovarProv} onChange={(e) => setCostoRenovarProv(e.target.value)} className="bg-[#111A10] border border-orange-500/60 rounded-lg p-2 text-xs text-white" />
+                </div>
+              </div>
+            )}
+
+            <div className="grid grid-cols-3 gap-2">
+              <div>
+                <label className="text-[11px] text-[#66FF00] font-bold">Precio Cobrado (Bs)</label>
+                <input
+                  type="number"
+                  step="0.01"
+                  value={precioRenovarDir}
+                  onChange={(e) => setPrecioRenovarDir(e.target.value)}
+                  className="w-full mt-1 bg-[#070B06] border border-[#66FF00] rounded-xl p-2 text-white font-bold text-xs"
+                />
+              </div>
+              <div>
+                <label className="text-[11px] text-gray-400">Meses</label>
+                <input
+                  type="number"
+                  min="1"
+                  value={mesesRenovarDir}
+                  onChange={(e) => {
+                    const m = Math.max(1, Number(e.target.value || 1));
+                    setMesesRenovarDir(m);
+                    setDiasRenovarDir(m === 12 ? 365 : m * 30);
+                  }}
+                  className="w-full mt-1 bg-[#070B06] border border-[#2A4226] rounded-xl p-2 text-white text-xs"
+                />
+              </div>
+              <div>
+                <label className="text-[11px] text-[#66FF00] font-bold">Días</label>
+                <input
+                  type="number"
+                  min="1"
+                  value={diasRenovarDir}
+                  onChange={(e) => {
+                    const d = Math.max(1, Number(e.target.value || 30));
+                    setDiasRenovarDir(d);
+                    setMesesRenovarDir(Math.max(1, Math.round(d / 30)));
+                  }}
+                  className="w-full mt-1 bg-[#070B06] border border-[#66FF00] rounded-xl p-2 text-white font-bold text-xs"
+                />
+              </div>
+            </div>
+
+            <div className="flex gap-2">
+              <button type="button" onClick={() => setSubRenovarDir(null)} className="flex-1 py-2.5 bg-gray-800 rounded-xl text-xs font-bold">Cancelar</button>
+              <button type="submit" className="flex-1 py-2.5 bg-[#66FF00] text-black rounded-xl text-xs font-extrabold cursor-pointer">Confirmar Renovación</button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {/* MODAL NOTAS / CÓDIGO 2FA */}
       {subNotasModal && (
         <div className="fixed inset-0 bg-black/85 flex items-center justify-center p-4 z-50">
           <div className="bg-[#111A10] border-2 border-cyan-400 rounded-3xl p-6 max-w-md w-full space-y-4 animate-modal">
@@ -961,7 +1328,6 @@ export default function ModuloDirectorio({
 
             <textarea
               rows={5}
-              placeholder="Escribe o pega aquí el Código 2FA, link https://2fa.live o cualquier nota..."
               value={textoNotasDirEdit}
               onChange={(e) => setTextoNotasDirEdit(e.target.value)}
               className="w-full bg-[#070B06] border border-cyan-500/60 rounded-2xl p-3 text-xs text-white font-mono"
@@ -1284,7 +1650,6 @@ export default function ModuloDirectorio({
               <label className="text-[11px] text-cyan-300 font-bold">📝 Notas / Código 2FA de la Cuenta</label>
               <textarea
                 rows={2}
-                placeholder="Ej: Código 2FA: OCYUC3VR... | https://2fa.live"
                 value={subEditar.notas || ""}
                 onChange={(e) => setSubEditar({ ...subEditar, notas: e.target.value })}
                 className="w-full mt-1 bg-[#070B06] border border-cyan-500/60 rounded-xl p-2 text-xs text-white font-mono"

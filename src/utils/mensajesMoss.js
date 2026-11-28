@@ -43,6 +43,13 @@ function plataformaUsaPin(nombrePlataforma = "") {
 }
 
 function construirBloqueReglasGarantia(listaItems) {
+  const haySpotifyInv = listaItems.some(
+    (i) =>
+      String(i.plataforma || "").toLowerCase().includes("spotify") &&
+      (i.tipoCuenta === "Por Invitación" ||
+        String(i.plataforma || "").toLowerCase().includes("invitaci"))
+  );
+
   const hayUnDispositivo = listaItems.some(
     (i) =>
       i.tipoCuenta !== "Cuenta Completa" &&
@@ -65,12 +72,15 @@ function construirBloqueReglasGarantia(listaItems) {
   if (hayUnDispositivo) {
     lineas.push("- ❌ Solo 1 dispositivo.");
   }
-  if (!todasSonInvitacion) {
+  if (haySpotifyInv) {
+    lineas.push("- ❌ No cambiar el nombre de perfil.");
+    lineas.push("- ✅ Renovar 1 día antes del corte.");
+  } else if (!todasSonInvitacion) {
     lineas.push("- ❌ No cambiar correo o clave.");
-  }
-  if (todasSonInvitacion) {
+  } else {
     lineas.push("- ✅ Renovar 1 día antes del corte.");
   }
+
   if (hayChatGPT) {
     lineas.push("- ✅ Guardar tus proyectos en una carpeta y cuidar tu almacenamiento.");
   }
@@ -94,21 +104,26 @@ function armarDetalleCuentaTexto(item, esCombo, idx, paraRevendedor = false) {
     : `📺 *Plataforma:* ${item.plataforma}`;
 
   if (esSpotifyInv) {
-    const correoCli = item.correoFinal ? `\n📧 *Correo:* ${item.correoFinal}` : "";
     const nomSpotify =
       item.perfilFinal &&
       !["Por Invitación", "1 Dispositivo", "Cuenta / Invitación"].includes(item.perfilFinal)
         ? `\n👤 *Nombre en Spotify:* ${item.perfilFinal}`
         : "";
-    const linkInv = item.linkInvitacion || (String(item.passFinal || "").startsWith("http") ? item.passFinal : "");
+    const linkInv =
+      item.linkInvitacion ||
+      (String(item.passFinal || "").startsWith("http") ? item.passFinal : "");
     const calleDir =
       item.direccion ||
-      (item.pinFinal ? item.pinFinal : !String(item.passFinal || "").startsWith("http") ? item.passFinal : "");
+      (item.pinFinal
+        ? item.pinFinal
+        : !String(item.passFinal || "").startsWith("http")
+        ? item.passFinal
+        : "");
 
-    const lineaLink = linkInv ? `\n🔗 *Link de Invitación:* ${linkInv}` : "";
-    const lineaCalle = calleDir ? `\n📍 *Dirección / Calle:* ${calleDir}` : "";
+    const lineaLink = linkInv ? `\n🔗 *Link para unirse:* ${linkInv}` : "";
+    const lineaCalle = calleDir ? `\n📍 *Calle / Dirección:* ${calleDir}` : "";
 
-    return `${head}${correoCli}${nomSpotify}${lineaLink}${lineaCalle}\n⏳ *Plan:* ${textoPlan} | 📅 *Vence:* ${vence}`;
+    return `${head}${nomSpotify}${lineaLink}${lineaCalle}\n⏳ *Plan:* ${textoPlan} | 📅 *Vence:* ${vence}`;
   }
 
   const pass = item.passFinal && !esInv ? `\n🔑 *${paraRevendedor ? "Contraseña" : "Clave"}:* ${item.passFinal}` : "";
@@ -151,8 +166,6 @@ function construirLineaSoporte(telPrincipal, telSecundario = "") {
   return `\n\n🛠️ *Soporte:* ${s || "78953018"}`;
 }
 
-// 1. Mensaje de Entrega / Reemplazo / Edición
-// telSoporteSecundario: cuando un revendedor vende bajo un Sub-Admin (Marcus), pasa el número de Marcus (y en Sub-Admin pasa el tuyo)
 export function generarMensajeEntrega(
   nombre,
   tel,
@@ -206,13 +219,15 @@ export function generarMensajeEntrega(
   return { completo, resumido: completo, telefono: tel, cliente: nombre };
 }
 
-// 2. Mensaje Corto Individual de Renovación
 export function generarMensajeRenovacionCorto(s, textoDias) {
   const corteDMA = formatearFechaDMA(s.fecha_corte);
   const esRev = s.tipo_comprador === "revendedor";
   const mostrarPin = plataformaUsaPin(s.plataforma) && s.pin_perfil;
   const lineaPerfil =
-    s.nombre_perfil && !["Cuenta / Invitación", "Por Invitación", "1 Dispositivo", "Cuenta Completa"].includes(s.nombre_perfil)
+    s.nombre_perfil &&
+    !["Cuenta / Invitación", "Por Invitación", "1 Dispositivo", "Cuenta Completa"].includes(
+      s.nombre_perfil
+    )
       ? `\n👤 *Perfil:* ${s.nombre_perfil}${mostrarPin ? ` | *PIN:* ${s.pin_perfil}` : ""}`
       : "";
 
@@ -223,7 +238,6 @@ export function generarMensajeRenovacionCorto(s, textoDias) {
   return `${encabezado}\n📧 *Correo:* ${s.correo_cuenta}${lineaPerfil}\n📅 *Vence:* ${corteDMA} (${textoDias})\n\n¿Deseas renovar tu cuenta para mantenerla activa?`;
 }
 
-// 3. Mensaje Consolidado en LOTE para Revendedor
 export function generarMensajeLoteRenovacionRevendedor(nombreRevendedor, listaSubs) {
   const items = listaSubs
     .map((s, idx) => {
@@ -246,7 +260,6 @@ export function generarMensajeLoteRenovacionRevendedor(nombreRevendedor, listaSu
   return `📋 *LISTA DE RENOVACIONES PENDIENTES (${listaSubs.length} CUENTAS)*\n🤝 *Revendedor:* ${nombreRevendedor}\n\n${items}\n\n_Confírmame cuáles de tus clientes van a renovar para mantenerles el cupo activo._`;
 }
 
-// 4. Mensaje Corto Morado de Cambio de Contraseña o PIN
 export function generarMensajeCambioCredencial(
   tipoCambio,
   plataforma,

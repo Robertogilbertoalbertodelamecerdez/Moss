@@ -1,6 +1,6 @@
 "use client";
 import React, { useState, useEffect } from "react";
-import { supabase, PLATAFORMAS, formatearFechaDMA } from "@/config";
+import { supabase, PLATAFORMAS, formatearFechaDMA, extraerFechaLocalISO } from "@/config";
 import { extraerDatosProveedor } from "@/utils/extractorProveedor";
 import {
   generarMensajeCambioCredencial,
@@ -26,7 +26,10 @@ import {
   ExternalLink,
   Trash2,
   RotateCcw,
-  PlusCircle
+  PlusCircle,
+  MoreVertical,
+  Sparkles,
+  History
 } from "lucide-react";
 
 export default function ModuloStock({
@@ -44,6 +47,18 @@ export default function ModuloStock({
   const [modalNuevoProv, setModalNuevoProv] = useState(false);
   const [matrizEditar, setMatrizEditar] = useState(null);
 
+  // Menú emergente de 3 puntitos por matriz
+  const [menuTresPuntosMatrizId, setMenuTresPuntosMatrizId] = useState(null);
+
+  // Modal de Historial / Revocados de la Matriz
+  const [matrizHistorialModal, setMatrizHistorialModal] = useState(null);
+  const [revocadosLocalesMatriz, setRevocadosLocalesMatriz] = useState({});
+
+  // Modal Renovar Matriz (+30 días)
+  const [matrizRenovarModal, setMatrizRenovarModal] = useState(null);
+  const [diasRenovarMatriz, setDiasRenovarMatriz] = useState(30);
+  const [costoRenovarMatriz, setCostoRenovarMatriz] = useState("");
+
   const [matrizNotasModal, setMatrizNotasModal] = useState(null);
   const [textoNotasEditModal, setTextoNotasEditModal] = useState("");
 
@@ -58,6 +73,8 @@ export default function ModuloStock({
   const [plataforma, setPlataforma] = useState("Netflix");
   const [correo, setCorreo] = useState("");
   const [password, setPassword] = useState("");
+  const [spotifyLinkMatriz, setSpotifyLinkMatriz] = useState("");
+  const [spotifyDireccionMatriz, setSpotifyDireccionMatriz] = useState("");
   const [costoTotal, setCostoTotal] = useState("");
   const [capacidad, setCapacidad] = useState(6);
   const [diasDuracion, setDiasDuracion] = useState(30);
@@ -99,7 +116,85 @@ export default function ModuloStock({
 
   const generarPinAleatorio = () => Math.floor(1000 + Math.random() * 9000).toString();
 
-  // Calcula cuánto se ha recuperado / cobrado de una matriz y su ganancia o faltante
+  const calcularDiasRestantes = (fechaCorte) => {
+    if (!fechaCorte) return 999;
+    const limpia = extraerFechaLocalISO(fechaCorte);
+    if (!limpia || !/^\d{4}-\d{2}-\d{2}$/.test(limpia)) return 999;
+    const hoy = new Date();
+    const hoyStr = new Intl.DateTimeFormat("en-CA", {
+      timeZone: "America/La_Paz",
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit"
+    }).format(hoy);
+    const [ah, mh, dh] = hoyStr.split("-").map(Number);
+    const [ac, mc, dc] = limpia.split("-").map(Number);
+    return Math.round((Date.UTC(ac, mc - 1, dc) - Date.UTC(ah, mh - 1, dh)) / (1000 * 60 * 60 * 24));
+  };
+
+  // Liberar perfiles que ya vencen hoy o faltando 1 día (0 o 1 día)
+  const liberarPorVencerHoyO1Dia = async (matriz) => {
+    const perfiles = matriz.perfiles_matriz || [];
+    let liberados = 0;
+
+    for (const pf of perfiles) {
+      if (!pf.ocupado) continue;
+      const subOcup = suscripciones.find(
+        (s) => s.perfil_id === pf.id && !s.en_papelera && s.estado === "Activa"
+      );
+      if (subOcup && calcularDiasRestantes(subOcup.fecha_corte) <= 1) {
+        await supabase.from("perfiles_matriz").update({ ocupado: false, caido: false }).eq("id", pf.id);
+        await supabase.from("suscripciones").update({ estado: "Vencida", perfil_id: null }).eq("id", subOcup.id);
+        liberados += 1;
+      }
+    }
+
+    await recargarTodo();
+    notificar(
+      liberados > 0
+        ? `✨ Se liberaron ${liberados} perfil(es) de 0/1 día`
+        : "No hay perfiles en 0 o 1 día para liberar"
+    );
+  };
+
+  // Revocar perfiles ya vencidos cuando la matriz aún no venció y pasa al Historial de la matriz
+  const revocarPerfilesVencidosDeMatriz = async (matriz) => {
+    const perfiles = matriz.perfiles_matriz || [];
+    const movidosAlHistorial = [];
+
+    for (const pf of perfiles) {
+      const subOcup = suscripciones.find(
+        (s) => s.perfil_id === pf.id && !s.en_papelera
+      );
+      if (subOcup && calcularDiasRestantes(subOcup.fecha_corte) < 0) {
+        movidosAlHistorial.push({
+          id: subOcup.id,
+          cliente: subOcup.nombre_cliente,
+          telefono: subOcup.telefono_cliente,
+          correo: subOcup.correo_cuenta,
+          perfil: pf.nombre_perfil,
+          fecha: new Date().toLocaleDateString("es-BO")
+        });
+        await supabase.from("perfiles_matriz").update({ ocupado: false, caido: false }).eq("id", pf.id);
+        await supabase.from("suscripciones").update({ estado: "Revocada", perfil_id: null }).eq("id", subOcup.id);
+      }
+    }
+
+    if (movidosAlHistorial.length > 0) {
+      setRevocadosLocalesMatriz((prev) => ({
+        ...prev,
+        [matriz.id]: [...(prev[matriz.id] || []), ...movidosAlHistorial]
+      }));
+    }
+
+    await recargarTodo();
+    notificar(
+      movidosAlHistorial.length > 0
+        ? `Revocados ${movidosAlHistorial.length} vencido(s) y enviados al Historial de la matriz`
+        : "No hay perfiles vencidos para revocar"
+    );
+  };
+
   const calcularBalanceMatriz = (matriz) => {
     const costoMatriz = Number(matriz.costo_total || 0);
     const ventasDeEstaMatriz = suscripciones.filter(
@@ -115,7 +210,7 @@ export default function ModuloStock({
         ),
       0
     );
-    const balance = recuperado - costoMatriz; // > 0 significa ganancia libre; < 0 significa cuánto falta recuperar
+    const balance = recuperado - costoMatriz;
     return { costoMatriz, recuperado, balance, cantVendidos: ventasDeEstaMatriz.length };
   };
 
@@ -131,6 +226,7 @@ export default function ModuloStock({
     const cfgPlat = plataformasList.find((p) => p.nombre === matriz.plataforma);
     const llevaPin =
       !matriz.plataforma.toLowerCase().includes("chat") &&
+      !matriz.plataforma.toLowerCase().includes("spotify") &&
       (cfgPlat ? cfgPlat.pidePin !== false : true);
 
     const { error } = await supabase.from("perfiles_matriz").insert([
@@ -153,32 +249,19 @@ export default function ModuloStock({
       .eq("id", matriz.id);
 
     await recargarTodo();
-    notificar(`➕ Perfil ${nuevoNumeroSlot} agregado a ${matriz.plataforma} (Total: ${nuevaCapacidad} cupos)`);
+    notificar(`➕ Perfil ${nuevoNumeroSlot} agregado a ${matriz.plataforma}`);
   };
 
   const eliminarPerfilIndividualConfirmado = async (perfil, matriz) => {
-    await supabase
-      .from("suscripciones")
-      .update({ perfil_id: null })
-      .eq("perfil_id", perfil.id);
-
-    const { error } = await supabase
-      .from("perfiles_matriz")
-      .delete()
-      .eq("id", perfil.id);
-
+    await supabase.from("suscripciones").update({ perfil_id: null }).eq("perfil_id", perfil.id);
+    const { error } = await supabase.from("perfiles_matriz").delete().eq("id", perfil.id);
     if (error) return notificar("Error al eliminar perfil: " + error.message, "error");
 
     const nuevaCapacidad = Math.max(1, (matriz.perfiles_matriz || []).length - 1);
-    await supabase
-      .from("matrices_stock")
-      .update({ capacidad_total: nuevaCapacidad })
-      .eq("id", matriz.id);
+    await supabase.from("matrices_stock").update({ capacidad_total: nuevaCapacidad }).eq("id", matriz.id);
 
     setConfirmarBorrarPerfilId(null);
-    if (perfilModal?.perfil?.id === perfil.id) {
-      setPerfilModal(null);
-    }
+    if (perfilModal?.perfil?.id === perfil.id) setPerfilModal(null);
     await recargarTodo();
     notificar(`🗑️ ${perfil.nombre_perfil} eliminado de la matriz`);
   };
@@ -196,27 +279,14 @@ export default function ModuloStock({
   };
 
   const enviarMatrizAPapelera = async (matriz) => {
-    await supabase
-      .from("matrices_stock")
-      .update({ en_papelera: true })
-      .eq("id", matriz.id);
-
-    await supabase
-      .from("movimientos_yolo")
-      .delete()
-      .eq("referencia_id", matriz.id)
-      .eq("tipo", "Costo Matriz");
-
+    await supabase.from("matrices_stock").update({ en_papelera: true }).eq("id", matriz.id);
+    await supabase.from("movimientos_yolo").delete().eq("referencia_id", matriz.id).eq("tipo", "Costo Matriz");
     await recargarTodo();
-    notificar("🗑️ Matriz enviada a la Papelera y tu saldo del banco fue restaurado");
+    notificar("🗑️ Matriz enviada a la Papelera y saldo restaurado");
   };
 
   const recuperarMatrizDePapelera = async (matriz) => {
-    await supabase
-      .from("matrices_stock")
-      .update({ en_papelera: false, estado: "Activa" })
-      .eq("id", matriz.id);
-
+    await supabase.from("matrices_stock").update({ en_papelera: false, estado: "Activa" }).eq("id", matriz.id);
     if (Number(matriz.costo_total) > 0) {
       await supabase.from("movimientos_yolo").insert([
         {
@@ -229,34 +299,26 @@ export default function ModuloStock({
         }
       ]);
     }
-
     await recargarTodo();
     notificar("♻️ Matriz recuperada a tu Stock activo");
   };
 
   const eliminarMatrizDefinitivamente = async (matriz) => {
     await supabase.from("movimientos_yolo").delete().eq("referencia_id", matriz.id);
-    await supabase
-      .from("suscripciones")
-      .update({ matriz_id: null, perfil_id: null, origen: "proveedor" })
-      .eq("matriz_id", matriz.id);
+    await supabase.from("suscripciones").update({ matriz_id: null, perfil_id: null, origen: "proveedor" }).eq("matriz_id", matriz.id);
     await supabase.from("perfiles_matriz").delete().eq("matriz_id", matriz.id);
     await supabase.from("matrices_stock").delete().eq("id", matriz.id);
-
     setConfirmarEliminarMatrizId(null);
     await recargarTodo();
-    notificar("🗑️ Matriz eliminada para siempre de la base de datos");
+    notificar("🗑️ Matriz eliminada para siempre");
   };
 
   const guardarNotasRapidasMatriz = async () => {
     if (!matrizNotasModal) return;
-    await supabase
-      .from("matrices_stock")
-      .update({ notas: textoNotasEditModal })
-      .eq("id", matrizNotasModal.id);
+    await supabase.from("matrices_stock").update({ notas: textoNotasEditModal }).eq("id", matrizNotasModal.id);
     setMatrizNotasModal({ ...matrizNotasModal, notas: textoNotasEditModal });
     await recargarTodo();
-    notificar("📝 Notas / Código 2FA guardados en la matriz");
+    notificar("📝 Notas / Código 2FA guardados");
   };
 
   const ejecutarReemplazoDesdePersonita = async () => {
@@ -282,14 +344,8 @@ export default function ModuloStock({
       const slot = libres[0];
       if (!slot) return notificar("Esa matriz no tiene perfiles libres", "error");
 
-      await supabase
-        .from("perfiles_matriz")
-        .update({ ocupado: false, caido: true })
-        .eq("id", perfilModal.perfil.id);
-      await supabase
-        .from("perfiles_matriz")
-        .update({ ocupado: true, caido: false })
-        .eq("id", slot.id);
+      await supabase.from("perfiles_matriz").update({ ocupado: false, caido: true }).eq("id", perfilModal.perfil.id);
+      await supabase.from("perfiles_matriz").update({ ocupado: true, caido: false }).eq("id", slot.id);
 
       nuevosDatos = {
         ...nuevosDatos,
@@ -303,10 +359,7 @@ export default function ModuloStock({
       };
     } else {
       if (!correoProvReempPersonita.trim()) return notificar("Escribe el correo de reemplazo", "error");
-      await supabase
-        .from("perfiles_matriz")
-        .update({ ocupado: false, caido: true })
-        .eq("id", perfilModal.perfil.id);
+      await supabase.from("perfiles_matriz").update({ ocupado: false, caido: true }).eq("id", perfilModal.perfil.id);
 
       nuevosDatos = {
         ...nuevosDatos,
@@ -354,7 +407,7 @@ export default function ModuloStock({
     setPerfilModal(null);
     setMensajeReemplazoListo(msg);
     await recargarTodo();
-    notificar("¡Cliente reemplazado y marcado como Reemplazo!");
+    notificar("¡Cliente reemplazado!");
   };
 
   const ejecutarReemplazoMatrizCompleta = async (e) => {
@@ -372,10 +425,7 @@ export default function ModuloStock({
       })
       .eq("id", matrizReemplazarCompleta.id);
 
-    await supabase
-      .from("perfiles_matriz")
-      .update({ caido: false })
-      .eq("matriz_id", matrizReemplazarCompleta.id);
+    await supabase.from("perfiles_matriz").update({ caido: false }).eq("matriz_id", matrizReemplazarCompleta.id);
 
     await supabase
       .from("suscripciones")
@@ -399,18 +449,12 @@ export default function ModuloStock({
 
     await supabase
       .from("perfiles_matriz")
-      .update({
-        pin: pinPerfilEdit.trim(),
-        nombre_perfil: nombrePerfilEdit.trim()
-      })
+      .update({ pin: pinPerfilEdit.trim(), nombre_perfil: nombrePerfilEdit.trim() })
       .eq("id", perfilModal.perfil.id);
 
     await supabase
       .from("suscripciones")
-      .update({
-        pin_perfil: pinPerfilEdit.trim(),
-        nombre_perfil: nombrePerfilEdit.trim()
-      })
+      .update({ pin_perfil: pinPerfilEdit.trim(), nombre_perfil: nombrePerfilEdit.trim() })
       .eq("perfil_id", perfilModal.perfil.id)
       .eq("estado", "Activa");
 
@@ -465,9 +509,13 @@ export default function ModuloStock({
     const extraido = extraerDatosProveedor(texto);
     if (extraido.correo) setCorreo(extraido.correo);
     if (extraido.password) setPassword(extraido.password);
+    if (extraido.linkInvitacion) setSpotifyLinkMatriz(extraido.linkInvitacion);
+    if (extraido.direccion) setSpotifyDireccionMatriz(extraido.direccion);
     if (extraido.notas) setNotasNuevaMatriz(extraido.notas);
-    notificar("Correo, contraseña y Notas/2FA extraídos limpiamente");
+    notificar("Datos extraídos limpiamente");
   };
+
+  const esSpotifyMatriz = plataforma.toLowerCase().includes("spotify");
 
   const crearMatriz = async (e) => {
     e.preventDefault();
@@ -480,14 +528,24 @@ export default function ModuloStock({
       const fechaCorte = fechaBase.toISOString().split("T")[0];
       const provObj = proveedores.find((p) => p.id === (proveedorId || proveedores[0]?.id));
 
+      const notasFinalesMatriz = esSpotifyMatriz
+        ? [
+            notasNuevaMatriz.trim(),
+            spotifyLinkMatriz.trim() ? `🔗 Link Invitación: ${spotifyLinkMatriz.trim()}` : "",
+            spotifyDireccionMatriz.trim() ? `📍 Dirección: ${spotifyDireccionMatriz.trim()}` : ""
+          ]
+            .filter(Boolean)
+            .join("\n")
+        : notasNuevaMatriz.trim();
+
       const { data: nuevaMatriz, error: errMatriz } = await supabase
         .from("matrices_stock")
         .insert([{
           admin_propietario: adminKeyActual,
           plataforma,
           correo: correo.trim(),
-          password: password.trim(),
-          notas: notasNuevaMatriz.trim(),
+          password: esSpotifyMatriz ? spotifyLinkMatriz.trim() : password.trim(),
+          notas: notasFinalesMatriz,
           costo_total: Number(costoTotal),
           capacidad_total: Number(capacidad),
           fecha_compra: fechaBaseStr,
@@ -505,6 +563,7 @@ export default function ModuloStock({
       const cfgPlat = plataformasList.find((p) => p.nombre === plataforma);
       const usaPinEstaPlat =
         !plataforma.toLowerCase().includes("chat") &&
+        !esSpotifyMatriz &&
         (cfgPlat ? cfgPlat.pidePin !== false : true);
       const esNetflix = plataforma.toLowerCase().includes("netflix") && Number(capacidad) === 6;
 
@@ -514,7 +573,13 @@ export default function ModuloStock({
           matriz_id: nuevaMatriz.id,
           numero_slot: i,
           nombre_perfil: esNetflix && i === 6 ? "Perfil 1 (Extra)" : `Perfil ${i}`,
-          pin: !usaPinEstaPlat ? "" : esNetflix && i === 6 ? "2020" : generarPinAleatorio(),
+          pin: esSpotifyMatriz
+            ? spotifyDireccionMatriz.trim()
+            : !usaPinEstaPlat
+            ? ""
+            : esNetflix && i === 6
+            ? "2020"
+            : generarPinAleatorio(),
           es_extra_final: esNetflix && i === 6,
           ocupado: false,
           caido: false
@@ -535,6 +600,8 @@ export default function ModuloStock({
 
       setCorreo("");
       setPassword("");
+      setSpotifyLinkMatriz("");
+      setSpotifyDireccionMatriz("");
       setCostoTotal("");
       setNotasNuevaMatriz("");
       setTextoProveedorMatriz("");
@@ -571,16 +638,52 @@ export default function ModuloStock({
     notificar("Matriz, proveedor y notas actualizados");
   };
 
+  // Guarda nueva contraseña, actualiza suscripciones y permite copiar en cada perfil o ir al historial
   const guardarNuevaPassMatriz = async () => {
-    if (!nuevaPass.trim()) return;
+    if (!nuevaPass.trim() || !matrizCambioPass) return;
     await supabase.from("matrices_stock").update({ password: nuevaPass.trim() }).eq("id", matrizCambioPass.id);
     await supabase
       .from("suscripciones")
       .update({ password_cuenta: nuevaPass.trim() })
       .eq("matriz_id", matrizCambioPass.id)
       .eq("estado", "Activa");
+    setMatrizCambioPass({ ...matrizCambioPass, password: nuevaPass.trim() });
     await recargarTodo();
-    notificar("Contraseña actualizada en toda la matriz");
+    notificar("Contraseña actualizada. Ya puedes copiarla en cada perfil o avisar a los clientes.");
+  };
+
+  const confirmarRenovarMatrizModal = async (e) => {
+    e.preventDefault();
+    if (!matrizRenovarModal) return;
+    const diasSumar = Math.max(1, Number(diasRenovarMatriz || 30));
+    const baseStr = extraerFechaLocalISO(matrizRenovarModal.fecha_corte_matriz) || new Date().toISOString().split("T")[0];
+    const d = new Date(baseStr + "T12:00:00");
+    d.setDate(d.getDate() + diasSumar);
+    const nuevaCorteStr = d.toISOString().split("T")[0];
+    const costoVal =
+      costoRenovarMatriz !== "" ? Number(costoRenovarMatriz) : Number(matrizRenovarModal.costo_total || 0);
+
+    await supabase
+      .from("matrices_stock")
+      .update({ fecha_corte_matriz: nuevaCorteStr, estado: "Activa" })
+      .eq("id", matrizRenovarModal.id);
+
+    if (costoVal > 0) {
+      await supabase.from("movimientos_yolo").insert([
+        {
+          admin_propietario: matrizRenovarModal.admin_propietario || adminKeyActual,
+          tipo: "Costo Matriz",
+          monto: -Math.abs(costoVal),
+          afecta_ganancia_neta: true,
+          descripcion: `Renovación matriz ${matrizRenovarModal.plataforma} (${matrizRenovarModal.correo}) +${diasSumar}d`,
+          referencia_id: matrizRenovarModal.id
+        }
+      ]);
+    }
+
+    setMatrizRenovarModal(null);
+    await recargarTodo();
+    notificar(`Matriz renovada +${diasSumar} días (Nuevo corte: ${formatearFechaDMA(nuevaCorteStr)})`);
   };
 
   const marcarMatrizCaida = async (matriz) => {
@@ -592,18 +695,7 @@ export default function ModuloStock({
       await supabase.from("perfiles_matriz").update({ caido: false }).eq("matriz_id", matriz.id);
     }
     await recargarTodo();
-    notificar(
-      nuevoEstado === "Caida"
-        ? "Matriz marcada como Caída"
-        : "Matriz resuelta"
-    );
-  };
-
-  const calcularDiasRestantes = (fechaCorte) => {
-    const hoy = new Date();
-    hoy.setHours(0, 0, 0, 0);
-    const corte = new Date(fechaCorte + "T00:00:00");
-    return Math.ceil((corte - hoy) / (1000 * 60 * 60 * 24));
+    notificar(nuevoEstado === "Caida" ? "Matriz marcada como Caída" : "Matriz resuelta");
   };
 
   const matricesDelPropietario = matrices.filter(
@@ -616,7 +708,6 @@ export default function ModuloStock({
 
   const cantidadEnPapelera = matricesDelPropietario.filter((m) => m.en_papelera).length;
 
-  // Resumen global de inversión vs recuperado vs ganancia de las matrices de este apartado
   const resumenGlobalMatrices = React.useMemo(() => {
     const activasSinPapelera = matricesDelPropietario.filter((m) => !m.en_papelera);
     let inversionTotal = 0;
@@ -746,7 +837,7 @@ export default function ModuloStock({
               : `Matrices en este Apartado (${matricesActivas.length})`}
           </h2>
           <p className="text-xs text-gray-300">
-            Revisa en cada matriz si ya recuperaste su costo o cuánto llevas ganado.
+            Toca los 3 puntitos (⋮) de cualquier matriz para ver sus acciones (Renovar, Liberar 0/1d, Revocar vencidos, Soporte, Reemplazo, Clave, Historial).
           </p>
         </div>
         <div className="flex gap-2">
@@ -808,12 +899,26 @@ export default function ModuloStock({
           const perfiles = (matriz.perfiles_matriz || []).sort((a, b) => a.numero_slot - b.numero_slot);
           const libres = perfiles.filter((p) => !p.ocupado && !p.caido).length;
           const diasVida = calcularDiasRestantes(matriz.fecha_corte_matriz);
+          const matrizYaVencio = diasVida < 0;
           const bal = calcularBalanceMatriz(matriz);
+          const menuAbierto = menuTresPuntosMatrizId === matriz.id;
+
+          // Contar cuántos perfiles están en 0/1 día o ya vencidos
+          const cantPorLiberar01d = perfiles.filter((pf) => {
+            if (!pf.ocupado) return false;
+            const subO = suscripciones.find((s) => s.perfil_id === pf.id && !s.en_papelera && s.estado === "Activa");
+            return subO && calcularDiasRestantes(subO.fecha_corte) <= 1;
+          }).length;
+
+          const cantVencidosParaRevocar = perfiles.filter((pf) => {
+            const subO = suscripciones.find((s) => s.perfil_id === pf.id && !s.en_papelera);
+            return subO && calcularDiasRestantes(subO.fecha_corte) < 0;
+          }).length;
 
           return (
             <div
               key={matriz.id}
-              className={`bg-[#111A10] border rounded-2xl p-4 space-y-3 ${
+              className={`relative bg-[#111A10] border rounded-2xl p-4 space-y-3 ${
                 matriz.estado === "Caida" ? "border-2 border-red-500 bg-red-950/15" : "border-[#233820]"
               }`}
             >
@@ -839,24 +944,187 @@ export default function ModuloStock({
                   </p>
                 </div>
 
-                <div className="text-right space-y-1">
-                  <div className="flex items-center justify-end gap-1.5">
-                    <span className="text-xs font-bold px-2.5 py-1 rounded-lg bg-[#66FF00]/15 text-[#66FF00]">
+                <div className="flex items-start gap-2">
+                  <div className="text-right space-y-1">
+                    <span className="text-xs font-bold px-2.5 py-1 rounded-lg bg-[#66FF00]/15 text-[#66FF00] inline-block">
                       {libres} / {perfiles.length} Libres
                     </span>
-                    {!matriz.en_papelera && (
+                    <p className={`text-xs font-bold ${matrizYaVencio ? "text-red-400" : "text-gray-400"}`}>
+                      {matrizYaVencio
+                        ? `Venció hace ${Math.abs(diasVida)}d`
+                        : `Vence: ${formatearFechaDMA(matriz.fecha_corte_matriz)} (${diasVida}d)`}
+                    </p>
+                  </div>
+
+                  {/* MENÚ EMERGENTE DE 3 PUNTITOS (⋮) EN LA MATRIZ */}
+                  {!matriz.en_papelera && (
+                    <div className="relative">
                       <button
                         type="button"
-                        onClick={() => agregarPerfilExtraAMatriz(matriz)}
-                        className="px-2.5 py-1 rounded-lg bg-[#66FF00] hover:bg-[#52cc00] text-black font-black text-[11px] flex items-center gap-1 cursor-pointer shadow-[0_0_10px_rgba(102,255,0,0.3)]"
+                        onClick={() => setMenuTresPuntosMatrizId(menuAbierto ? null : matriz.id)}
+                        className="p-2 rounded-xl bg-[#070B06] hover:bg-[#1A2B18] border border-[#2A4226] text-gray-200 cursor-pointer"
+                        title="Opciones de la Matriz"
                       >
-                        <PlusCircle className="w-3.5 h-3.5" /> + Perfil
+                        <MoreVertical className="w-4 h-4" />
                       </button>
-                    )}
-                  </div>
-                  <p className="text-xs text-gray-400">
-                    Vence: {formatearFechaDMA(matriz.fecha_corte_matriz)} ({diasVida}d)
-                  </p>
+
+                      {menuAbierto && (
+                        <div className="absolute right-0 mt-1.5 w-60 bg-[#0B120A] border-2 border-[#66FF00] rounded-2xl shadow-2xl p-2 z-30 space-y-1 text-xs animate-modal">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setMenuTresPuntosMatrizId(null);
+                              setMatrizRenovarModal(matriz);
+                              setDiasRenovarMatriz(30);
+                              setCostoRenovarMatriz(String(matriz.costo_total || ""));
+                            }}
+                            className="w-full px-3 py-2 rounded-xl hover:bg-[#162914] text-left font-bold text-[#66FF00] flex items-center gap-2 cursor-pointer"
+                          >
+                            <RefreshCw className="w-3.5 h-3.5" /> 🔄 Renovar Matriz (+30d)
+                          </button>
+
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setMenuTresPuntosMatrizId(null);
+                              liberarPorVencerHoyO1Dia(matriz);
+                            }}
+                            className="w-full px-3 py-2 rounded-xl hover:bg-[#162914] text-left font-bold text-purple-300 flex items-center gap-2 cursor-pointer"
+                          >
+                            <Sparkles className="w-3.5 h-3.5" /> ✨ Liberar Hoy / 1 Día ({cantPorLiberar01d})
+                          </button>
+
+                          {/* Revocar si ya venció el perfil y la matriz aún no venció */}
+                          {!matrizYaVencio && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setMenuTresPuntosMatrizId(null);
+                                revocarPerfilesVencidosDeMatriz(matriz);
+                              }}
+                              className="w-full px-3 py-2 rounded-xl hover:bg-red-950/60 text-left font-bold text-red-300 flex items-center gap-2 cursor-pointer"
+                            >
+                              <UserX className="w-3.5 h-3.5" /> 🚫 Revocar Vencidos ({cantVencidosParaRevocar})
+                            </button>
+                          )}
+
+                          {/* Dar Soporte si ya venció la matriz pero aún le quedan días a clientes */}
+                          {matrizYaVencio && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setMenuTresPuntosMatrizId(null);
+                                setMatrizReemplazarCompleta(matriz);
+                                setNuevoCorreoMatrizReemp(matriz.correo);
+                                setNuevaPassMatrizReemp(matriz.password);
+                                setTextoCrudoMatrizReemp("");
+                              }}
+                              className="w-full px-3 py-2 rounded-xl hover:bg-cyan-950/60 text-left font-bold text-cyan-300 flex items-center gap-2 cursor-pointer"
+                            >
+                              <ShieldCheck className="w-3.5 h-3.5" /> 🛠️ Dar Soporte / Nueva Cuenta
+                            </button>
+                          )}
+
+                          {/* Dar Reemplazo si está caída o vencida */}
+                          {(matriz.estado === "Caida" || matrizYaVencio) && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setMenuTresPuntosMatrizId(null);
+                                setMatrizReemplazarCompleta(matriz);
+                                setNuevoCorreoMatrizReemp(matriz.correo);
+                                setNuevaPassMatrizReemp(matriz.password);
+                                setTextoCrudoMatrizReemp("");
+                              }}
+                              className="w-full px-3 py-2 rounded-xl hover:bg-amber-950/60 text-left font-black text-amber-300 flex items-center gap-2 cursor-pointer"
+                            >
+                              <RefreshCcw className="w-3.5 h-3.5" /> 🔄 Dar Reemplazo Matriz
+                            </button>
+                          )}
+
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setMenuTresPuntosMatrizId(null);
+                              setMatrizCambioPass(matriz);
+                              setNuevaPass(matriz.password || "");
+                            }}
+                            className="w-full px-3 py-2 rounded-xl hover:bg-[#162914] text-left font-bold text-white flex items-center gap-2 cursor-pointer"
+                          >
+                            <KeyRound className="w-3.5 h-3.5 text-purple-400" /> 🔑 Cambiar Contraseña
+                          </button>
+
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setMenuTresPuntosMatrizId(null);
+                              setMatrizHistorialModal(matriz);
+                            }}
+                            className="w-full px-3 py-2 rounded-xl hover:bg-[#162914] text-left font-bold text-gray-200 flex items-center gap-2 cursor-pointer"
+                          >
+                            <History className="w-3.5 h-3.5 text-cyan-300" /> 📜 Historial de la Matriz ({(revocadosLocalesMatriz[matriz.id] || []).length})
+                          </button>
+
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setMenuTresPuntosMatrizId(null);
+                              agregarPerfilExtraAMatriz(matriz);
+                            }}
+                            className="w-full px-3 py-2 rounded-xl hover:bg-[#162914] text-left font-bold text-[#66FF00] flex items-center gap-2 cursor-pointer"
+                          >
+                            <PlusCircle className="w-3.5 h-3.5" /> + Agregar Perfil
+                          </button>
+
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setMenuTresPuntosMatrizId(null);
+                              setMatrizNotasModal(matriz);
+                              setTextoNotasEditModal(matriz.notas || "");
+                            }}
+                            className="w-full px-3 py-2 rounded-xl hover:bg-[#162914] text-left font-bold text-cyan-300 flex items-center gap-2 cursor-pointer"
+                          >
+                            <FileText className="w-3.5 h-3.5" /> 📝 Notas / 2FA
+                          </button>
+
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setMenuTresPuntosMatrizId(null);
+                              setMatrizEditar(matriz);
+                            }}
+                            className="w-full px-3 py-2 rounded-xl hover:bg-[#162914] text-left font-bold text-gray-200 flex items-center gap-2 cursor-pointer"
+                          >
+                            <Edit3 className="w-3.5 h-3.5" /> ✏️ Editar Matriz / Proveedor
+                          </button>
+
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setMenuTresPuntosMatrizId(null);
+                              marcarMatrizCaida(matriz);
+                            }}
+                            className="w-full px-3 py-2 rounded-xl hover:bg-red-950/60 text-left font-bold text-red-300 flex items-center gap-2 cursor-pointer"
+                          >
+                            <AlertTriangle className="w-3.5 h-3.5" />{" "}
+                            {matriz.estado === "Caida" ? "Quitar Caída" : "Marcar Caída"}
+                          </button>
+
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setMenuTresPuntosMatrizId(null);
+                              setConfirmarEliminarMatrizId(matriz.id);
+                            }}
+                            className="w-full px-3 py-2 rounded-xl hover:bg-red-950/80 text-left font-bold text-red-400 flex items-center gap-2 cursor-pointer border-t border-[#1E331A]"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" /> 🗑️ Eliminar Matriz
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                  )}
                 </div>
               </div>
 
@@ -928,7 +1196,9 @@ export default function ModuloStock({
                               <div className="min-w-0 flex-1">
                                 <p className="text-[11px] font-black text-white truncate">
                                   {p.nombre_perfil}{" "}
-                                  {p.pin ? <span className="text-[#66FF00] font-mono">(PIN {p.pin})</span> : ""}
+                                  {p.pin && !matriz.plataforma.toLowerCase().includes("spotify") && !matriz.plataforma.toLowerCase().includes("chat") ? (
+                                    <span className="text-[#66FF00] font-mono">(PIN {p.pin})</span>
+                                  ) : null}
                                 </p>
                                 {p.caido ? (
                                   <p className="text-[10px] text-red-400 font-extrabold">⚠️ Caído</p>
@@ -966,7 +1236,7 @@ export default function ModuloStock({
                 </div>
               )}
 
-              {matriz.en_papelera ? (
+              {matriz.en_papelera && (
                 <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-[#1E331A]">
                   <button
                     type="button"
@@ -1004,108 +1274,37 @@ export default function ModuloStock({
                     </button>
                   )}
                 </div>
-              ) : (
-                <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-[#1E331A]">
-                  <button
-                    type="button"
-                    onClick={() => agregarPerfilExtraAMatriz(matriz)}
-                    className="px-2.5 py-1.5 rounded-lg bg-[#162914] hover:bg-[#66FF00] text-[#66FF00] hover:text-black border border-[#66FF00]/50 text-xs font-extrabold flex items-center gap-1 cursor-pointer"
-                  >
-                    <PlusCircle className="w-3.5 h-3.5" /> + Agregar Perfil
-                  </button>
+              )}
 
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setMatrizNotasModal(matriz);
-                      setTextoNotasEditModal(matriz.notas || "");
-                    }}
-                    className={`px-2.5 py-1.5 rounded-lg text-xs font-extrabold flex items-center gap-1 cursor-pointer border ${
-                      matriz.notas
-                        ? "bg-cyan-500 text-black border-cyan-300 shadow-[0_0_12px_rgba(34,211,238,0.35)]"
-                        : "bg-[#0B1418] text-cyan-300 border-cyan-500/40"
-                    }`}
-                  >
-                    <FileText className="w-3.5 h-3.5" /> 📝 Notas / 2FA
-                  </button>
-
-                  <button
-                    onClick={() => {
-                      setMatrizCambioPass(matriz);
-                      setNuevaPass(matriz.password);
-                    }}
-                    className="px-2.5 py-1.5 rounded-lg bg-purple-600 hover:bg-purple-500 text-xs font-extrabold text-white flex items-center gap-1 cursor-pointer"
-                  >
-                    <KeyRound className="w-3.5 h-3.5" /> Cambiar Clave
-                  </button>
-
-                  {matriz.estado === "Caida" && (
-                    <button
-                      onClick={() => {
-                        setMatrizReemplazarCompleta(matriz);
-                        setNuevoCorreoMatrizReemp(matriz.correo);
-                        setNuevaPassMatrizReemp(matriz.password);
-                        setTextoCrudoMatrizReemp("");
-                      }}
-                      className="px-3 py-1.5 rounded-lg bg-amber-400 hover:bg-amber-300 text-xs font-black text-black flex items-center gap-1 cursor-pointer shadow-[0_0_15px_rgba(251,191,36,0.4)]"
-                    >
-                      <RefreshCcw className="w-3.5 h-3.5" /> 🔄 Dar Reemplazo Matriz
-                    </button>
-                  )}
-
-                  <button
-                    onClick={() => setMatrizEditar(matriz)}
-                    className="px-2.5 py-1.5 rounded-lg bg-[#1A2B18] text-xs font-bold text-white flex items-center gap-1 cursor-pointer"
-                  >
-                    <Edit3 className="w-3.5 h-3.5 text-[#66FF00]" /> Editar
-                  </button>
-
-                  <button
-                    onClick={() => marcarMatrizCaida(matriz)}
-                    className="px-2.5 py-1.5 rounded-lg bg-red-950/60 text-xs text-red-300 border border-red-800/50 flex items-center gap-1 cursor-pointer"
-                  >
-                    <AlertTriangle className="w-3.5 h-3.5" />
-                    {matriz.estado === "Caida" ? "Quitar Caída" : "Marcar Caída"}
-                  </button>
-
-                  {confirmarEliminarMatrizId === matriz.id ? (
-                    <div className="ml-auto flex items-center gap-1 bg-red-950 border border-red-500 px-2 py-1 rounded-xl">
-                      <span className="text-[10px] font-bold text-red-200 mr-1">¿Borrar matriz?</span>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setConfirmarEliminarMatrizId(null);
-                          enviarMatrizAPapelera(matriz);
-                        }}
-                        className="px-2 py-0.5 bg-red-600 text-white rounded text-[10px] font-black cursor-pointer"
-                      >
-                        Papelera
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => eliminarMatrizDefinitivamente(matriz)}
-                        className="px-2 py-0.5 bg-amber-400 text-black rounded text-[10px] font-black cursor-pointer"
-                      >
-                        Definitivo
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setConfirmarEliminarMatrizId(null)}
-                        className="px-2 py-0.5 bg-gray-800 text-white rounded text-[10px] font-bold cursor-pointer"
-                      >
-                        No
-                      </button>
-                    </div>
-                  ) : (
+              {confirmarEliminarMatrizId === matriz.id && !matriz.en_papelera && (
+                <div className="flex items-center justify-between gap-2 bg-red-950 border border-red-500 p-2.5 rounded-xl text-xs">
+                  <span className="font-bold text-red-200">¿Qué deseas hacer con esta matriz?</span>
+                  <div className="flex gap-1.5">
                     <button
                       type="button"
-                      onClick={() => setConfirmarEliminarMatrizId(matriz.id)}
-                      className="ml-auto p-1.5 bg-gray-900 text-gray-400 hover:text-red-400 rounded-xl cursor-pointer"
-                      title="Eliminar Matriz"
+                      onClick={() => {
+                        setConfirmarEliminarMatrizId(null);
+                        enviarMatrizAPapelera(matriz);
+                      }}
+                      className="px-2.5 py-1 bg-red-600 text-white rounded text-xs font-black cursor-pointer"
                     >
-                      <Trash2 className="w-4 h-4" />
+                      Papelera
                     </button>
-                  )}
+                    <button
+                      type="button"
+                      onClick={() => eliminarMatrizDefinitivamente(matriz)}
+                      className="px-2.5 py-1 bg-amber-400 text-black rounded text-xs font-black cursor-pointer"
+                    >
+                      Definitivo
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setConfirmarEliminarMatrizId(null)}
+                      className="px-2.5 py-1 bg-gray-800 text-white rounded text-xs font-bold cursor-pointer"
+                    >
+                      No
+                    </button>
+                  </div>
                 </div>
               )}
             </div>
@@ -1113,7 +1312,154 @@ export default function ModuloStock({
         })}
       </div>
 
-      {/* MODAL DE NOTAS / CÓDIGO 2FA */}
+      {/* MODAL RENOVAR MATRIZ */}
+      {matrizRenovarModal && (
+        <div className="fixed inset-0 bg-black/85 flex items-center justify-center p-4 z-50">
+          <form
+            onSubmit={confirmarRenovarMatrizModal}
+            className="bg-[#111A10] border-2 border-[#66FF00] rounded-3xl p-6 max-w-sm w-full space-y-4 animate-modal"
+          >
+            <div className="flex justify-between items-center">
+              <h3 className="font-black text-[#66FF00] text-base">
+                🔄 Renovar Matriz ({matrizRenovarModal.plataforma})
+              </h3>
+              <button type="button" onClick={() => setMatrizRenovarModal(null)} className="text-gray-400">
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+            <div>
+              <label className="text-xs text-gray-400">Días a sumar</label>
+              <input
+                type="number"
+                min="1"
+                value={diasRenovarMatriz}
+                onChange={(e) => setDiasRenovarMatriz(e.target.value)}
+                className="w-full mt-1 bg-[#070B06] border border-[#2A4226] rounded-xl p-2 text-xs text-white font-bold"
+              />
+            </div>
+            <div>
+              <label className="text-xs text-orange-300">Costo de Renovación (Bs)</label>
+              <input
+                type="number"
+                step="0.01"
+                value={costoRenovarMatriz}
+                onChange={(e) => setCostoRenovarMatriz(e.target.value)}
+                className="w-full mt-1 bg-[#070B06] border border-orange-500/60 rounded-xl p-2 text-xs text-white font-bold"
+              />
+            </div>
+            <div className="flex gap-2">
+              <button type="button" onClick={() => setMatrizRenovarModal(null)} className="flex-1 py-2 bg-gray-800 rounded-xl text-xs font-bold">
+                Cancelar
+              </button>
+              <button type="submit" className="flex-1 py-2 bg-[#66FF00] text-black rounded-xl text-xs font-black cursor-pointer">
+                Confirmar Renovación
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {/* MODAL HISTORIAL DE LA MATRIZ */}
+      {matrizHistorialModal && (
+        <div className="fixed inset-0 bg-black/85 flex items-center justify-center p-4 z-50">
+          <div className="bg-[#111A10] border-2 border-cyan-400 rounded-3xl p-6 max-w-lg w-full space-y-4 animate-modal">
+            <div className="flex justify-between items-center border-b border-[#233820] pb-2">
+              <h3 className="font-black text-cyan-300 text-base">
+                📜 Historial de la Matriz ({matrizHistorialModal.correo})
+              </h3>
+              <button onClick={() => setMatrizHistorialModal(null)} className="text-gray-400">
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+            <div className="space-y-2 max-h-72 overflow-y-auto text-xs">
+              {(revocadosLocalesMatriz[matrizHistorialModal.id] || []).length === 0 ? (
+                <p className="text-gray-500 text-center py-6">
+                  Aún no hay perfiles revocados enviados al historial de esta matriz.
+                </p>
+              ) : (
+                (revocadosLocalesMatriz[matrizHistorialModal.id] || []).map((item, i) => (
+                  <div key={i} className="bg-[#070B06] border border-[#1E331A] rounded-xl p-3 flex justify-between items-center">
+                    <div>
+                      <p className="font-bold text-white">
+                        {item.cliente} ({item.telefono}) · {item.perfil}
+                      </p>
+                      <p className="text-[11px] text-gray-400 font-mono">{item.correo}</p>
+                    </div>
+                    <span className="px-2 py-0.5 rounded bg-red-950 text-red-300 font-bold text-[10px]">
+                      Revocado · {item.fecha}
+                    </span>
+                  </div>
+                ))
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* MODAL CAMBIAR CONTRASEÑA CON COPIAR EN CADA PERFIL */}
+      {matrizCambioPass && (
+        <div className="fixed inset-0 bg-black/85 flex items-center justify-center p-4 z-50 overflow-y-auto">
+          <div className="bg-[#111A10] border-2 border-purple-500 rounded-3xl p-5 max-w-md w-full space-y-4 max-h-[90vh] overflow-y-auto">
+            <div className="flex justify-between items-center">
+              <h3 className="font-bold text-purple-300">Cambiar Contraseña y Copiar por Perfil</h3>
+              <button onClick={() => setMatrizCambioPass(null)} className="text-gray-400">
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+            <div className="flex gap-2">
+              <input
+                type="text"
+                value={nuevaPass}
+                onChange={(e) => setNuevaPass(e.target.value)}
+                className="flex-1 bg-[#070B06] border border-purple-500 rounded-xl p-2 text-white text-xs font-mono"
+              />
+              <button
+                onClick={guardarNuevaPassMatriz}
+                className="px-4 py-2 bg-[#66FF00] text-black font-extrabold rounded-xl text-xs cursor-pointer"
+              >
+                Guardar Clave
+              </button>
+            </div>
+
+            <div className="space-y-2 max-h-64 overflow-y-auto pt-2 border-t border-[#1E331A]">
+              {(matrizCambioPass.perfiles_matriz || [])
+                .sort((a, b) => a.numero_slot - b.numero_slot)
+                .map((pf) => {
+                  const subC = suscripciones.find(
+                    (s) => s.perfil_id === pf.id && !s.en_papelera && s.estado === "Activa"
+                  );
+                  return (
+                    <div
+                      key={pf.id}
+                      className="flex justify-between items-center bg-[#070B06] p-2.5 rounded-xl text-xs gap-2"
+                    >
+                      <div className="min-w-0">
+                        <p className="font-bold text-white truncate">
+                          {pf.nombre_perfil} {subC ? `· ${subC.nombre_cliente}` : ""}
+                        </p>
+                        <p className="text-[11px] text-purple-300 font-mono truncate">
+                          Clave: {nuevaPass || matrizCambioPass.password}
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          navigator.clipboard.writeText(nuevaPass || matrizCambioPass.password || "");
+                          notificar(`🔑 Clave copiada para ${pf.nombre_perfil}`);
+                        }}
+                        className="px-3 py-1.5 bg-purple-600 hover:bg-purple-500 text-white rounded-lg text-[11px] font-black flex items-center gap-1 shrink-0 cursor-pointer"
+                      >
+                        <Copy className="w-3.5 h-3.5" /> Copiar Clave
+                      </button>
+                    </div>
+                  );
+                })}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* MODAL NOTAS / 2FA */}
       {matrizNotasModal && (
         <div className="fixed inset-0 bg-black/85 flex items-center justify-center p-4 z-50">
           <div className="bg-[#111A10] border-2 border-cyan-400 rounded-3xl p-6 max-w-md w-full space-y-4 animate-modal">
@@ -1131,7 +1477,6 @@ export default function ModuloStock({
 
             <textarea
               rows={5}
-              placeholder="Escribe o pega aquí el Código 2FA, link https://2fa.live o cualquier nota de la matriz..."
               value={textoNotasEditModal}
               onChange={(e) => setTextoNotasEditModal(e.target.value)}
               className="w-full bg-[#070B06] border border-cyan-500/60 rounded-2xl p-3 text-xs text-white font-mono"
@@ -1142,7 +1487,7 @@ export default function ModuloStock({
                 type="button"
                 onClick={() => {
                   navigator.clipboard.writeText(textoNotasEditModal || "");
-                  notificar("¡Notas / Código 2FA copiado al portapapeles!");
+                  notificar("¡Notas / Código 2FA copiado!");
                 }}
                 className="py-2.5 bg-cyan-400 hover:bg-cyan-300 text-black font-black rounded-xl text-xs flex items-center justify-center gap-1.5 cursor-pointer"
               >
@@ -1178,7 +1523,7 @@ export default function ModuloStock({
           >
             <div className="flex justify-between items-center">
               <h3 className="font-black text-amber-400 text-base">
-                🔄 Reemplazar Matriz {matrizReemplazarCompleta.plataforma}
+                🔄 Reemplazar / Soporte Matriz {matrizReemplazarCompleta.plataforma}
               </h3>
               <button type="button" onClick={() => setMatrizReemplazarCompleta(null)} className="text-gray-400">
                 <X className="w-5 h-5" />
@@ -1215,14 +1560,14 @@ export default function ModuloStock({
                 Cancelar
               </button>
               <button type="submit" className="flex-1 py-2.5 bg-amber-400 text-black rounded-xl text-xs font-black cursor-pointer">
-                Confirmar Reemplazo de Matriz
+                Confirmar Reemplazo
               </button>
             </div>
           </form>
         </div>
       )}
 
-      {/* MODAL DE PERSONITA */}
+      {/* MODAL PERSONITA */}
       {perfilModal && (
         <div className="fixed inset-0 bg-black/85 backdrop-blur-md flex items-center justify-center p-4 z-50 overflow-y-auto">
           <div className="bg-[#111A10] border-2 border-[#66FF00] rounded-3xl p-6 max-w-md w-full space-y-4">
@@ -1249,7 +1594,8 @@ export default function ModuloStock({
                   </p>
                   {(perfilModal.perfil.caido ||
                     perfilModal.matriz.estado === "Caida" ||
-                    perfilModal.subOcupante.estado === "Caida") && (
+                    perfilModal.subOcupante.estado === "Caida" ||
+                    calcularDiasRestantes(perfilModal.subOcupante.fecha_corte) < 0) && (
                     <button
                       type="button"
                       onClick={() => setModoReemplazoEnPersonita(!modoReemplazoEnPersonita)}
@@ -1260,7 +1606,7 @@ export default function ModuloStock({
                   )}
                 </>
               ) : (
-                <p className="text-xs text-[#66FF00] font-semibold">● Perfil libre (PIN: {pinPerfilEdit})</p>
+                <p className="text-xs text-[#66FF00] font-semibold">● Perfil libre</p>
               )}
             </div>
 
@@ -1375,7 +1721,7 @@ export default function ModuloStock({
                     />
                   </div>
                   <div>
-                    <label className="text-xs text-[#66FF00] font-bold">📌 PIN del Perfil</label>
+                    <label className="text-xs text-[#66FF00] font-bold">PIN / Dato</label>
                     <input
                       type="text"
                       value={pinPerfilEdit}
@@ -1386,7 +1732,7 @@ export default function ModuloStock({
                 </div>
 
                 <button type="submit" className="w-full py-2.5 bg-[#66FF00] text-black font-black rounded-xl text-xs cursor-pointer">
-                  Guardar Cambios (Clave / Perfil / PIN)
+                  Guardar Cambios
                 </button>
               </form>
             )}
@@ -1484,34 +1830,6 @@ export default function ModuloStock({
         </div>
       )}
 
-      {/* MODAL CAMBIO DE CLAVE GENERAL */}
-      {matrizCambioPass && (
-        <div className="fixed inset-0 bg-black/80 flex items-center justify-center p-4 z-50">
-          <div className="bg-[#111A10] border-2 border-purple-500 rounded-3xl p-5 max-w-md w-full space-y-4">
-            <div className="flex justify-between items-center">
-              <h3 className="font-bold text-purple-300">Cambiar Contraseña y Enviar Aviso</h3>
-              <button onClick={() => setMatrizCambioPass(null)} className="text-gray-400">
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-            <div className="flex gap-2">
-              <input
-                type="text"
-                value={nuevaPass}
-                onChange={(e) => setNuevaPass(e.target.value)}
-                className="flex-1 bg-[#070B06] border border-purple-500 rounded-xl p-2 text-white text-xs"
-              />
-              <button
-                onClick={guardarNuevaPassMatriz}
-                className="px-4 py-2 bg-[#66FF00] text-black font-extrabold rounded-xl text-xs cursor-pointer"
-              >
-                Guardar Clave
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
       {/* MODAL EDITAR MATRIZ */}
       {matrizEditar && (
         <div className="fixed inset-0 bg-black/85 flex items-center justify-center p-4 z-50 overflow-y-auto">
@@ -1539,19 +1857,6 @@ export default function ModuloStock({
               </select>
             </div>
 
-            <div>
-              <label className="text-[11px] text-gray-400">Plataforma</label>
-              <select
-                value={matrizEditar.plataforma}
-                onChange={(e) => setMatrizEditar({ ...matrizEditar, plataforma: e.target.value })}
-                className="w-full mt-1 bg-[#070B06] border border-[#2A4226] rounded-xl p-2 text-xs text-white"
-              >
-                {plataformasList.map((p) => (
-                  <option key={p.nombre} value={p.nombre}>{p.nombre}</option>
-                ))}
-              </select>
-            </div>
-
             <div className="grid grid-cols-2 gap-2">
               <div>
                 <label className="text-[11px] text-gray-400">Correo</label>
@@ -1563,7 +1868,7 @@ export default function ModuloStock({
                 />
               </div>
               <div>
-                <label className="text-[11px] text-gray-400">Contraseña</label>
+                <label className="text-[11px] text-gray-400">Contraseña / Link</label>
                 <input
                   type="text"
                   value={matrizEditar.password || ""}
@@ -1593,10 +1898,9 @@ export default function ModuloStock({
             </div>
 
             <div>
-              <label className="text-[11px] text-cyan-300 font-bold">📝 Notas / Código 2FA de la Matriz</label>
+              <label className="text-[11px] text-cyan-300 font-bold">📝 Notas / Código 2FA / Calle de la Matriz</label>
               <textarea
                 rows={3}
-                placeholder="Ej: Código 2FA: OCYUC3VR... | https://2fa.live"
                 value={matrizEditar.notas || ""}
                 onChange={(e) => setMatrizEditar({ ...matrizEditar, notas: e.target.value })}
                 className="w-full mt-1 bg-[#070B06] border border-cyan-500/60 rounded-xl p-2 text-xs text-white font-mono"
@@ -1615,7 +1919,7 @@ export default function ModuloStock({
         </div>
       )}
 
-      {/* MODAL NUEVA MATRIZ */}
+      {/* MODAL NUEVA MATRIZ (CON CAMPOS DE SPOTIFY FAMILIAR: CORREO MADRE, LINK Y DIRECCIÓN) */}
       {modalNuevaMatriz && (
         <div className="fixed inset-0 bg-black/85 flex items-center justify-center p-4 z-50 overflow-y-auto">
           <form onSubmit={crearMatriz} className="bg-[#111A10] border-2 border-[#66FF00] rounded-3xl p-6 max-w-xl w-full space-y-3">
@@ -1628,25 +1932,55 @@ export default function ModuloStock({
             </select>
             <textarea
               rows={2}
-              placeholder="Pega aquí mensaje del proveedor (Extrae correo, clave y Codigo2FA sin asteriscos *)..."
+              placeholder="Pega aquí mensaje del proveedor (Extrae correo, clave, Codigo2FA o Link y Calle de Spotify)..."
               value={textoProveedorMatriz}
               onChange={(e) => procesarTextoMatriz(e.target.value)}
               className="w-full bg-[#070B06] border border-[#233820] rounded-lg p-2 text-xs text-white"
             />
             <div className="grid grid-cols-2 gap-2">
-              <select value={plataforma} onChange={(e) => handleSelectPlataforma(e.target.value)} className="bg-[#070B06] border border-[#2A4226] rounded-xl p-2 text-white text-xs">
+              <select value={plataforma} onChange={(e) => handleSelectPlataforma(e.target.value)} className="bg-[#070B06] border border-[#2A4226] rounded-xl p-2 text-white text-xs font-bold">
                 {plataformasList.map((p) => (<option key={p.nombre} value={p.nombre}>{p.nombre}</option>))}
               </select>
               <input type="number" step="0.01" placeholder="Costo Total (Bs)" value={costoTotal} onChange={(e) => setCostoTotal(e.target.value)} className="bg-[#070B06] border border-[#66FF00] rounded-xl p-2 text-white text-xs font-bold" />
-              <input type="text" placeholder="Correo *" value={correo} onChange={(e) => setCorreo(e.target.value)} className="bg-[#070B06] border border-[#2A4226] rounded-xl p-2 text-white text-xs" />
-              <input type="text" placeholder="Contraseña" value={password} onChange={(e) => setPassword(e.target.value)} className="bg-[#070B06] border border-[#2A4226] rounded-xl p-2 text-white text-xs" />
-              <input type="number" placeholder="Cupos (Ej: 15 en ChatGPT)" value={capacidad} onChange={(e) => setCapacidad(e.target.value)} className="bg-[#070B06] border border-[#2A4226] rounded-xl p-2 text-white text-xs" />
+
+              {esSpotifyMatriz ? (
+                <>
+                  <input
+                    type="text"
+                    placeholder="Correo de la cuenta madre Spotify *"
+                    value={correo}
+                    onChange={(e) => setCorreo(e.target.value)}
+                    className="col-span-2 bg-[#070B06] border border-[#66FF00] rounded-xl p-2 text-white text-xs"
+                  />
+                  <input
+                    type="text"
+                    placeholder="Link de invitación de Spotify"
+                    value={spotifyLinkMatriz}
+                    onChange={(e) => setSpotifyLinkMatriz(e.target.value)}
+                    className="bg-[#070B06] border border-amber-400 rounded-xl p-2 text-white text-xs"
+                  />
+                  <input
+                    type="text"
+                    placeholder="Dirección / Calle que pide para unirse"
+                    value={spotifyDireccionMatriz}
+                    onChange={(e) => setSpotifyDireccionMatriz(e.target.value)}
+                    className="bg-[#070B06] border border-amber-400 rounded-xl p-2 text-white text-xs"
+                  />
+                </>
+              ) : (
+                <>
+                  <input type="text" placeholder="Correo *" value={correo} onChange={(e) => setCorreo(e.target.value)} className="bg-[#070B06] border border-[#2A4226] rounded-xl p-2 text-white text-xs" />
+                  <input type="text" placeholder="Contraseña" value={password} onChange={(e) => setPassword(e.target.value)} className="bg-[#070B06] border border-[#2A4226] rounded-xl p-2 text-white text-xs" />
+                </>
+              )}
+
+              <input type="number" placeholder="Cupos" value={capacidad} onChange={(e) => setCapacidad(e.target.value)} className="bg-[#070B06] border border-[#2A4226] rounded-xl p-2 text-white text-xs" />
               <input type="date" value={fechaCompra} onChange={(e) => setFechaCompra(e.target.value)} className="bg-[#070B06] border border-[#2A4226] rounded-xl p-2 text-white text-xs" />
             </div>
 
             <div>
               <label className="text-[11px] text-cyan-300 font-bold">
-                📝 Notas / Código 2FA (Se llena automático si el mensaje incluye Codigo2FA):
+                📝 Notas / Código 2FA:
               </label>
               <textarea
                 rows={2}
