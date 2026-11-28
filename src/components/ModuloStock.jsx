@@ -48,7 +48,6 @@ export default function ModuloStock({
   const [modalNuevoProv, setModalNuevoProv] = useState(false);
   const [matrizEditar, setMatrizEditar] = useState(null);
 
-  // Modal emergente de opciones al tocar los 3 puntitos (⋮) de una matriz
   const [matrizMenuModal, setMatrizMenuModal] = useState(null);
 
   const [matrizHistorialModal, setMatrizHistorialModal] = useState(null);
@@ -62,7 +61,8 @@ export default function ModuloStock({
   const [textoNotasEditModal, setTextoNotasEditModal] = useState("");
 
   const [vistaPropietarioStock, setVistaPropietarioStock] = useState(adminKeyActual);
-  const [verPapeleraMatrices, setVerPapeleraMatrices] = useState(false);
+  // 'activas' | 'vencidas' | 'papelera'
+  const [estadoVistaMatriz, setEstadoVistaMatriz] = useState("activas");
   const [confirmarEliminarMatrizId, setConfirmarEliminarMatrizId] = useState(null);
   const [confirmarBorrarPerfilId, setConfirmarBorrarPerfilId] = useState(null);
 
@@ -698,17 +698,22 @@ export default function ModuloStock({
     (m) => (m.admin_propietario || "admin") === vistaPropietarioStock
   );
 
-  const matricesActivas = matricesDelPropietario.filter((m) =>
-    verPapeleraMatrices ? Boolean(m.en_papelera) : !m.en_papelera
-  );
-
+  const sinPapelera = matricesDelPropietario.filter((m) => !m.en_papelera);
+  const matricesVencidasLista = sinPapelera.filter((m) => calcularDiasRestantes(m.fecha_corte_matriz) < 0);
+  const matricesNoVencidasLista = sinPapelera.filter((m) => calcularDiasRestantes(m.fecha_corte_matriz) >= 0);
   const cantidadEnPapelera = matricesDelPropietario.filter((m) => m.en_papelera).length;
 
+  const matricesActivas =
+    estadoVistaMatriz === "papelera"
+      ? matricesDelPropietario.filter((m) => m.en_papelera)
+      : estadoVistaMatriz === "vencidas"
+      ? matricesVencidasLista
+      : matricesNoVencidasLista;
+
   const resumenGlobalMatrices = React.useMemo(() => {
-    const activasSinPapelera = matricesDelPropietario.filter((m) => !m.en_papelera);
     let inversionTotal = 0;
     let recuperadoTotal = 0;
-    activasSinPapelera.forEach((m) => {
+    sinPapelera.forEach((m) => {
       const b = calcularBalanceMatriz(m);
       inversionTotal += b.costoMatriz;
       recuperadoTotal += b.recuperado;
@@ -718,7 +723,7 @@ export default function ModuloStock({
       recuperadoTotal,
       gananciaNetaMatrices: recuperadoTotal - inversionTotal
     };
-  }, [matricesDelPropietario, suscripciones]);
+  }, [sinPapelera, suscripciones]);
 
   const matricesFiltradas = matricesActivas.filter((m) => {
     if (filtroPlatStock !== "Todas" && m.plataforma !== filtroPlatStock) return false;
@@ -738,7 +743,6 @@ export default function ModuloStock({
     return true;
   });
 
-  // Datos auxiliares del modal emergente de 3 puntitos de una matriz
   const infoMenuMatriz = matrizMenuModal
     ? (() => {
         const perfiles = matrizMenuModal.perfiles_matriz || [];
@@ -768,10 +772,10 @@ export default function ModuloStock({
             type="button"
             onClick={() => {
               setVistaPropietarioStock("admin");
-              setVerPapeleraMatrices(false);
+              setEstadoVistaMatriz("activas");
             }}
             className={`px-3.5 py-1.5 rounded-xl text-xs font-extrabold border cursor-pointer ${
-              vistaPropietarioStock === "admin" && !verPapeleraMatrices
+              vistaPropietarioStock === "admin" && estadoVistaMatriz !== "papelera"
                 ? "bg-[#66FF00] text-black border-[#66FF00]"
                 : "bg-[#070B06] text-gray-300 border-[#2A4226]"
             }`}
@@ -785,10 +789,10 @@ export default function ModuloStock({
               type="button"
               onClick={() => {
                 setVistaPropietarioStock(sa.id);
-                setVerPapeleraMatrices(false);
+                setEstadoVistaMatriz("activas");
               }}
               className={`px-3.5 py-1.5 rounded-xl text-xs font-extrabold border cursor-pointer ${
-                vistaPropietarioStock === sa.id && !verPapeleraMatrices
+                vistaPropietarioStock === sa.id && estadoVistaMatriz !== "papelera"
                   ? "bg-amber-400 text-black border-amber-400"
                   : "bg-[#070B06] text-amber-300 border-amber-500/40"
               }`}
@@ -797,11 +801,24 @@ export default function ModuloStock({
             </button>
           ))}
 
+          {/* APARTADO VENCIDAS DENTRO DE STOCK MATRIZ */}
           <button
             type="button"
-            onClick={() => setVerPapeleraMatrices(!verPapeleraMatrices)}
+            onClick={() => setEstadoVistaMatriz(estadoVistaMatriz === "vencidas" ? "activas" : "vencidas")}
             className={`px-3.5 py-1.5 rounded-xl text-xs font-extrabold border flex items-center gap-1.5 cursor-pointer ${
-              verPapeleraMatrices
+              estadoVistaMatriz === "vencidas"
+                ? "bg-orange-500 text-black border-orange-300"
+                : "bg-[#070B06] text-orange-300 border-orange-500/50"
+            }`}
+          >
+            ⚠️ Vencidas ({matricesVencidasLista.length})
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setEstadoVistaMatriz(estadoVistaMatriz === "papelera" ? "activas" : "papelera")}
+            className={`px-3.5 py-1.5 rounded-xl text-xs font-extrabold border flex items-center gap-1.5 cursor-pointer ${
+              estadoVistaMatriz === "papelera"
                 ? "bg-red-600 text-white border-red-400"
                 : "bg-[#070B06] text-gray-300 border-[#2A4226]"
             }`}
@@ -846,12 +863,16 @@ export default function ModuloStock({
         <div>
           <h2 className="text-xl font-black text-white flex items-center gap-2">
             <Layers className="w-5 h-5 text-[#66FF00]" />{" "}
-            {verPapeleraMatrices
+            {estadoVistaMatriz === "papelera"
               ? `Papelera de Matrices (${matricesActivas.length})`
-              : `Matrices en este Apartado (${matricesActivas.length})`}
+              : estadoVistaMatriz === "vencidas"
+              ? `Matrices Vencidas (${matricesActivas.length})`
+              : `Matrices Activas (${matricesActivas.length})`}
           </h2>
           <p className="text-xs text-gray-300">
-            Toca los 3 puntitos (⋮) de una matriz para abrir su ventana emergente de acciones.
+            {estadoVistaMatriz === "vencidas"
+              ? "Aquí están las matrices ya vencidas para renovarlas o gestionarlas."
+              : "Toca los 3 puntitos (⋮) de una matriz para abrir su ventana emergente de acciones."}
           </p>
         </div>
         <div className="flex gap-2">

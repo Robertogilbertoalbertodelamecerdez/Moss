@@ -38,11 +38,10 @@ export default function ModuloRenovaciones({
   const [subRenovar, setSubRenovar] = useState(null);
 
   const [confirmandoNoRenuevaId, setConfirmandoNoRenuevaId] = useState(null);
-  const [confirmandoRenovarMatrizId, setConfirmandoRenovarMatrizId] = useState(null);
 
   const [precioRenovacion, setPrecioRenovacion] = useState("");
   const [mesesRenovacion, setMesesRenovacion] = useState(1);
-  const [origenRenovacion, setOrigenRenovacion] = useState("misma"); // 'misma' | 'otra_matriz' | 'proveedor'
+  const [origenRenovacion, setOrigenRenovacion] = useState("misma");
   const [nuevaMatrizId, setNuevaMatrizId] = useState("");
   const [provIdRenov, setProvIdRenov] = useState("");
   const [textoProvRenov, setTextoProvRenov] = useState("");
@@ -70,10 +69,6 @@ export default function ModuloRenovaciones({
     (s) => !s.en_papelera && estaActiva(s.estado)
   );
 
-  const matricesActivasTodas = matrices.filter(
-    (m) => !m.en_papelera && estaActiva(m.estado)
-  );
-
   const subsPorVencer = subsActivasTodas
     .filter((s) => calcularDias(s.fecha_corte) <= diasAnticipacion)
     .sort((a, b) => calcularDias(a.fecha_corte) - calcularDias(b.fecha_corte));
@@ -89,17 +84,9 @@ export default function ModuloRenovaciones({
   const listaPorAvisar = subsPorVencer.filter((s) => !s.avisado_renovacion);
   const listaAvisados = subsPorVencer.filter((s) => s.avisado_renovacion);
 
-  const matricesPorVencer = matricesActivasTodas
-    .filter((m) => calcularDias(m.fecha_corte_matriz) <= diasAnticipacion)
-    .sort((a, b) => calcularDias(a.fecha_corte_matriz) - calcularDias(b.fecha_corte_matriz));
-
   const proximaSubMasCercana = [...subsActivasTodas]
     .filter((s) => calcularDias(s.fecha_corte) < 900)
     .sort((a, b) => calcularDias(a.fecha_corte) - calcularDias(b.fecha_corte))[0];
-
-  const proximaMatrizMasCercana = [...matricesActivasTodas]
-    .filter((m) => calcularDias(m.fecha_corte_matriz) < 900)
-    .sort((a, b) => calcularDias(a.fecha_corte_matriz) - calcularDias(b.fecha_corte_matriz))[0];
 
   const lotesPorRevendedor = revendedores
     .map((r) => {
@@ -152,31 +139,6 @@ export default function ModuloRenovaciones({
     notificar("Perfil liberado del stock");
   };
 
-  const ejecutarRenovarMatriz30Dias = async (m) => {
-    const fCorteLimpia = extraerFechaLocalISO(m.fecha_corte_matriz);
-    const baseFecha = fCorteLimpia > hoyISO ? fCorteLimpia : hoyISO;
-    const nuevaFecha = sumarDiasBoliviaISO(30, baseFecha);
-    await supabase
-      .from("matrices_stock")
-      .update({ fecha_corte_matriz: nuevaFecha })
-      .eq("id", m.id);
-    if (Number(m.costo_total) > 0) {
-      await supabase.from("movimientos_yolo").insert([
-        {
-          admin_propietario: m.admin_propietario || "admin",
-          tipo: "Costo Matriz",
-          monto: -Math.abs(Number(m.costo_total)),
-          afecta_ganancia_neta: true,
-          descripcion: `Renovación matriz ${m.plataforma} (${m.correo})`,
-          referencia_id: m.id
-        }
-      ]);
-    }
-    setConfirmandoRenovarMatrizId(null);
-    await recargarTodo();
-    notificar(`Matriz renovada hasta ${formatearFechaDMA(nuevaFecha)}`);
-  };
-
   const abrirModalRenovar = (sub) => {
     const matricesLibresMismaPlat = matrices.filter(
       (m) =>
@@ -224,7 +186,7 @@ export default function ModuloRenovaciones({
         .filter((p) => !p.ocupado && !p.caido)
         .sort((a, b) => a.numero_slot - b.numero_slot);
       const slot = libres[0];
-      if (!slot) return notificar("Esa matriz no tiene cupos libres", "error");
+      if (!slot) return notificar("Esa matriz no tiene perfiles libres", "error");
       if (subRenovar.perfil_id) {
         await supabase.from("perfiles_matriz").update({ ocupado: false }).eq("id", subRenovar.perfil_id);
       }
@@ -259,7 +221,6 @@ export default function ModuloRenovaciones({
         correo_cuenta: provCorreo.trim(),
         password_cuenta: provPass.trim(),
         nombre_perfil: provPerfil.trim() || "1 Dispositivo",
-        pin_perfil: provPin.trim(),
         costo_proveedor: Number(costoProv || 0)
       };
     }
@@ -300,7 +261,7 @@ export default function ModuloRenovaciones({
     <div className="space-y-5">
       <div className="bg-[#111A10] border border-[#233820] rounded-2xl p-3 flex flex-wrap items-center justify-between gap-2">
         <span className="text-xs text-gray-300 font-bold flex items-center gap-1.5">
-          <Calendar className="w-4 h-4 text-[#66FF00]" /> Mostrar cuentas y matrices que vencen en:
+          <Calendar className="w-4 h-4 text-[#66FF00]" /> Mostrar cuentas que vencen en:
         </span>
         <div className="flex flex-wrap gap-1.5">
           {[
@@ -364,15 +325,6 @@ export default function ModuloRenovaciones({
           }`}
         >
           <Truck className="w-4 h-4" /> Pagos a Proveedor Planes Largos ({subsProveedorPorRenovar.length})
-        </button>
-
-        <button
-          onClick={() => setSubTab("matrices")}
-          className={`px-4 py-2.5 rounded-xl text-xs font-extrabold border cursor-pointer ${
-            subTab === "matrices" ? "bg-yellow-400 text-black border-yellow-400" : "bg-[#111A10] text-yellow-400 border-yellow-600/40"
-          }`}
-        >
-          Matrices por Vencer ({matricesPorVencer.length})
         </button>
       </div>
 
@@ -479,46 +431,6 @@ export default function ModuloRenovaciones({
             })
           )}
         </div>
-      ) : subTab === "matrices" ? (
-        <div className="space-y-3">
-          {matricesPorVencer.length === 0 ? (
-            <div className="bg-[#111A10] border border-[#233820] rounded-2xl p-8 text-center text-gray-400 text-xs space-y-2">
-              <p>No tienes matrices que venzan en los próximos {diasAnticipacion} día(s).</p>
-              {proximaMatrizMasCercana && (
-                <p className="text-[#66FF00] font-bold">
-                  📅 Tu matriz más próxima a vencer es {proximaMatrizMasCercana.plataforma} ({proximaMatrizMasCercana.correo}) el{" "}
-                  {formatearFechaDMA(proximaMatrizMasCercana.fecha_corte_matriz)} (en {calcularDias(proximaMatrizMasCercana.fecha_corte_matriz)} días).
-                </p>
-              )}
-            </div>
-          ) : (
-            matricesPorVencer.map((m) => {
-              const diasM = calcularDias(m.fecha_corte_matriz);
-              return (
-                <div key={m.id} className="bg-[#111A10] border border-yellow-500/70 rounded-2xl p-4 flex flex-wrap justify-between items-center gap-3">
-                  <div>
-                    <span className="text-xs font-bold px-2 py-0.5 rounded bg-yellow-500/20 text-yellow-300">{m.plataforma}</span>
-                    <span className="ml-2 text-xs font-bold text-orange-400">
-                      {diasM < 0 ? `Venció hace ${Math.abs(diasM)}d` : diasM === 0 ? "¡Vence HOY!" : `Vence en ${diasM}d`}
-                    </span>
-                    <p className="font-bold mt-1">{m.correo}</p>
-                    <p className="text-xs text-gray-400">Corte: {formatearFechaDMA(m.fecha_corte_matriz)}</p>
-                  </div>
-                  {confirmandoRenovarMatrizId === m.id ? (
-                    <div className="flex gap-1.5">
-                      <button onClick={() => ejecutarRenovarMatriz30Dias(m)} className="px-3 py-1 bg-[#66FF00] text-black text-xs font-black rounded-lg cursor-pointer">Confirmar</button>
-                      <button onClick={() => setConfirmandoRenovarMatrizId(null)} className="px-2 py-1 bg-gray-800 text-xs rounded-lg cursor-pointer">No</button>
-                    </div>
-                  ) : (
-                    <button onClick={() => setConfirmandoRenovarMatrizId(m.id)} className="px-3 py-2 bg-[#66FF00] text-black text-xs font-extrabold rounded-xl cursor-pointer">
-                      Renovar Matriz (+30d)
-                    </button>
-                  )}
-                </div>
-              );
-            })
-          )}
-        </div>
       ) : (
         <div className="space-y-3">
           {listaMostrar.length === 0 ? (
@@ -603,7 +515,7 @@ export default function ModuloRenovaciones({
                     {confirmandoNoRenuevaId === s.id ? (
                       <div className="ml-auto flex gap-1.5">
                         <button onClick={() => ejecutarNoVaARenovar(s)} className="px-2.5 py-1 bg-red-600 text-white rounded-lg text-xs font-bold cursor-pointer">Sí, liberar</button>
-                        <button onClick={() => setConfirmandoNoRenuevaId(null)} className="px-2 py-1 bg-gray-800 text-xs rounded-lg cursor-pointer">No</button>
+                        <button onClick={() => setConfirmandoNoRenuevaId(null)} className="px-2.5 py-1 bg-gray-800 text-xs rounded-lg cursor-pointer">No</button>
                       </div>
                     ) : (
                       <button
@@ -621,10 +533,9 @@ export default function ModuloRenovaciones({
         </div>
       )}
 
-      {/* MODAL RENOVAR CON SELECTOR: MISMA CUENTA | OTRA MATRIZ DE STOCK | PROVEEDOR */}
       {subRenovar && (
         <div className="fixed inset-0 bg-black/85 flex items-center justify-center p-4 z-50 overflow-y-auto">
-          <form onSubmit={confirmarRenovacion} className="bg-[#111A10] border-2 border-[#66FF00] rounded-3xl p-6 max-w-lg w-full space-y-4 animate-modal">
+          <form onSubmit={confirmarRenovacion} className="bg-[#111A10] border-2 border-[#66FF00] rounded-3xl p-6 max-w-lg w-full space-y-4">
             <div className="flex justify-between items-center border-b border-[#233820] pb-2">
               <h3 className="font-black text-[#66FF00]">Renovar {subRenovar.plataforma} — {subRenovar.nombre_cliente}</h3>
               <button type="button" onClick={() => setSubRenovar(null)} className="text-gray-400"><X className="w-5 h-5" /></button>
