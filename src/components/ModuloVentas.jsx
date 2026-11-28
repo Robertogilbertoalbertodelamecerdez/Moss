@@ -5,8 +5,7 @@ import {
   PLATAFORMAS,
   formatearFechaDMA,
   obtenerFechaBoliviaISO,
-  sumarDiasBoliviaISO,
-  extraerFechaLocalISO
+  sumarDiasBoliviaISO
 } from "@/config";
 import { extraerDatosProveedor } from "@/utils/extractorProveedor";
 import { generarMensajeEntrega, enviarWhatsappDirecto } from "@/utils/mensajesMoss";
@@ -352,11 +351,10 @@ export default function ModuloVentas({
     const cfg = plataformasList.find((p) => coincidePlataforma(p.nombre, nombrePlat));
     if (cfg && cfg.pidePass === false) {
       setTipoCuenta("Por Invitación");
-      setOrigen("proveedor");
-    } else {
-      if (tipoCuenta === "Por Invitación") setTipoCuenta("1 Dispositivo");
-      setOrigen(cupos > 0 ? "stock" : "proveedor");
+    } else if (tipoCuenta === "Por Invitación") {
+      setTipoCuenta("1 Dispositivo");
     }
+    setOrigen(cupos > 0 ? "stock" : "proveedor");
   };
 
   const procesarTextoProveedor = (texto) => {
@@ -399,7 +397,6 @@ export default function ModuloVentas({
     return libres;
   };
 
-  // Matrices disponibles en Stock (tanto propias como de otros admins si eres Super Admin o Sub-Admin)
   const matricesDisponibles = matrices.filter((m) => {
     if (!matrizEstaActivaParaVenta(m)) return false;
     if (!coincidePlataforma(m.plataforma, plataforma)) return false;
@@ -415,8 +412,8 @@ export default function ModuloVentas({
 
   const esModoInvitacionActual =
     tipoCuenta === "Por Invitación" || configPlatActual.pidePass === false;
-  const esSpotifyInvitacionActual =
-    plataforma.toLowerCase().includes("spotify") && esModoInvitacionActual;
+  const esSpotifyActual = plataforma.toLowerCase().includes("spotify");
+  const esSpotifyInvitacionActual = esSpotifyActual && esModoInvitacionActual;
 
   const armarItemActualFormulario = () => {
     if (precioVenta === "" || Number(precioVenta) < 0) {
@@ -429,8 +426,10 @@ export default function ModuloVentas({
     let provIdFinal = null, provNombreFinal = null, provTelFinal = null;
     let propietarioMatrizUsada = adminKeyActual;
     let notasFinales = notasCuenta.trim();
+    let linkInvFinal = spotifyLinkInvitacion.trim();
+    let dirFinal = spotifyCalleDireccion.trim();
 
-    if (origen === "stock" && !esModoInvitacionActual) {
+    if (origen === "stock") {
       const matrizObj =
         matricesDisponibles.find((m) => m.id === matrizSeleccionadaId) || matricesDisponibles[0];
       if (!matrizObj) {
@@ -442,10 +441,36 @@ export default function ModuloVentas({
         notificar("Esta matriz no tiene perfiles libres", "error");
         return null;
       }
-      correoFinal = matrizObj.correo;
-      passFinal = matrizObj.password;
-      perfilFinal = tipoCuenta === "Cuenta Completa" ? "Cuenta Completa" : slotLibre.nombre_perfil;
-      pinFinal = tipoCuenta === "Cuenta Completa" ? "" : slotLibre.pin;
+
+      const esMatrizSpotify = String(matrizObj.plataforma || "").toLowerCase().includes("spotify");
+
+      if (esMatrizSpotify) {
+        if (!provCorreo.trim()) {
+          notificar("Ingresa el Correo del Cliente para Spotify", "error");
+          return null;
+        }
+        const linkDeMatriz =
+          spotifyLinkInvitacion.trim() ||
+          (String(matrizObj.password || "").startsWith("http") ? matrizObj.password.trim() : "") ||
+          ((matrizObj.notas || "").match(/https?:\/\/\S+/i)?.[0] || "");
+        const dirDeMatriz =
+          spotifyCalleDireccion.trim() ||
+          slotLibre.pin ||
+          ((matrizObj.notas || "").match(/📍\s*Dirección:\s*(.+)/i)?.[1]?.trim() || "");
+
+        correoFinal = provCorreo.trim();
+        passFinal = linkDeMatriz;
+        perfilFinal = provPerfil.trim() || slotLibre.nombre_perfil || "Perfil Spotify";
+        pinFinal = dirDeMatriz;
+        linkInvFinal = linkDeMatriz;
+        dirFinal = dirDeMatriz;
+      } else {
+        correoFinal = matrizObj.correo;
+        passFinal = matrizObj.password;
+        perfilFinal = tipoCuenta === "Cuenta Completa" ? "Cuenta Completa" : slotLibre.nombre_perfil;
+        pinFinal = tipoCuenta === "Cuenta Completa" ? "" : slotLibre.pin;
+      }
+
       perfilIdUsado = tipoCuenta === "Cuenta Completa" ? null : slotLibre.id;
       matrizIdUsada = matrizObj.id;
       propietarioMatrizUsada = matrizObj.admin_propietario || "admin";
@@ -465,9 +490,6 @@ export default function ModuloVentas({
         passFinal = spotifyLinkInvitacion.trim();
         perfilFinal = provPerfil.trim() || "Por Invitación";
         pinFinal = spotifyCalleDireccion.trim();
-        if (!notasFinales && (spotifyLinkInvitacion || spotifyCalleDireccion)) {
-          notasFinales = `🔗 Link Spotify: ${spotifyLinkInvitacion.trim()}\n📍 Calle: ${spotifyCalleDireccion.trim()}`;
-        }
       } else {
         correoFinal = provCorreo.trim();
         passFinal = esModoInvitacionActual ? "" : provPassword.trim();
@@ -502,7 +524,7 @@ export default function ModuloVentas({
       tempId: Date.now() + Math.random(),
       plataforma,
       tipoCuenta: esModoInvitacionActual ? "Por Invitación" : tipoCuenta,
-      origen: esModoInvitacionActual ? "proveedor" : origen,
+      origen,
       matrizIdUsada,
       propietarioMatrizUsada,
       perfilIdUsado,
@@ -513,8 +535,8 @@ export default function ModuloVentas({
       passFinal,
       perfilFinal,
       pinFinal,
-      linkInvitacion: spotifyLinkInvitacion.trim(),
-      direccion: spotifyCalleDireccion.trim(),
+      linkInvitacion: linkInvFinal,
+      direccion: dirFinal,
       notas: notasFinales,
       costoFinal,
       precioFijoMarcus:
@@ -1028,10 +1050,7 @@ export default function ModuloVentas({
                     <button
                       key={mod}
                       type="button"
-                      onClick={() => {
-                        setTipoCuenta(mod);
-                        if (mod === "Por Invitación") setOrigen("proveedor");
-                      }}
+                      onClick={() => setTipoCuenta(mod)}
                       className={`py-2.5 px-1 rounded-xl font-bold text-[10px] border cursor-pointer ${
                         tipoCuenta === mod ? "bg-[#66FF00] text-black border-[#66FF00]" : "bg-[#070B06] text-gray-300 border-[#2A4226]"
                       }`}
@@ -1047,10 +1066,9 @@ export default function ModuloVentas({
                 <div className="grid grid-cols-2 gap-1 mt-1">
                   <button
                     type="button"
-                    disabled={esModoInvitacionActual}
                     onClick={() => setOrigen("stock")}
-                    className={`py-2.5 px-1 rounded-xl font-bold text-[11px] border cursor-pointer disabled:opacity-40 ${
-                      origen === "stock" && !esModoInvitacionActual ? "bg-[#66FF00] text-black border-[#66FF00]" : "bg-[#070B06] text-gray-300 border-[#2A4226]"
+                    className={`py-2.5 px-1 rounded-xl font-bold text-[11px] border cursor-pointer ${
+                      origen === "stock" ? "bg-[#66FF00] text-black border-[#66FF00]" : "bg-[#070B06] text-gray-300 border-[#2A4226]"
                     }`}
                   >
                     Stock ({contarCuposLibresPlataforma(plataforma)})
@@ -1059,7 +1077,7 @@ export default function ModuloVentas({
                     type="button"
                     onClick={() => setOrigen("proveedor")}
                     className={`py-2.5 px-1 rounded-xl font-bold text-[11px] border cursor-pointer ${
-                      origen === "proveedor" || esModoInvitacionActual ? "bg-[#66FF00] text-black border-[#66FF00]" : "bg-[#070B06] text-gray-300 border-[#2A4226]"
+                      origen === "proveedor" ? "bg-[#66FF00] text-black border-[#66FF00]" : "bg-[#070B06] text-gray-300 border-[#2A4226]"
                     }`}
                   >
                     Proveedor
@@ -1068,8 +1086,8 @@ export default function ModuloVentas({
               </div>
             </div>
 
-            {origen === "stock" && !esModoInvitacionActual ? (
-              <div className="bg-[#0B120A] border border-[#233820] rounded-xl p-3.5 space-y-2">
+            {origen === "stock" ? (
+              <div className="bg-[#0B120A] border border-[#233820] rounded-xl p-3.5 space-y-3">
                 <label className="text-xs text-[#66FF00] font-semibold">
                   Selecciona Matriz Disponible ({matricesDisponibles.length}):
                 </label>
@@ -1081,7 +1099,7 @@ export default function ModuloVentas({
                   <select
                     value={matrizSeleccionadaId || matricesDisponibles[0]?.id || ""}
                     onChange={(e) => setMatrizSeleccionadaId(e.target.value)}
-                    className="w-full mt-1.5 bg-[#070B06] border border-[#66FF00] rounded-xl p-2.5 text-white text-xs font-bold"
+                    className="w-full bg-[#070B06] border border-[#66FF00] rounded-xl p-2.5 text-white text-xs font-bold"
                   >
                     {matricesDisponibles.map((m) => {
                       const sig = obtenerSiguientePerfilLibre(m);
@@ -1101,6 +1119,32 @@ export default function ModuloVentas({
                       );
                     })}
                   </select>
+                )}
+
+                {/* SI ES SPOTIFY DESDE STOCK: PIDE CORREO DEL CLIENTE Y NOMBRE DE PERFIL DE SPOTIFY */}
+                {esSpotifyActual && (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-2 border-t border-[#1E331A]">
+                    <div>
+                      <label className="text-[11px] text-[#66FF00] font-bold">📧 Correo del Cliente *</label>
+                      <input
+                        type="text"
+                        placeholder="cliente@gmail.com"
+                        value={provCorreo}
+                        onChange={(e) => setProvCorreo(e.target.value)}
+                        className="w-full mt-1 bg-[#070B06] border border-[#66FF00] rounded-lg p-2 text-xs text-white"
+                      />
+                    </div>
+                    <div>
+                      <label className="text-[11px] text-[#66FF00] font-bold">👤 Nombre del Perfil en Spotify *</label>
+                      <input
+                        type="text"
+                        placeholder="Ej: Perfil 1 o Nombre del cliente"
+                        value={provPerfil}
+                        onChange={(e) => setProvPerfil(e.target.value)}
+                        className="w-full mt-1 bg-[#070B06] border border-[#66FF00] rounded-lg p-2 text-xs text-white"
+                      />
+                    </div>
+                  </div>
                 )}
               </div>
             ) : (
