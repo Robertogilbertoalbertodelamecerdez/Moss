@@ -22,11 +22,15 @@ function obtenerTextoPlanDias(item) {
   return `${dias} ${dias === 1 ? "día" : "días"}`;
 }
 
+function esPlataformaChatGPT(nombrePlataforma = "") {
+  const p = String(nombrePlataforma || "").toLowerCase();
+  return p.includes("chat") || p.includes("gpt");
+}
+
 function plataformaUsaPin(nombrePlataforma = "") {
   const p = String(nombrePlataforma || "").toLowerCase();
   if (
-    p.includes("chat") ||
-    p.includes("gpt") ||
+    esPlataformaChatGPT(p) ||
     p.includes("crunchy") ||
     p.includes("flujo") ||
     p.includes("iptv") ||
@@ -50,8 +54,11 @@ function construirBloqueReglasGarantia(listaItems) {
         String(i.plataforma || "").toLowerCase().includes("invitaci"))
   );
 
+  const todasSonChatGPT = listaItems.every((i) => esPlataformaChatGPT(i.plataforma));
+
   const hayUnDispositivo = listaItems.some(
     (i) =>
+      !esPlataformaChatGPT(i.plataforma) &&
       i.tipoCuenta !== "Cuenta Completa" &&
       i.tipoCuenta !== "Por Invitación" &&
       !String(i.plataforma || "").toLowerCase().includes("invitaci")
@@ -63,9 +70,7 @@ function construirBloqueReglasGarantia(listaItems) {
       String(i.plataforma || "").toLowerCase().includes("invitaci")
   );
 
-  const hayChatGPT = listaItems.some((i) =>
-    String(i.plataforma || "").toLowerCase().includes("chat")
-  );
+  const hayChatGPT = listaItems.some((i) => esPlataformaChatGPT(i.plataforma));
 
   const lineas = ["📋 *REGLAS Y GARANTÍA:*"];
 
@@ -82,11 +87,14 @@ function construirBloqueReglasGarantia(listaItems) {
   }
 
   if (hayChatGPT) {
+    lineas.push("- 🔐 Pedir código con authenticator al iniciar sesión.");
     lineas.push("- ✅ Guardar tus proyectos en una carpeta y cuidar tu almacenamiento.");
   }
 
-  lineas.push("- 🛠️ Soporte de caídas en 24 horas.");
-  lineas.push("- 💵 Te damos reembolso si la caída supera 24 h.");
+  if (!todasSonChatGPT) {
+    lineas.push("- 🛠️ Soporte de caídas en 24 horas.");
+    lineas.push("- 💵 Te damos reembolso si la caída supera 24 h.");
+  }
 
   return "\n\n" + lineas.join("\n");
 }
@@ -95,6 +103,7 @@ function armarDetalleCuentaTexto(item, esCombo, idx, paraRevendedor = false) {
   const textoPlan = obtenerTextoPlanDias(item);
   const vence = formatearFechaDMA(item.fechaCorte);
   const platLower = String(item.plataforma || "").toLowerCase();
+  const esChat = esPlataformaChatGPT(item.plataforma);
   const esInv =
     item.tipoCuenta === "Por Invitación" || platLower.includes("invitaci");
   const esSpotifyInv = platLower.includes("spotify") && esInv;
@@ -126,7 +135,16 @@ function armarDetalleCuentaTexto(item, esCombo, idx, paraRevendedor = false) {
     return `${head}${nomSpotify}${lineaLink}${lineaCalle}\n⏳ *Plan:* ${textoPlan} | 📅 *Vence:* ${vence}`;
   }
 
-  const pass = item.passFinal && !esInv ? `\n🔑 *${paraRevendedor ? "Contraseña" : "Clave"}:* ${item.passFinal}` : "";
+  const pass =
+    item.passFinal && !esInv
+      ? `\n🔑 *${paraRevendedor ? "Contraseña" : "Clave"}:* ${item.passFinal}`
+      : "";
+
+  // En ChatGPT no se muestra qué número de perfil es ni PIN; solo correo, clave y pedir código con authenticator
+  if (esChat) {
+    return `${head}\n📧 *Correo:* ${item.correoFinal}${pass}\n🔐 *Acceso:* Pedir código con authenticator\n⏳ *Plan:* ${textoPlan} | 📅 *Vence:* ${vence}`;
+  }
+
   const perfil =
     item.tipoCuenta === "Cuenta Completa"
       ? `\n👑 *Modalidad:* Cuenta Completa`
@@ -222,8 +240,10 @@ export function generarMensajeEntrega(
 export function generarMensajeRenovacionCorto(s, textoDias) {
   const corteDMA = formatearFechaDMA(s.fecha_corte);
   const esRev = s.tipo_comprador === "revendedor";
+  const esChat = esPlataformaChatGPT(s.plataforma);
   const mostrarPin = plataformaUsaPin(s.plataforma) && s.pin_perfil;
   const lineaPerfil =
+    !esChat &&
     s.nombre_perfil &&
     !["Cuenta / Invitación", "Por Invitación", "1 Dispositivo", "Cuenta Completa"].includes(
       s.nombre_perfil
@@ -248,8 +268,11 @@ export function generarMensajeLoteRenovacionRevendedor(nombreRevendedor, listaSu
         Number(s.precio_venta_revendedor) > 0
           ? `Bs ${Number(s.precio_venta_revendedor).toFixed(2)} (Tu costo: Bs ${s.precio_venta})`
           : `Costo revendedor: Bs ${s.precio_venta}`;
+      const esChat = esPlataformaChatGPT(s.plataforma);
       const perfil =
-        s.nombre_perfil && !["1 Dispositivo", "Cuenta / Invitación"].includes(s.nombre_perfil)
+        !esChat &&
+        s.nombre_perfil &&
+        !["1 Dispositivo", "Cuenta / Invitación"].includes(s.nombre_perfil)
           ? ` | 👤 ${s.nombre_perfil}`
           : "";
 
@@ -270,8 +293,9 @@ export function generarMensajeCambioCredencial(
   telefonoRevendedor = "",
   telefonoAdmin = ""
 ) {
+  const esChat = esPlataformaChatGPT(plataforma);
   const lineaPass = password ? `\n🔑 *Contraseña:* ${password}` : "";
-  const lineaPerfil = perfil ? `\n👤 *Perfil:* ${perfil}` : "";
+  const lineaPerfil = !esChat && perfil ? `\n👤 *Perfil:* ${perfil}` : "";
   const mostrarPin = plataformaUsaPin(plataforma) && pin;
   const lineaPin = mostrarPin ? ` | 📌 *PIN:* ${pin}` : "";
   const lineaSoporte = construirLineaSoporte(telefonoRevendedor, telefonoAdmin);
