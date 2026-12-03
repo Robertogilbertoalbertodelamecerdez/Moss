@@ -67,7 +67,6 @@ export default function PortalRevendedor({
   const lunesSemanaISO = obtenerLunesDeSemanaBolivia(hoyISO);
   const domingoSemanaISO = obtenerDomingoDeSemanaBolivia(hoyISO);
 
-  // Número del Sub-Admin al que pertenece este revendedor (si lo creó Marcus, sale el número de Marcus)
   const subAdminPadre = useMemo(() => {
     if (!revendedor.admin_propietario || revendedor.admin_propietario === "admin") return null;
     return subAdmins.find((sa) => sa.id === revendedor.admin_propietario) || null;
@@ -86,6 +85,9 @@ export default function PortalRevendedor({
   const [tipoMovBanca, setTipoMovBanca] = useState("gasto");
   const [montoBanca, setMontoBanca] = useState("");
   const [descBanca, setDescBanca] = useState("");
+
+  // Estado para editar un gasto o movimiento existente del revendedor
+  const [movEditandoRev, setMovEditandoRev] = useState(null);
 
   const [subAnotar, setSubAnotar] = useState(null);
   const [nomFinal, setNomFinal] = useState("");
@@ -452,7 +454,6 @@ export default function PortalRevendedor({
         }
       ]);
 
-      // Soporte del Revendedor / Número de su Admin (ej: Marcus), nunca el número de Mateus
       const msg = generarMensajeEntrega(
         nomVentaStock.trim(),
         revendedor.telefono,
@@ -507,9 +508,10 @@ export default function PortalRevendedor({
       const mesesSumar = Math.max(1, Number(mesesRenovarRev || Math.round(diasSumar / 30)));
       const costoUnitarioRev = obtenerPrecioRevendedorPlat(subRenovarRev.plataforma);
       const costoCobrarAlRev = Number((costoUnitarioRev * mesesSumar).toFixed(2));
+      const cobroAlClienteRenov = Number(precioCobradoRenovarRev || subRenovarRev.precio_venta_revendedor || 0);
 
-      const baseCorte =
-        subRenovarRev.fecha_corte > hoyISO ? subRenovarRev.fecha_corte : hoyISO;
+      const fCorteLimpia = extraerFechaLocalISO(subRenovarRev.fecha_corte);
+      const baseCorte = fCorteLimpia > hoyISO ? fCorteLimpia : hoyISO;
       const nuevaFechaCorte = sumarDiasBoliviaISO(diasSumar, baseCorte);
 
       const matAsociada = subRenovarRev.matriz_id
@@ -522,10 +524,11 @@ export default function PortalRevendedor({
         .from("suscripciones")
         .update({
           fecha_corte: nuevaFechaCorte,
+          fecha_venta: hoyISO,
           meses_contratados: mesesSumar,
           dias_totales: diasSumar,
           precio_venta: costoCobrarAlRev,
-          precio_venta_revendedor: Number(precioCobradoRenovarRev || subRenovarRev.precio_venta_revendedor || 0),
+          precio_venta_revendedor: cobroAlClienteRenov,
           pagado_al_admin: false,
           avisado_renovacion: false,
           creado_en: new Date().toISOString(),
@@ -563,7 +566,7 @@ export default function PortalRevendedor({
             meses: mesesSumar,
             diasTotales: diasSumar,
             fechaCorte: nuevaFechaCorte,
-            precioVenta: Number(precioCobradoRenovarRev || subRenovarRev.precio_venta_revendedor || 0)
+            precioVenta: cobroAlClienteRenov
           }
         ],
         "",
@@ -619,6 +622,26 @@ export default function PortalRevendedor({
     setModalAjusteBanca(false);
     await recargarTodo();
     notificar("¡Movimiento registrado en tu billetera!");
+  };
+
+  const guardarEdicionMovimientoRevendedor = async () => {
+    if (!movEditandoRev) return;
+    const num = parseFloat(movEditandoRev.monto);
+    if (isNaN(num)) return notificar("Monto inválido", "error");
+
+    const { error } = await supabase
+      .from("movimientos_revendedor")
+      .update({
+        monto: num,
+        tipo: num >= 0 ? "Ingreso Manual" : "Gasto / Retiro",
+        descripcion: movEditandoRev.descripcion || ""
+      })
+      .eq("id", movEditandoRev.id);
+
+    if (error) return notificar("Error al actualizar: " + error.message, "error");
+    setMovEditandoRev(null);
+    await recargarTodo();
+    notificar("Gasto / movimiento actualizado y saldo recalculado");
   };
 
   const guardarNombreBilleteraRev = async () => {
@@ -707,7 +730,7 @@ export default function PortalRevendedor({
         <div className="bg-[#111A10] border border-[#233820] rounded-2xl p-4">
           <p className="text-[11px] text-gray-400 uppercase font-bold">Total Cobrado ({etiquetaFiltroRev})</p>
           <p className="text-2xl font-black text-white mt-1">Bs {cobradoPeriodoTop.toFixed(2)}</p>
-          <p className="text-[10px] text-gray-500">{misVentasTarjetasTop.length} venta(s)</p>
+          <p className="text-[10px] text-gray-500">{misVentasTarjetasTop.length} venta(s) / renov.</p>
         </div>
 
         <div className="bg-[#111A10] border border-[#233820] rounded-2xl p-4">
@@ -1124,7 +1147,7 @@ export default function PortalRevendedor({
         </div>
       )}
 
-      {/* PESTAÑA 4: ESTADÍSTICAS Y BANCA */}
+      {/* PESTAÑA 4: ESTADÍSTICAS Y BANCA (CON BOTÓN EDITAR EN GASTOS/MOVIMIENTOS) */}
       {tabRev === "estadisticas" && (
         <div className="space-y-5">
           <div className="bg-[#111A10] border border-[#233820] rounded-2xl p-4 flex flex-wrap items-center justify-between gap-3">
@@ -1235,7 +1258,7 @@ export default function PortalRevendedor({
           <div className="bg-[#111A10] border border-[#233820] rounded-2xl p-5 space-y-3">
             <div className="flex justify-between items-center">
               <h3 className="text-sm font-black text-[#66FF00] uppercase flex items-center gap-2">
-                <Wallet className="w-4 h-4" /> Movimientos Manuales en {revendedor.nombre_billetera || "Mi Billetera"}
+                <Wallet className="w-4 h-4" /> Gastos y Movimientos en {revendedor.nombre_billetera || "Mi Billetera"}
               </h3>
               <button
                 type="button"
@@ -1251,33 +1274,100 @@ export default function PortalRevendedor({
                 Aún no registraste gastos o ingresos extras en tu billetera.
               </p>
             ) : (
-              <div className="space-y-2 max-h-60 overflow-y-auto">
-                {movimientosRevendedor.map((m) => (
-                  <div
-                    key={m.id}
-                    className="bg-[#070B06] border border-[#1E331A] rounded-xl p-2.5 flex justify-between items-center text-xs"
-                  >
-                    <div>
-                      <span className="font-bold text-white">{m.tipo}: </span>
-                      <span className="text-gray-300">{m.descripcion}</span>
+              <div className="space-y-2 max-h-64 overflow-y-auto">
+                {movimientosRevendedor.map((m) => {
+                  const estaEditandoEste = movEditandoRev?.id === m.id;
+                  return (
+                    <div
+                      key={m.id}
+                      className="bg-[#070B06] border border-[#1E331A] rounded-xl p-2.5 text-xs space-y-2"
+                    >
+                      {estaEditandoEste ? (
+                        <div className="space-y-2">
+                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                            <div>
+                              <label className="text-[10px] text-gray-400">
+                                Monto (Negativo - gasto, Positivo + ingreso)
+                              </label>
+                              <input
+                                type="text"
+                                value={movEditandoRev.monto}
+                                onChange={(e) =>
+                                  setMovEditandoRev({
+                                    ...movEditandoRev,
+                                    monto: limpiarMontoConSigno(e.target.value)
+                                  })
+                                }
+                                className="w-full mt-0.5 bg-[#111A10] border border-[#66FF00] rounded-lg p-1.5 text-white font-bold"
+                              />
+                            </div>
+                            <div>
+                              <label className="text-[10px] text-gray-400">Descripción / Motivo</label>
+                              <input
+                                type="text"
+                                value={movEditandoRev.descripcion || ""}
+                                onChange={(e) =>
+                                  setMovEditandoRev({
+                                    ...movEditandoRev,
+                                    descripcion: e.target.value
+                                  })
+                                }
+                                className="w-full mt-0.5 bg-[#111A10] border border-[#2A4226] rounded-lg p-1.5 text-white"
+                              />
+                            </div>
+                          </div>
+                          <div className="flex justify-end gap-2">
+                            <button
+                              type="button"
+                              onClick={() => setMovEditandoRev(null)}
+                              className="px-3 py-1 bg-gray-800 text-white rounded-lg font-bold cursor-pointer"
+                            >
+                              Cancelar
+                            </button>
+                            <button
+                              type="button"
+                              onClick={guardarEdicionMovimientoRevendedor}
+                              className="px-3.5 py-1 bg-[#66FF00] text-black rounded-lg font-black cursor-pointer"
+                            >
+                              Guardar
+                            </button>
+                          </div>
+                        </div>
+                      ) : (
+                        <div className="flex justify-between items-center gap-2">
+                          <div className="min-w-0">
+                            <span className="font-bold text-white">{m.tipo}: </span>
+                            <span className="text-gray-300">{m.descripcion}</span>
+                          </div>
+                          <div className="flex items-center gap-2 shrink-0">
+                            <span className={`font-black ${Number(m.monto) >= 0 ? "text-[#66FF00]" : "text-red-400"}`}>
+                              {Number(m.monto) >= 0 ? `+Bs ${Number(m.monto).toFixed(2)}` : `-Bs ${Math.abs(Number(m.monto)).toFixed(2)}`}
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => setMovEditandoRev(m)}
+                              className="text-gray-400 hover:text-[#66FF00] cursor-pointer"
+                              title="Editar monto o motivo"
+                            >
+                              <Edit3 className="w-3.5 h-3.5" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={async () => {
+                                await supabase.from("movimientos_revendedor").delete().eq("id", m.id);
+                                await recargarTodo();
+                              }}
+                              className="text-gray-500 hover:text-red-400 cursor-pointer"
+                              title="Eliminar movimiento"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+                        </div>
+                      )}
                     </div>
-                    <div className="flex items-center gap-2">
-                      <span className={`font-black ${Number(m.monto) >= 0 ? "text-[#66FF00]" : "text-red-400"}`}>
-                        {Number(m.monto) >= 0 ? `+Bs ${m.monto}` : `-Bs ${Math.abs(m.monto)}`}
-                      </span>
-                      <button
-                        type="button"
-                        onClick={async () => {
-                          await supabase.from("movimientos_revendedor").delete().eq("id", m.id);
-                          await recargarTodo();
-                        }}
-                        className="text-gray-500 hover:text-red-400 cursor-pointer"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
-                    </div>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             )}
           </div>
@@ -1340,7 +1430,7 @@ export default function PortalRevendedor({
               <label className="text-xs text-gray-400">Motivo / Descripción</label>
               <input
                 type="text"
-                placeholder="Ej: Retiro, publicidad o pago"
+                placeholder="Ej: Soda, retiro o pago"
                 value={descBanca}
                 onChange={(e) => setDescBanca(e.target.value)}
                 className="w-full mt-1 bg-[#070B06] border border-[#2A4226] rounded-xl p-2.5 text-xs text-white"

@@ -557,8 +557,7 @@ export default function MossCRM() {
   const ajustesEnPeriodoTop = misMovimientosBilleteraPropios
     .filter(
       (m) =>
-        m.tipo === "Ajuste Manual" &&
-        m.afecta_ganancia_neta &&
+        ((m.tipo === "Ajuste Manual" && m.afecta_ganancia_neta) || m.tipo === "Renovacion") &&
         cumpleFiltroTop(m.fecha)
     )
     .reduce((acc, m) => acc + Number(m.monto || 0), 0);
