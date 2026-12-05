@@ -1,7 +1,8 @@
 "use client";
-import React, { useState, useMemo } from "react";
+import React, { useState, useMemo, useEffect } from "react";
 import {
   supabase,
+  PLATAFORMAS,
   formatearFechaDMA,
   obtenerFechaBoliviaISO,
   obtenerLunesDeSemanaBolivia,
@@ -16,16 +17,12 @@ import {
   enviarWhatsappDirecto
 } from "@/utils/mensajesMoss";
 import {
-  Layers,
   BellRing,
   FolderSearch,
   Edit3,
   Copy,
   CheckCircle2,
   X,
-  User,
-  UserCheck,
-  Lock,
   AlertCircle,
   MessageSquare,
   PlusCircle,
@@ -36,7 +33,8 @@ import {
   TrendingUp,
   Calendar,
   RefreshCw,
-  Send
+  Send,
+  Search
 } from "lucide-react";
 
 const limpiarMontoConSigno = (val) => {
@@ -48,89 +46,216 @@ const limpiarMontoConSigno = (val) => {
   return signo + v;
 };
 
+const normalizarPlat = (txt = "") =>
+  String(txt || "")
+    .toLowerCase()
+    .replace(/\s+/g, " ")
+    .trim();
+
+const coincidePlataforma = (platMatriz = "", platElegida = "") => {
+  const a = normalizarPlat(platMatriz);
+  const b = normalizarPlat(platElegida);
+  if (!a || !b) return false;
+  if (a === b) return true;
+
+  const varA = a.match(/\(([^)]+)\)/)?.[1] || "";
+  const varB = b.match(/\(([^)]+)\)/)?.[1] || "";
+  if (varA && varB && varA !== varB) return false;
+  if (
+    (varA.includes("invit") && !varB.includes("invit")) ||
+    (!varA.includes("invit") && varB.includes("invit"))
+  ) {
+    return false;
+  }
+
+  if (a.includes(b) || b.includes(a)) return true;
+  if ((a.includes("disney") && b.includes("disney")) || (a.includes("espn") && b.includes("espn"))) return true;
+  if ((a.includes("prime") && b.includes("prime")) || (a.includes("amazon") && b.includes("prime"))) return true;
+  if ((a.includes("max") || a.includes("hbo")) && (b.includes("max") || b.includes("hbo"))) return true;
+  if ((a.includes("chat") || a.includes("gpt")) && (b.includes("chat") || b.includes("gpt"))) return true;
+  if (a.includes("crunchy") && b.includes("crunchy")) return true;
+  if (a.includes("netflix") && b.includes("netflix")) return true;
+  if (a.includes("capcut") && b.includes("capcut")) return true;
+  if (a.includes("canva") && b.includes("canva")) return true;
+  if (a.includes("claude") && b.includes("claude")) return true;
+  if (a.includes("gemini") && b.includes("gemini")) return true;
+  if (a.includes("flujo") && b.includes("flujo")) return true;
+  if (a.includes("iptv") && b.includes("iptv")) return true;
+  if (a.includes("spotify") && b.includes("spotify")) return true;
+  if (a.includes("youtube") && b.includes("youtube")) return true;
+  return false;
+};
+
+const matrizDisponibleParaVenta = (m) => {
+  if (!m || m.en_papelera) return false;
+  const est = String(m.estado || "Activa").trim().toLowerCase();
+  return est === "activa" || est === "disponible" || est === "";
+};
+
 export default function PortalRevendedor({
   revendedor,
   subAdmins = [],
   suscripciones = [],
   matrices = [],
   movimientosRevendedor = [],
-  plataformasList = [],
+  plataformasList = PLATAFORMAS,
   recargarTodo,
   notificar,
   registrarErrorSistema
 }) {
-  const [tabRev, setTabRev] = useState("mis_clientes");
+  const [tabRev, setTabRev] = useState("ventas"); // 'ventas' | 'directorio' | 'renovaciones' | 'estadisticas'
   const [busqueda, setBusqueda] = useState("");
+  const [filtroDiaDirectorio, setFiltroDiaDirectorio] = useState("");
+  const [filtroPlataformaDir, setFiltroPlataformaDir] = useState("Todas");
   const [filtroTarjetasRev, setFiltroTarjetasRev] = useState("semana");
 
   const hoyISO = obtenerFechaBoliviaISO();
   const lunesSemanaISO = obtenerLunesDeSemanaBolivia(hoyISO);
   const domingoSemanaISO = obtenerDomingoDeSemanaBolivia(hoyISO);
 
+  const catalogoActivo = useMemo(
+    () => (Array.isArray(plataformasList) && plataformasList.length > 0 ? plataformasList : PLATAFORMAS),
+    [plataformasList]
+  );
+
   const subAdminPadre = useMemo(() => {
-    if (!revendedor.admin_propietario || revendedor.admin_propietario === "admin") return null;
+    if (!revendedor?.admin_propietario || revendedor.admin_propietario === "admin") return null;
     return subAdmins.find((sa) => sa.id === revendedor.admin_propietario) || null;
   }, [revendedor, subAdmins]);
 
   const telSoporteAdmin = subAdminPadre?.telefono || "78953018";
 
+  // Modal Nueva Venta del Revendedor
+  const [modalNuevaVentaRev, setModalNuevaVentaRev] = useState(false);
+  const [plataformaSel, setPlataformaSel] = useState(catalogoActivo[0]?.nombre || "Netflix");
+  const [nomClienteFinal, setNomClienteFinal] = useState("");
+  const [telClienteFinal, setTelClienteFinal] = useState("");
+  const [correoClienteInv, setCorreoClienteInv] = useState("");
+  const [nombrePerfilSpotify, setNombrePerfilSpotify] = useState("");
+  const [mesesVenta, setMesesVenta] = useState(1);
+  const [diasVenta, setDiasVenta] = useState(30);
+  const [precioQueMePagaRev, setPrecioQueMePagaRev] = useState("");
+  const [precioCobradoClienteFinal, setPrecioCobradoClienteFinal] = useState("");
+  const [guardandoVenta, setGuardandoVenta] = useState(false);
+
+  // Estadísticas y Banca
   const [periodoEst, setPeriodoEst] = useState("semana");
   const [fechaDiaEst, setFechaDiaEst] = useState(hoyISO);
   const [mesEst, setMesEst] = useState(hoyISO.slice(0, 7));
-
   const [puntoActivoIdx, setPuntoActivoIdx] = useState(null);
 
-  const [nombreBanca, setNombreBanca] = useState(revendedor.nombre_billetera || "Mi Billetera");
+  const [nombreBanca, setNombreBanca] = useState(revendedor?.nombre_billetera || "Mi Billetera");
   const [modalAjusteBanca, setModalAjusteBanca] = useState(false);
   const [tipoMovBanca, setTipoMovBanca] = useState("gasto");
   const [montoBanca, setMontoBanca] = useState("");
   const [descBanca, setDescBanca] = useState("");
-
-  // Estado para editar un gasto o movimiento existente del revendedor
   const [movEditandoRev, setMovEditandoRev] = useState(null);
 
-  const [subAnotar, setSubAnotar] = useState(null);
-  const [nomFinal, setNomFinal] = useState("");
-  const [telFinal, setTelFinal] = useState("");
-  const [precioFinal, setPrecioFinal] = useState("");
+  // Editar venta existente en Directorio
+  const [subEditarRev, setSubEditarRev] = useState(null);
+  const [nomEditDir, setNomEditDir] = useState("");
+  const [telEditDir, setTelEditDir] = useState("");
+  const [precioCobroEditDir, setPrecioCobroEditDir] = useState("");
+  const [precioBaseEditDir, setPrecioBaseEditDir] = useState("");
+  const [pinEditDir, setPinEditDir] = useState("");
 
-  const [perfilPropioModal, setPerfilPropioModal] = useState(null);
-  const [pinEditRev, setPinEditRev] = useState("");
-  const [nomCliEditRev, setNomCliEditRev] = useState("");
-  const [telCliEditRev, setTelCliEditRev] = useState("");
-  const [precioCliEditRev, setPrecioCliEditRev] = useState("");
-
-  const [matrizVender, setMatrizVender] = useState(null);
-  const [nomVentaStock, setNomVentaStock] = useState("");
-  const [telVentaStock, setTelVentaStock] = useState("");
-  const [precioVentaStock, setPrecioVentaStock] = useState("");
-  const [mesesStock, setMesesStock] = useState(1);
-  const [diasStockPersonalizados, setDiasStockPersonalizados] = useState(30);
-  const [guardandoStock, setGuardandoStock] = useState(false);
-
+  // Renovar desde Directorio o Renovaciones
   const [subRenovarRev, setSubRenovarRev] = useState(null);
   const [mesesRenovarRev, setMesesRenovarRev] = useState(1);
   const [diasRenovarRev, setDiasRenovarRev] = useState(30);
   const [precioCobradoRenovarRev, setPrecioCobradoRenovarRev] = useState("");
+  const [precioBaseRenovarRev, setPrecioBaseRenovarRev] = useState("");
   const [guardandoRenovRev, setGuardandoRenovRev] = useState(false);
 
   const [mensajeModal, setMensajeModal] = useState(null);
 
-  const cambiarMesesEnStockRev = (cantMeses) => {
-    const m = Math.max(1, Number(cantMeses || 1));
-    const d = m === 12 ? 365 : m * 30;
-    setMesesStock(m);
-    setDiasStockPersonalizados(d);
+  useEffect(() => {
+    setNombreBanca(revendedor?.nombre_billetera || "Mi Billetera");
+  }, [revendedor?.nombre_billetera]);
+
+  const obtenerPrecioFijoRevendedor = (nombrePlat, cantMeses = 1) => {
+    const p = catalogoActivo.find((x) => coincidePlataforma(x.nombre, nombrePlat));
+    const unitario = Number(p?.precioRevendedor ?? 10);
+    return Number((unitario * Math.max(1, Number(cantMeses || 1))).toFixed(2));
   };
 
-  const cambiarDiasEnStockRev = (cantDias) => {
+  const obtenerPrecioSugeridoCliente = (nombrePlat, cantMeses = 1) => {
+    const p = catalogoActivo.find((x) => coincidePlataforma(x.nombre, nombrePlat));
+    const unitario = Number(p?.precioCliente ?? 20);
+    return Number((unitario * Math.max(1, Number(cantMeses || 1))).toFixed(2));
+  };
+
+  const contarCuposLibresPlataforma = (nombrePlat) => {
+    return matrices
+      .filter(
+        (m) => matrizDisponibleParaVenta(m) && coincidePlataforma(m.plataforma, nombrePlat)
+      )
+      .reduce(
+        (acc, m) =>
+          acc +
+          (Array.isArray(m.perfiles_matriz) ? m.perfiles_matriz : []).filter(
+            (pf) => !pf.ocupado && !pf.caido
+          ).length,
+        0
+      );
+  };
+
+  const encontrarCupoLibreParaPlataforma = (nombrePlat) => {
+    const candidatas = matrices.filter(
+      (m) => matrizDisponibleParaVenta(m) && coincidePlataforma(m.plataforma, nombrePlat)
+    );
+    for (const mat of candidatas) {
+      const libres = (Array.isArray(mat.perfiles_matriz) ? mat.perfiles_matriz : [])
+        .filter((pf) => !pf.ocupado && !pf.caido)
+        .sort((a, b) =>
+          a.es_extra_final !== b.es_extra_final
+            ? a.es_extra_final
+              ? 1
+              : -1
+            : Number(a.numero_slot || 0) - Number(b.numero_slot || 0)
+        );
+      if (libres[0]) {
+        return { matriz: mat, perfil: libres[0] };
+      }
+    }
+    return null;
+  };
+
+  const abrirModalNuevaVenta = (platInicial = null) => {
+    const plat = platInicial || plataformaSel || catalogoActivo[0]?.nombre || "Netflix";
+    const mIni = 1;
+    setPlataformaSel(plat);
+    setMesesVenta(mIni);
+    setDiasVenta(30);
+    setNomClienteFinal("");
+    setTelClienteFinal("");
+    setCorreoClienteInv("");
+    setNombrePerfilSpotify("");
+    setPrecioQueMePagaRev(String(obtenerPrecioFijoRevendedor(plat, mIni)));
+    setPrecioCobradoClienteFinal(String(obtenerPrecioSugeridoCliente(plat, mIni)));
+    setModalNuevaVentaRev(true);
+  };
+
+  const cambiarMesesNuevaVenta = (cantMeses) => {
+    const m = Math.max(1, Number(cantMeses || 1));
+    const d = m === 12 ? 365 : m * 30;
+    setMesesVenta(m);
+    setDiasVenta(d);
+    setPrecioQueMePagaRev(String(obtenerPrecioFijoRevendedor(plataformaSel, m)));
+    setPrecioCobradoClienteFinal(String(obtenerPrecioSugeridoCliente(plataformaSel, m)));
+  };
+
+  const cambiarDiasNuevaVenta = (cantDias) => {
     const d = Math.max(1, Number(cantDias || 30));
-    setDiasStockPersonalizados(d);
     const mAprox = Math.max(1, Math.round(d / 30));
-    setMesesStock(mAprox);
+    setDiasVenta(d);
+    setMesesVenta(mAprox);
+    setPrecioQueMePagaRev(String(obtenerPrecioFijoRevendedor(plataformaSel, mAprox)));
+    setPrecioCobradoClienteFinal(String(obtenerPrecioSugeridoCliente(plataformaSel, mAprox)));
   };
 
   const misVentas = useMemo(() => {
+    if (!revendedor) return [];
     return suscripciones
       .filter((s) => {
         if (s.en_papelera) return false;
@@ -179,7 +304,6 @@ export default function PortalRevendedor({
   );
   const ajustesManualesBanca = movimientosRevendedor.reduce((acc, m) => acc + Number(m.monto || 0), 0);
   const saldoBilleteraRevendedor = gananciaHistoricaTotal + ajustesManualesBanca;
-
   const deudaPendienteAdmin = cuentasSinPagarAlAdmin.reduce(
     (acc, s) => acc + Number(s.precio_venta || 0),
     0
@@ -290,114 +414,134 @@ export default function PortalRevendedor({
 
   const misRenovaciones = misVentas.filter((s) => s.estado === "Activa" && calcularDias(s.fecha_corte) <= 3);
 
-  const obtenerPrecioRevendedorPlat = (nombrePlat) => {
-    const p = plataformasList.find((x) => x.nombre === nombrePlat);
-    return Number(p?.precioRevendedor ?? 10);
-  };
+  const armarObjetoMensajeDeVenta = (s, titulo = null) => {
+    const platLower = String(s.plataforma || "").toLowerCase();
+    const esInv =
+      s.tipo_cuenta === "Por Invitación" || platLower.includes("invitaci");
+    const esSpotifyInv = platLower.includes("spotify") && esInv;
+    const diasPlan = s.dias_totales || Number(s.meses_contratados || 1) * 30;
 
-  const abrirModalAnotarCliente = (s) => {
-    setSubAnotar(s);
-    setNomFinal(s.nombre_cliente_final || "");
-    setTelFinal(s.telefono_cliente_final || "");
-    setPrecioFinal(
-      s.precio_venta_revendedor && Number(s.precio_venta_revendedor) > 0 ? s.precio_venta_revendedor : ""
+    const msg = generarMensajeEntrega(
+      s.nombre_cliente_final || "Cliente",
+      revendedor.telefono,
+      [
+        {
+          plataforma: s.plataforma,
+          tipoCuenta: s.tipo_cuenta || "1 Dispositivo",
+          correoFinal: s.correo_cuenta,
+          passFinal: s.password_cuenta,
+          perfilFinal: s.nombre_perfil,
+          pinFinal: s.pin_perfil,
+          linkInvitacion: esSpotifyInv ? s.password_cuenta : "",
+          direccion: esSpotifyInv ? s.pin_perfil : "",
+          meses: s.meses_contratados || 1,
+          diasTotales: diasPlan,
+          fechaCorte: s.fecha_corte,
+          precioVenta: Number(s.precio_venta_revendedor || s.precio_venta || 0)
+        }
+      ],
+      "",
+      titulo,
+      true,
+      telSoporteAdmin
     );
+    msg.telefonoClienteFinal = s.telefono_cliente_final || "";
+    return msg;
   };
 
-  const guardarDatosClienteFinal = async (e) => {
-    e.preventDefault();
-    if (!nomFinal.trim() || !telFinal.trim() || precioFinal === "") {
-      return notificar("Completa el nombre, teléfono y a cuánto se lo vendiste", "error");
-    }
-    try {
-      await supabase
-        .from("clientes")
-        .upsert([{ telefono: telFinal.trim(), nombre: `${nomFinal.trim()} (Cliente de ${revendedor.nombre})` }], {
-          onConflict: "telefono"
-        });
-
-      const { error } = await supabase
-        .from("suscripciones")
-        .update({
-          nombre_cliente_final: nomFinal.trim(),
-          telefono_cliente_final: telFinal.trim(),
-          precio_venta_revendedor: Number(precioFinal)
-        })
-        .eq("id", subAnotar.id);
-
-      if (error) throw error;
-
-      setSubAnotar(null);
-      await recargarTodo();
-      notificar("¡Cliente guardado!");
-    } catch (err) {
-      registrarErrorSistema("Guardar Cliente de Revendedor", err.message, revendedor.nombre);
-      notificar("Error: " + err.message, "error");
-    }
-  };
-
-  const guardarEdicionDesdePersonitaMatriz = async (e) => {
-    e.preventDefault();
-    if (!perfilPropioModal) return;
-    try {
-      await supabase
-        .from("perfiles_matriz")
-        .update({ pin: pinEditRev.trim() })
-        .eq("id", perfilPropioModal.perfil.id);
-
-      if (perfilPropioModal.subOcupante) {
-        await supabase
-          .from("suscripciones")
-          .update({
-            pin_perfil: pinEditRev.trim(),
-            nombre_cliente_final: nomCliEditRev.trim(),
-            telefono_cliente_final: telCliEditRev.trim(),
-            precio_venta_revendedor: Number(precioCliEditRev || 0)
-          })
-          .eq("id", perfilPropioModal.subOcupante.id);
-      }
-
-      await recargarTodo();
-      notificar("Datos actualizados");
-    } catch (err) {
-      registrarErrorSistema("Edición Personita Revendedor", err.message, revendedor.nombre);
-      notificar("Error: " + err.message, "error");
-    }
-  };
-
-  const venderPerfilDeMatriz = async (e) => {
+  const registrarVentaRevendedor = async (e) => {
     e.preventDefault();
     if (bloqueadoPorDeuda) {
       return notificar("⛔ Tienes 3 cuentas sin pagar. Paga tus pendientes para sacar más.", "error");
     }
-    if (!matrizVender) return;
-    if (!nomVentaStock.trim() || !telVentaStock.trim() || precioVentaStock === "") {
-      return notificar("Completa los datos de tu cliente y tu precio de venta", "error");
+    if (!nomClienteFinal.trim() || !telClienteFinal.trim()) {
+      return notificar("Completa el nombre y teléfono de tu cliente", "error");
+    }
+    if (precioQueMePagaRev === "" || Number(precioQueMePagaRev) < 0) {
+      return notificar("Ingresa el precio que me pagas por esta venta", "error");
     }
 
-    const libres = (matrizVender.perfiles_matriz || [])
-      .filter((p) => !p.ocupado && !p.caido)
-      .sort((a, b) => (a.es_extra_final !== b.es_extra_final ? (a.es_extra_final ? 1 : -1) : a.numero_slot - b.numero_slot));
+    const cfgPlat = catalogoActivo.find((p) => coincidePlataforma(p.nombre, plataformaSel)) || {
+      nombre: plataformaSel,
+      pidePass: true
+    };
+    const esInvitacion = cfgPlat.pidePass === false || plataformaSel.toLowerCase().includes("invitaci");
+    const esSpotifyInv = plataformaSel.toLowerCase().includes("spotify") && esInvitacion;
 
-    const slot = libres[0];
-    if (!slot) return notificar("Ya no quedan perfiles libres en esta matriz", "error");
+    const cupoStock = encontrarCupoLibreParaPlataforma(plataformaSel);
+    if (!cupoStock && !esInvitacion) {
+      return notificar(`No hay cupos disponibles en ${plataformaSel} en este momento`, "error");
+    }
 
-    setGuardandoStock(true);
+    if (esSpotifyInv && !correoClienteInv.trim() && !nombrePerfilSpotify.trim()) {
+      return notificar("Ingresa el correo o nombre de perfil de Spotify para la invitación", "error");
+    }
+
+    setGuardandoVenta(true);
     try {
-      const diasTotales = Math.max(1, Number(diasStockPersonalizados || 30));
-      const mesesContratados = Math.max(1, Number(mesesStock || Math.round(diasTotales / 30)));
-      const costoUnitarioRev = obtenerPrecioRevendedorPlat(matrizVender.plataforma);
-      const costoTotalParaRev = Number((costoUnitarioRev * mesesContratados).toFixed(2));
+      const diasTotales = Math.max(1, Number(diasVenta || 30));
+      const mesesContratados = Math.max(1, Number(mesesVenta || Math.round(diasTotales / 30)));
+      const montoBaseParaAdmin = Number(precioQueMePagaRev);
+      const montoCobradoCliente = Number(
+        precioCobradoClienteFinal !== "" ? precioCobradoClienteFinal : montoBaseParaAdmin
+      );
       const fechaCorte = sumarDiasBoliviaISO(diasTotales, hoyISO);
 
-      const adminDueñoDeEstaMatriz = matrizVender.admin_propietario || "admin";
+      const adminDueñoDeMatriz = cupoStock?.matriz?.admin_propietario || "admin";
       const adminDueñoDelRevendedor = revendedor.admin_propietario || "admin";
 
-      await supabase
-        .from("clientes")
-        .upsert([{ telefono: telVentaStock.trim(), nombre: `${nomVentaStock.trim()} (Cliente de ${revendedor.nombre})` }], {
-          onConflict: "telefono"
-        });
+      let correoCuentaFinal = "";
+      let passCuentaFinal = "";
+      let perfilCuentaFinal = "1 Dispositivo";
+      let pinCuentaFinal = "";
+      let matrizIdFinal = null;
+      let perfilIdFinal = null;
+      let provIdFinal = null;
+      let provNombreFinal = null;
+      let provTelFinal = null;
+
+      if (cupoStock) {
+        const mat = cupoStock.matriz;
+        const slot = cupoStock.perfil;
+        matrizIdFinal = mat.id;
+        perfilIdFinal = slot.id;
+        provIdFinal = mat.proveedor_id || null;
+        provNombreFinal = mat.nombre_proveedor || null;
+        provTelFinal = mat.telefono_proveedor || null;
+
+        if (esSpotifyInv) {
+          const linkMat =
+            (String(mat.password || "").startsWith("http") ? mat.password.trim() : "") ||
+            ((mat.notas || "").match(/https?:\/\/\S+/i)?.[0] || "");
+          const dirMat =
+            slot.pin ||
+            ((mat.notas || "").match(/📍\s*Dirección:\s*(.+)/i)?.[1]?.trim() || "");
+          correoCuentaFinal = correoClienteInv.trim() || mat.correo;
+          passCuentaFinal = linkMat;
+          perfilCuentaFinal = nombrePerfilSpotify.trim() || slot.nombre_perfil || "Perfil Spotify";
+          pinCuentaFinal = dirMat;
+        } else {
+          correoCuentaFinal = mat.correo;
+          passCuentaFinal = mat.password || "";
+          perfilCuentaFinal = slot.nombre_perfil || "Perfil 1";
+          pinCuentaFinal = slot.pin || "";
+        }
+      } else {
+        correoCuentaFinal = correoClienteInv.trim();
+        passCuentaFinal = "";
+        perfilCuentaFinal = nombrePerfilSpotify.trim() || "Por Invitación";
+        pinCuentaFinal = "";
+      }
+
+      await supabase.from("clientes").upsert(
+        [
+          {
+            telefono: telClienteFinal.trim(),
+            nombre: `${nomClienteFinal.trim()} (Cliente de ${revendedor.nombre})`
+          }
+        ],
+        { onConflict: "telefono" }
+      );
 
       const { data: nuevaSub, error: errSub } = await supabase
         .from("suscripciones")
@@ -408,24 +552,24 @@ export default function PortalRevendedor({
             revendedor_id: revendedor.id,
             nombre_cliente: revendedor.nombre,
             telefono_cliente: revendedor.telefono,
-            nombre_cliente_final: nomVentaStock.trim(),
-            telefono_cliente_final: telVentaStock.trim(),
-            precio_venta_revendedor: Number(precioVentaStock),
+            nombre_cliente_final: nomClienteFinal.trim(),
+            telefono_cliente_final: telClienteFinal.trim(),
+            precio_venta_revendedor: montoCobradoCliente,
             pagado_al_admin: false,
-            plataforma: matrizVender.plataforma,
-            tipo_cuenta: "1 Dispositivo",
-            origen: "stock",
-            matriz_id: matrizVender.id,
-            perfil_id: slot.id,
-            proveedor_id: matrizVender.proveedor_id || null,
-            nombre_proveedor: matrizVender.nombre_proveedor || null,
-            telefono_proveedor: matrizVender.telefono_proveedor || null,
-            correo_cuenta: matrizVender.correo,
-            password_cuenta: matrizVender.password,
-            nombre_perfil: slot.nombre_perfil,
-            pin_perfil: slot.pin,
+            plataforma: plataformaSel,
+            tipo_cuenta: esInvitacion ? "Por Invitación" : "1 Dispositivo",
+            origen: cupoStock ? "stock" : "proveedor",
+            matriz_id: matrizIdFinal,
+            perfil_id: perfilIdFinal,
+            proveedor_id: provIdFinal,
+            nombre_proveedor: provNombreFinal,
+            telefono_proveedor: provTelFinal,
+            correo_cuenta: correoCuentaFinal,
+            password_cuenta: passCuentaFinal,
+            nombre_perfil: perfilCuentaFinal,
+            pin_perfil: pinCuentaFinal,
             costo_proveedor: 0,
-            precio_venta: costoTotalParaRev,
+            precio_venta: montoBaseParaAdmin,
             meses_contratados: mesesContratados,
             dias_totales: diasTotales,
             fecha_venta: hoyISO,
@@ -438,60 +582,82 @@ export default function PortalRevendedor({
 
       if (errSub) throw errSub;
 
-      await supabase.from("perfiles_matriz").update({ ocupado: true }).eq("id", slot.id);
+      if (perfilIdFinal) {
+        await supabase.from("perfiles_matriz").update({ ocupado: true }).eq("id", perfilIdFinal);
+      }
 
       await supabase.from("notificaciones_sistema").insert([
         {
-          admin_destino: adminDueñoDeEstaMatriz,
+          admin_destino: adminDueñoDeMatriz,
           tipo: "venta_revendedor",
-          titulo: `🛒 ${revendedor.nombre} sacó ${matrizVender.plataforma} (${diasTotales}d / ${mesesContratados}M)`,
-          mensaje: `Correo: ${matrizVender.correo} (${slot.nombre_perfil}) · Plan: ${diasTotales} días · Cliente final: ${nomVentaStock.trim()} (${telVentaStock.trim()}) · Cobrar: Bs ${costoTotalParaRev.toFixed(2)}.`,
+          titulo: `🛒 ${revendedor.nombre} vendió ${plataformaSel} (${diasTotales}d / ${mesesContratados}M)`,
+          mensaje: `Cliente: ${nomClienteFinal.trim()} (${telClienteFinal.trim()}) · Cobrar a revendedor: Bs ${montoBaseParaAdmin.toFixed(2)}.`,
           revendedor_id: revendedor.id,
           nombre_revendedor: revendedor.nombre,
           suscripcion_id: nuevaSub.id,
-          monto_cobrar: costoTotalParaRev,
+          monto_cobrar: montoBaseParaAdmin,
           pagado: false
         }
       ]);
 
-      const msg = generarMensajeEntrega(
-        nomVentaStock.trim(),
-        revendedor.telefono,
-        [
-          {
-            plataforma: matrizVender.plataforma,
-            tipoCuenta: "1 Dispositivo",
-            correoFinal: matrizVender.correo,
-            passFinal: matrizVender.password,
-            perfilFinal: slot.nombre_perfil,
-            pinFinal: slot.pin,
-            meses: mesesContratados,
-            diasTotales: diasTotales,
-            fechaCorte,
-            precioVenta: Number(precioVentaStock)
-          }
-        ],
-        "",
-        null,
-        true,
-        telSoporteAdmin
-      );
-      msg.telefonoClienteFinal = telVentaStock.trim();
-
-      setMatrizVender(null);
-      setNomVentaStock("");
-      setTelVentaStock("");
-      setPrecioVentaStock("");
-      setMesesStock(1);
-      setDiasStockPersonalizados(30);
-      setMensajeModal(msg);
+      const msgObj = armarObjetoMensajeDeVenta(nuevaSub);
+      setModalNuevaVentaRev(false);
+      setMensajeModal(msgObj);
       await recargarTodo();
-      notificar(`¡Perfil asignado por ${diasTotales} días! Recuerda pagar el cupo al administrador.`);
+      notificar("¡Venta registrada y mensaje listo para copiar!");
     } catch (err) {
-      registrarErrorSistema("Auto-venta de Matriz por Revendedor", err.message, revendedor.nombre);
-      notificar("Error: " + err.message, "error");
+      registrarErrorSistema("Venta de Revendedor", err.message, revendedor.nombre);
+      notificar("Error al registrar venta: " + err.message, "error");
     } finally {
-      setGuardandoStock(false);
+      setGuardandoVenta(false);
+    }
+  };
+
+  const abrirModalEditarVentaDir = (s) => {
+    setSubEditarRev(s);
+    setNomEditDir(s.nombre_cliente_final || "");
+    setTelEditDir(s.telefono_cliente_final || "");
+    setPrecioCobroEditDir(String(s.precio_venta_revendedor ?? ""));
+    setPrecioBaseEditDir(String(s.precio_venta ?? 0));
+    setPinEditDir(s.pin_perfil || "");
+  };
+
+  const guardarEdicionVentaDir = async (e) => {
+    e.preventDefault();
+    if (!subEditarRev) return;
+    try {
+      const nuevoBase = Number(precioBaseEditDir || 0);
+      const nuevoCobro = Number(precioCobroEditDir || 0);
+
+      await supabase
+        .from("suscripciones")
+        .update({
+          nombre_cliente_final: nomEditDir.trim(),
+          telefono_cliente_final: telEditDir.trim(),
+          precio_venta_revendedor: nuevoCobro,
+          precio_venta: nuevoBase,
+          pin_perfil: pinEditDir.trim()
+        })
+        .eq("id", subEditarRev.id);
+
+      if (subEditarRev.perfil_id && pinEditDir.trim() !== (subEditarRev.pin_perfil || "")) {
+        await supabase
+          .from("perfiles_matriz")
+          .update({ pin: pinEditDir.trim() })
+          .eq("id", subEditarRev.perfil_id);
+      }
+
+      await supabase
+        .from("notificaciones_sistema")
+        .update({ monto_cobrar: nuevoBase })
+        .eq("suscripcion_id", subEditarRev.id)
+        .eq("pagado", false);
+
+      setSubEditarRev(null);
+      await recargarTodo();
+      notificar("¡Venta actualizada!");
+    } catch (err) {
+      notificar("Error al editar: " + err.message, "error");
     }
   };
 
@@ -506,9 +672,16 @@ export default function PortalRevendedor({
     try {
       const diasSumar = Math.max(1, Number(diasRenovarRev || 30));
       const mesesSumar = Math.max(1, Number(mesesRenovarRev || Math.round(diasSumar / 30)));
-      const costoUnitarioRev = obtenerPrecioRevendedorPlat(subRenovarRev.plataforma);
-      const costoCobrarAlRev = Number((costoUnitarioRev * mesesSumar).toFixed(2));
-      const cobroAlClienteRenov = Number(precioCobradoRenovarRev || subRenovarRev.precio_venta_revendedor || 0);
+      const costoCobrarAlRev = Number(
+        precioBaseRenovarRev !== ""
+          ? precioBaseRenovarRev
+          : obtenerPrecioFijoRevendedor(subRenovarRev.plataforma, mesesSumar)
+      );
+      const cobroAlClienteRenov = Number(
+        precioCobradoRenovarRev !== ""
+          ? precioCobradoRenovarRev
+          : subRenovarRev.precio_venta_revendedor || 0
+      );
 
       const fCorteLimpia = extraerFechaLocalISO(subRenovarRev.fecha_corte);
       const baseCorte = fCorteLimpia > hoyISO ? fCorteLimpia : hoyISO;
@@ -520,7 +693,7 @@ export default function PortalRevendedor({
       const adminDestinoCobro =
         matAsociada?.admin_propietario || revendedor.admin_propietario || "admin";
 
-      const { error } = await supabase
+      const { data: renovada, error } = await supabase
         .from("suscripciones")
         .update({
           fecha_corte: nuevaFechaCorte,
@@ -534,7 +707,9 @@ export default function PortalRevendedor({
           creado_en: new Date().toISOString(),
           estado: "Activa"
         })
-        .eq("id", subRenovarRev.id);
+        .eq("id", subRenovarRev.id)
+        .select()
+        .single();
 
       if (error) throw error;
 
@@ -543,7 +718,7 @@ export default function PortalRevendedor({
           admin_destino: adminDestinoCobro,
           tipo: "venta_revendedor",
           titulo: `🔄 ${revendedor.nombre} renovó ${subRenovarRev.plataforma} (+${diasSumar}d)`,
-          mensaje: `Cuenta: ${subRenovarRev.correo_cuenta} (${subRenovarRev.nombre_perfil}) · Cliente: ${subRenovarRev.nombre_cliente_final || "S/N"} · Nuevo corte: ${formatearFechaDMA(nuevaFechaCorte)}. Cobrar renovación: Bs ${costoCobrarAlRev.toFixed(2)}.`,
+          mensaje: `Cuenta: ${subRenovarRev.correo_cuenta} · Cliente: ${subRenovarRev.nombre_cliente_final || "S/N"} · Nuevo corte: ${formatearFechaDMA(nuevaFechaCorte)}. Cobrar: Bs ${costoCobrarAlRev.toFixed(2)}.`,
           revendedor_id: revendedor.id,
           nombre_revendedor: revendedor.nombre,
           suscripcion_id: subRenovarRev.id,
@@ -552,30 +727,7 @@ export default function PortalRevendedor({
         }
       ]);
 
-      const msg = generarMensajeEntrega(
-        subRenovarRev.nombre_cliente_final || "Cliente",
-        revendedor.telefono,
-        [
-          {
-            plataforma: subRenovarRev.plataforma,
-            tipoCuenta: subRenovarRev.tipo_cuenta || "1 Dispositivo",
-            correoFinal: subRenovarRev.correo_cuenta,
-            passFinal: subRenovarRev.password_cuenta,
-            perfilFinal: subRenovarRev.nombre_perfil,
-            pinFinal: subRenovarRev.pin_perfil,
-            meses: mesesSumar,
-            diasTotales: diasSumar,
-            fechaCorte: nuevaFechaCorte,
-            precioVenta: cobroAlClienteRenov
-          }
-        ],
-        "",
-        "RENOVACIÓN EXITOSA",
-        true,
-        telSoporteAdmin
-      );
-      msg.telefonoClienteFinal = subRenovarRev.telefono_cliente_final;
-
+      const msg = armarObjetoMensajeDeVenta(renovada || subRenovarRev, "RENOVACIÓN EXITOSA");
       setSubRenovarRev(null);
       setMensajeModal(msg);
       await recargarTodo();
@@ -653,6 +805,38 @@ export default function PortalRevendedor({
     notificar("Nombre de tu billetera actualizado");
   };
 
+  const ventasDirectorioFiltradas = useMemo(() => {
+    return misVentas.filter((s) => {
+      if (filtroDiaDirectorio) {
+        const fVenta = extraerFechaLocalISO(s.fecha_venta);
+        if (fVenta !== filtroDiaDirectorio) return false;
+      }
+      if (filtroPlataformaDir !== "Todas" && !coincidePlataforma(s.plataforma, filtroPlataformaDir)) {
+        return false;
+      }
+      if (busqueda.trim()) {
+        const q = busqueda.toLowerCase();
+        const coincide =
+          (s.nombre_cliente_final || "").toLowerCase().includes(q) ||
+          (s.telefono_cliente_final || "").toLowerCase().includes(q) ||
+          (s.correo_cuenta || "").toLowerCase().includes(q) ||
+          (s.plataforma || "").toLowerCase().includes(q);
+        if (!coincide) return false;
+      }
+      return true;
+    });
+  }, [misVentas, filtroDiaDirectorio, filtroPlataformaDir, busqueda]);
+
+  const cfgPlatVentaActual =
+    catalogoActivo.find((p) => coincidePlataforma(p.nombre, plataformaSel)) || {
+      nombre: plataformaSel,
+      pidePass: true
+    };
+  const esInvVentaActual =
+    cfgPlatVentaActual.pidePass === false || plataformaSel.toLowerCase().includes("invitaci");
+  const esSpotifyInvVentaActual =
+    plataformaSel.toLowerCase().includes("spotify") && esInvVentaActual;
+
   return (
     <div className="space-y-5">
       {bloqueadoPorDeuda && (
@@ -664,7 +848,7 @@ export default function PortalRevendedor({
                 ⛔ Límite alcanzado: Tienes {cuentasSinPagarAlAdmin.length} cuentas pendientes de pago (Bs {deudaPendienteAdmin.toFixed(2)})
               </h3>
               <p className="text-xs text-red-200">
-                No puedes sacar más cuentas de Stock ni renovar hasta que el Administrador marque tus cuentas pendientes como pagadas.
+                No puedes registrar nuevas ventas ni renovar hasta que el Administrador marque tus cuentas pendientes como pagadas.
               </p>
             </div>
           </div>
@@ -768,28 +952,30 @@ export default function PortalRevendedor({
         </div>
       </div>
 
+      {/* NAVEGACIÓN DE REVENDEDOR (SIN MATRICES) */}
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 bg-[#0E170D] p-2 rounded-2xl border border-[#264023]">
         <button
-          onClick={() => setTabRev("mis_clientes")}
+          type="button"
+          onClick={() => setTabRev("ventas")}
           className={`py-2.5 px-3 rounded-xl text-xs font-extrabold flex items-center justify-center gap-1.5 cursor-pointer ${
-            tabRev === "mis_clientes" ? "bg-[#66FF00] text-black" : "text-gray-300"
+            tabRev === "ventas" ? "bg-[#66FF00] text-black" : "text-gray-300"
           }`}
         >
-          <FolderSearch className="w-4 h-4" /> Mis Ventas ({misVentas.length})
+          <PlusCircle className="w-4 h-4" /> Ventas ({misVentas.length})
         </button>
 
-        {revendedor.puede_ver_matrices && (
-          <button
-            onClick={() => setTabRev("stock_disponible")}
-            className={`py-2.5 px-3 rounded-xl text-xs font-extrabold flex items-center justify-center gap-1.5 cursor-pointer ${
-              tabRev === "stock_disponible" ? "bg-[#66FF00] text-black" : "text-gray-300"
-            }`}
-          >
-            <Layers className="w-4 h-4" /> Matrices y Stock
-          </button>
-        )}
+        <button
+          type="button"
+          onClick={() => setTabRev("directorio")}
+          className={`py-2.5 px-3 rounded-xl text-xs font-extrabold flex items-center justify-center gap-1.5 cursor-pointer ${
+            tabRev === "directorio" ? "bg-[#66FF00] text-black" : "text-gray-300"
+          }`}
+        >
+          <FolderSearch className="w-4 h-4" /> Mi Directorio
+        </button>
 
         <button
+          type="button"
           onClick={() => setTabRev("renovaciones")}
           className={`py-2.5 px-3 rounded-xl text-xs font-extrabold flex items-center justify-center gap-1.5 cursor-pointer ${
             tabRev === "renovaciones" ? "bg-[#66FF00] text-black" : "text-gray-300"
@@ -799,6 +985,7 @@ export default function PortalRevendedor({
         </button>
 
         <button
+          type="button"
           onClick={() => setTabRev("estadisticas")}
           className={`py-2.5 px-3 rounded-xl text-xs font-extrabold flex items-center justify-center gap-1.5 cursor-pointer ${
             tabRev === "estadisticas" ? "bg-[#66FF00] text-black" : "text-gray-300"
@@ -808,41 +995,231 @@ export default function PortalRevendedor({
         </button>
       </div>
 
-      {/* PESTAÑA 1: MIS VENTAS */}
-      {tabRev === "mis_clientes" && (
+      {/* PESTAÑA 1: VENTAS (BOTÓN NUEVA VENTA, SELECCIÓN DE PLATAFORMA + CUPOS DISPONIBLES Y ÚLTIMAS VENTAS) */}
+      {tabRev === "ventas" && (
+        <div className="space-y-5">
+          <div className="bg-gradient-to-r from-[#162914] via-[#101D0E] to-[#0B140A] border-2 border-[#66FF00]/60 rounded-3xl p-5 flex flex-col md:flex-row items-center justify-between gap-4">
+            <div className="space-y-2.5 text-center md:text-left">
+              <h2 className="text-xl sm:text-2xl font-black text-white">
+                Selecciona una plataforma o registra una nueva venta
+              </h2>
+              <p className="text-xs text-gray-400">
+                Cupos disponibles por plataforma (sin acceso a matrices ni proveedores).
+              </p>
+
+              <div className="flex flex-wrap justify-center md:justify-start gap-2 pt-1">
+                {catalogoActivo.map((p) => {
+                  const libres = contarCuposLibresPlataforma(p.nombre);
+                  const esInv = p.pidePass === false || p.nombre.toLowerCase().includes("invitaci");
+                  const disponible = libres > 0 || esInv;
+                  const precioRevPlat = obtenerPrecioFijoRevendedor(p.nombre, 1);
+
+                  return (
+                    <button
+                      key={p.nombre}
+                      type="button"
+                      onClick={() => abrirModalNuevaVenta(p.nombre)}
+                      className={`px-3 py-2 rounded-xl border text-xs font-bold transition flex items-center gap-2 cursor-pointer ${
+                        libres > 0
+                          ? "bg-[#11240F] hover:bg-[#66FF00] text-white hover:text-black border-[#66FF00]"
+                          : disponible
+                          ? "bg-[#09131C] hover:bg-blue-500 hover:text-black text-blue-200 border-blue-500/40"
+                          : "bg-[#070A07]/70 text-gray-500 border-gray-800 opacity-70"
+                      }`}
+                    >
+                      <span>{p.nombre}</span>
+                      <span className="text-[10px] opacity-80">Bs {precioRevPlat}</span>
+                      {libres > 0 ? (
+                        <span className="px-2 py-0.5 rounded-lg text-[10px] font-black bg-[#66FF00] text-black">
+                          ● {libres} {libres === 1 ? "cupo" : "cupos"}
+                        </span>
+                      ) : esInv ? (
+                        <span className="px-2 py-0.5 rounded-lg text-[10px] font-bold bg-blue-950 text-blue-300">
+                          📩 Inv.
+                        </span>
+                      ) : (
+                        <span className="px-2 py-0.5 rounded-lg text-[10px] font-semibold bg-gray-900 text-gray-500">
+                          0 cupos
+                        </span>
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            <button
+              type="button"
+              disabled={bloqueadoPorDeuda}
+              onClick={() => abrirModalNuevaVenta(null)}
+              className="w-full md:w-auto px-7 py-4 bg-gradient-to-r from-[#66FF00] to-[#4CE600] disabled:bg-gray-800 disabled:text-gray-500 text-black font-black text-sm rounded-2xl shadow-[0_0_25px_rgba(102,255,0,0.4)] flex items-center justify-center gap-2 shrink-0 cursor-pointer"
+            >
+              <PlusCircle className="w-5 h-5" /> {bloqueadoPorDeuda ? "Bloqueado" : "+ Nueva Venta"}
+            </button>
+          </div>
+
+          {/* ÚLTIMAS VENTAS CON MENSAJE PARA COPIAR */}
+          <div className="bg-[#111A10] border border-[#233820] rounded-2xl p-5 space-y-4">
+            <h3 className="font-extrabold text-sm text-[#66FF00] uppercase">
+              Últimas Ventas ({misVentas.length})
+            </h3>
+
+            {misVentas.length === 0 ? (
+              <div className="text-center py-6 text-gray-400 text-xs">
+                Aún no registraste ventas. Toca <b>+ Nueva Venta</b> para comenzar.
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                {misVentas.slice(0, 8).map((s) => {
+                  const msgObj = armarObjetoMensajeDeVenta(s);
+                  const diasPlan = s.dias_totales || Number(s.meses_contratados || 1) * 30;
+                  const ganEsta = Number(s.precio_venta_revendedor || 0) - Number(s.precio_venta || 0);
+
+                  return (
+                    <div
+                      key={s.id}
+                      className="bg-[#070B06] border border-[#1E331A] rounded-2xl p-3.5 flex flex-col justify-between gap-3"
+                    >
+                      <div className="space-y-1">
+                        <div className="flex flex-wrap items-center justify-between gap-1.5">
+                          <div className="flex items-center gap-1.5">
+                            <span className="px-2 py-0.5 text-[10px] font-extrabold rounded-full bg-[#66FF00]/20 text-[#66FF00]">
+                              {s.plataforma}
+                            </span>
+                            <span className="text-[10px] text-gray-400 font-mono">
+                              {formatearFechaDMA(s.fecha_venta)}
+                            </span>
+                          </div>
+                          <span className="text-[11px] font-black text-orange-300">
+                            A cobrar: Bs {Number(s.precio_venta || 0).toFixed(2)}
+                          </span>
+                        </div>
+
+                        <p className="text-xs font-bold text-white">
+                          Cliente: {s.nombre_cliente_final || "Sin nombre"} ·{" "}
+                          <span className="text-[#66FF00] font-mono">
+                            {s.telefono_cliente_final || "S/N"}
+                          </span>
+                        </p>
+
+                        <p className="text-[11px] text-gray-400 truncate font-mono">
+                          {s.correo_cuenta}
+                        </p>
+
+                        <p className="text-[11px] text-gray-500">
+                          Plan: {diasPlan}d · Vence: {formatearFechaDMA(s.fecha_corte)}
+                          {Number(s.precio_venta_revendedor) > 0 && (
+                            <span className="text-[#66FF00] font-bold ml-2">
+                              Ganancia: +Bs {ganEsta.toFixed(2)}
+                            </span>
+                          )}
+                        </p>
+                      </div>
+
+                      <div className="flex gap-2 pt-2 border-t border-[#162414]">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            navigator.clipboard.writeText(msgObj.completo);
+                            notificar("¡Mensaje de entrega copiado!");
+                          }}
+                          className="flex-1 py-2 px-2.5 bg-[#66FF00] hover:bg-[#52cc00] text-black font-black rounded-xl text-xs flex items-center justify-center gap-1 cursor-pointer"
+                        >
+                          <Copy className="w-3.5 h-3.5" /> Copiar Mensaje
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setMensajeModal(msgObj)}
+                          className="py-2 px-3 bg-[#1A2B18] text-[#66FF00] border border-[#66FF00]/40 font-bold rounded-xl text-xs flex items-center justify-center gap-1 cursor-pointer"
+                        >
+                          <MessageSquare className="w-3.5 h-3.5" /> Ver
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* PESTAÑA 2: MI DIRECTORIO (FILTRABLE POR DÍA, PLATAFORMA Y BÚSQUEDA) */}
+      {tabRev === "directorio" && (
         <div className="space-y-4">
-          <input
-            type="text"
-            placeholder="Buscar por nombre de tu cliente, teléfono, plataforma o correo..."
-            value={busqueda}
-            onChange={(e) => setBusqueda(e.target.value)}
-            className="w-full bg-[#111A10] border border-[#2A4226] rounded-2xl px-4 py-2.5 text-xs text-white"
-          />
+          <div className="bg-[#111A10] border border-[#233820] rounded-2xl p-4 space-y-3">
+            <div className="grid grid-cols-1 sm:grid-cols-4 gap-2.5">
+              <div className="relative sm:col-span-2">
+                <Search className="w-4 h-4 text-[#66FF00] absolute left-3.5 top-3" />
+                <input
+                  type="text"
+                  placeholder="Buscar por cliente, teléfono, plataforma o correo..."
+                  value={busqueda}
+                  onChange={(e) => setBusqueda(e.target.value)}
+                  className="w-full bg-[#070B06] border border-[#2A4226] rounded-xl pl-10 pr-3 py-2 text-xs text-white"
+                />
+              </div>
+
+              <div>
+                <label className="text-[10px] text-[#66FF00] font-bold block mb-0.5">
+                  Filtrar por Día de Venta
+                </label>
+                <div className="flex items-center gap-1.5">
+                  <input
+                    type="date"
+                    value={filtroDiaDirectorio}
+                    onChange={(e) => setFiltroDiaDirectorio(e.target.value)}
+                    className="w-full bg-[#070B06] border border-[#66FF00]/60 rounded-xl px-2.5 py-1.5 text-xs text-white"
+                  />
+                  {filtroDiaDirectorio && (
+                    <button
+                      type="button"
+                      onClick={() => setFiltroDiaDirectorio("")}
+                      className="px-2 py-1.5 bg-gray-800 text-gray-200 rounded-xl text-xs font-bold cursor-pointer"
+                      title="Limpiar filtro de día"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                    </button>
+                  )}
+                </div>
+              </div>
+
+              <div>
+                <label className="text-[10px] text-gray-400 font-bold block mb-0.5">
+                  Plataforma
+                </label>
+                <select
+                  value={filtroPlataformaDir}
+                  onChange={(e) => setFiltroPlataformaDir(e.target.value)}
+                  className="w-full bg-[#070B06] border border-[#2A4226] rounded-xl px-2.5 py-1.5 text-xs text-white font-bold"
+                >
+                  <option value="Todas">Todas</option>
+                  {catalogoActivo.map((p) => (
+                    <option key={p.nombre} value={p.nombre}>
+                      {p.nombre}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
+          </div>
 
           <div className="space-y-3">
-            {misVentas
-              .filter((s) => {
-                if (!busqueda.trim()) return true;
-                const q = busqueda.toLowerCase();
-                return (
-                  (s.nombre_cliente_final || "").toLowerCase().includes(q) ||
-                  (s.telefono_cliente_final || "").toLowerCase().includes(q) ||
-                  (s.correo_cuenta || "").toLowerCase().includes(q) ||
-                  (s.plataforma || "").toLowerCase().includes(q)
-                );
-              })
-              .map((s) => {
-                const faltaAnotar = !s.nombre_cliente_final || !s.telefono_cliente_final;
-                const gananciaIndividual =
-                  Number(s.precio_venta_revendedor || 0) - Number(s.precio_venta || 0);
+            {ventasDirectorioFiltradas.length === 0 ? (
+              <div className="bg-[#111A10] border border-[#233820] rounded-2xl p-8 text-center text-gray-400 text-xs">
+                No hay cuentas que coincidan con el filtro seleccionado.
+              </div>
+            ) : (
+              ventasDirectorioFiltradas.map((s) => {
+                const dias = calcularDias(s.fecha_corte);
                 const diasPlan = s.dias_totales || Number(s.meses_contratados || 1) * 30;
+                const ganIndividual =
+                  Number(s.precio_venta_revendedor || 0) - Number(s.precio_venta || 0);
 
                 return (
                   <div
                     key={s.id}
-                    className={`bg-[#111A10] border rounded-2xl p-4 space-y-3 ${
-                      faltaAnotar ? "border-amber-400" : "border-[#233820]"
-                    }`}
+                    className="bg-[#111A10] border border-[#233820] rounded-2xl p-4 space-y-3"
                   >
                     <div className="flex flex-wrap justify-between items-start gap-2">
                       <div className="space-y-1">
@@ -850,68 +1227,84 @@ export default function PortalRevendedor({
                           <span className="px-2.5 py-0.5 text-xs font-black rounded-full bg-[#66FF00]/20 text-[#66FF00]">
                             {s.plataforma}
                           </span>
+                          <span className="text-[11px] text-gray-400 font-mono">
+                            Venta: {formatearFechaDMA(s.fecha_venta)}
+                          </span>
                           <span className="px-2 py-0.5 text-[10px] font-bold rounded-full bg-gray-800 text-gray-300">
-                            ⏳ Plan: {diasPlan} días
+                            ⏳ Plan: {diasPlan}d
                           </span>
                           {s.pagado_al_admin === false ? (
                             <span className="px-2 py-0.5 text-[10px] font-extrabold rounded-full bg-amber-500 text-black">
-                              ⏳ Por pagar a Admin (Bs {s.precio_venta})
+                              ⏳ Por pagar: Bs {Number(s.precio_venta || 0).toFixed(2)}
                             </span>
                           ) : (
                             <span className="px-2 py-0.5 text-[10px] font-bold rounded-full bg-green-900/50 text-green-300">
-                              ✓ Pagado a Admin
+                              ✓ Pagado
                             </span>
                           )}
                         </div>
 
-                        <p className="text-sm font-bold text-white pt-1">
-                          Mi Cliente:{" "}
-                          {s.nombre_cliente_final ? (
-                            <span className="text-[#66FF00]">
-                              {s.nombre_cliente_final} — 📞 {s.telefono_cliente_final}
-                            </span>
-                          ) : (
-                            <span className="text-amber-400 italic">Falta anotar nombre y número</span>
-                          )}
+                        <p className="text-sm font-bold text-white pt-0.5">
+                          {s.nombre_cliente_final || "Sin nombre"} —{" "}
+                          <span className="text-[#66FF00] font-mono">
+                            {s.telefono_cliente_final || "S/N"}
+                          </span>
                         </p>
 
-                        <p className="text-xs text-gray-300">
-                          Correo: <b className="text-white font-mono">{s.correo_cuenta}</b>
-                          {s.password_cuenta ? ` · Clave: ${s.password_cuenta}` : ""}
-                          {s.nombre_perfil ? ` · ${s.nombre_perfil}` : ""}
-                          {s.pin_perfil ? ` (PIN: ${s.pin_perfil})` : ""}
+                        <p className="text-xs text-gray-300 font-mono">
+                          {s.correo_cuenta}
+                          {s.password_cuenta && !String(s.password_cuenta).startsWith("http")
+                            ? ` · ${s.password_cuenta}`
+                            : ""}
+                          {s.nombre_perfil &&
+                          !String(s.plataforma || "").toLowerCase().includes("chat") &&
+                          !String(s.plataforma || "").toLowerCase().includes("gpt")
+                            ? ` · ${s.nombre_perfil}`
+                            : ""}
                         </p>
                       </div>
 
                       <div className="text-right text-xs space-y-0.5">
                         <p className="text-gray-400">
-                          Tu costo: <b className="text-orange-300">Bs {s.precio_venta}</b>
+                          Tu costo: <b className="text-orange-300">Bs {Number(s.precio_venta || 0).toFixed(2)}</b>
                         </p>
                         <p className="text-gray-400">
-                          Lo vendiste a:{" "}
-                          <b className="text-white">Bs {Number(s.precio_venta_revendedor || 0).toFixed(2)}</b>
+                          Cobrado: <b className="text-white">Bs {Number(s.precio_venta_revendedor || 0).toFixed(2)}</b>
                         </p>
                         {Number(s.precio_venta_revendedor) > 0 && (
                           <p className="text-[#66FF00] font-black">
-                            Tu ganancia: +Bs {gananciaIndividual.toFixed(2)}
+                            Ganancia: +Bs {ganIndividual.toFixed(2)}
                           </p>
                         )}
-                        <p className="text-[11px] text-gray-500">
-                          Corte: {formatearFechaDMA(s.fecha_corte)}
+                        <p className={`text-[11px] font-bold ${dias < 0 ? "text-red-400" : dias <= 1 ? "text-orange-400" : "text-gray-400"}`}>
+                          Corte: {formatearFechaDMA(s.fecha_corte)} ({dias < 0 ? `Venció hace ${Math.abs(dias)}d` : dias === 0 ? "Hoy" : `${dias}d`})
                         </p>
                       </div>
                     </div>
 
                     <div className="flex flex-wrap gap-2 pt-2 border-t border-[#1E331A]">
                       <button
-                        onClick={() => abrirModalAnotarCliente(s)}
-                        className="px-3.5 py-1.5 bg-[#66FF00] text-black font-extrabold rounded-xl text-xs flex items-center gap-1 cursor-pointer"
+                        type="button"
+                        onClick={() => {
+                          const m = armarObjetoMensajeDeVenta(s);
+                          navigator.clipboard.writeText(m.completo);
+                          notificar("¡Mensaje copiado!");
+                        }}
+                        className="px-3 py-1.5 bg-[#66FF00] text-black font-extrabold rounded-xl text-xs flex items-center gap-1 cursor-pointer"
                       >
-                        <Edit3 className="w-3.5 h-3.5" />
-                        {faltaAnotar ? "Anotar mi Cliente y Precio" : "Editar Cliente / Precio"}
+                        <Copy className="w-3.5 h-3.5" /> Copiar Mensaje
                       </button>
 
                       <button
+                        type="button"
+                        onClick={() => abrirModalEditarVentaDir(s)}
+                        className="px-3 py-1.5 bg-[#1A2B18] text-white border border-[#66FF00]/40 font-bold rounded-xl text-xs flex items-center gap-1 cursor-pointer"
+                      >
+                        <Edit3 className="w-3.5 h-3.5 text-[#66FF00]" /> Editar
+                      </button>
+
+                      <button
+                        type="button"
                         onClick={() => {
                           if (bloqueadoPorDeuda) {
                             return notificar("⛔ Tienes 3 cuentas sin pagar al Admin.", "error");
@@ -919,170 +1312,18 @@ export default function PortalRevendedor({
                           setSubRenovarRev(s);
                           setMesesRenovarRev(1);
                           setDiasRenovarRev(30);
-                          setPrecioCobradoRenovarRev(s.precio_venta_revendedor || "");
+                          setPrecioBaseRenovarRev(String(obtenerPrecioFijoRevendedor(s.plataforma, 1)));
+                          setPrecioCobradoRenovarRev(String(s.precio_venta_revendedor || ""));
                         }}
-                        className="px-3.5 py-1.5 bg-amber-400 text-black font-extrabold rounded-xl text-xs flex items-center gap-1 cursor-pointer"
+                        className="px-3 py-1.5 bg-amber-400 text-black font-black rounded-xl text-xs flex items-center gap-1 cursor-pointer"
                       >
-                        <RefreshCw className="w-3.5 h-3.5" /> Renovar Cuenta
-                      </button>
-
-                      <button
-                        onClick={() => {
-                          const m = generarMensajeEntrega(
-                            s.nombre_cliente_final || "Cliente",
-                            revendedor.telefono,
-                            [
-                              {
-                                plataforma: s.plataforma,
-                                tipoCuenta: s.tipo_cuenta || "1 Dispositivo",
-                                correoFinal: s.correo_cuenta,
-                                passFinal: s.password_cuenta,
-                                perfilFinal: s.nombre_perfil,
-                                pinFinal: s.pin_perfil,
-                                meses: s.meses_contratados || 1,
-                                diasTotales: diasPlan,
-                                fechaCorte: s.fecha_corte,
-                                precioVenta: s.precio_venta_revendedor || s.precio_venta
-                              }
-                            ],
-                            "",
-                            s.fue_reemplazada ? "REEMPLAZO DE CUENTA" : null,
-                            true,
-                            telSoporteAdmin
-                          );
-                          m.telefonoClienteFinal = s.telefono_cliente_final;
-                          setMensajeModal(m);
-                        }}
-                        className="px-3.5 py-1.5 bg-[#1A2B18] text-[#66FF00] border border-[#66FF00]/40 font-bold rounded-xl text-xs flex items-center gap-1 cursor-pointer"
-                      >
-                        <MessageSquare className="w-3.5 h-3.5" /> Ver / Enviar Pedido
+                        <RefreshCw className="w-3.5 h-3.5" /> Renovar
                       </button>
                     </div>
                   </div>
                 );
-              })}
-          </div>
-        </div>
-      )}
-
-      {/* PESTAÑA 2: MATRICES Y STOCK */}
-      {tabRev === "stock_disponible" && revendedor.puede_ver_matrices && (
-        <div className="space-y-4">
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            {matrices
-              .filter((m) => !m.en_papelera && m.estado === "Activa")
-              .map((matriz) => {
-                const perfiles = (matriz.perfiles_matriz || []).sort((a, b) => a.numero_slot - b.numero_slot);
-                const libres = perfiles.filter((p) => !p.ocupado && !p.caido);
-                const precioMayorista = obtenerPrecioRevendedorPlat(matriz.plataforma);
-
-                return (
-                  <div key={matriz.id} className="bg-[#111A10] border border-[#233820] rounded-2xl p-4 space-y-3">
-                    <div className="flex justify-between items-center">
-                      <div>
-                        <span className="px-2.5 py-0.5 text-xs font-extrabold rounded-full bg-[#66FF00]/20 text-[#66FF00]">
-                          {matriz.plataforma}
-                        </span>
-                        <span className="ml-2 text-xs text-orange-300 font-bold">
-                          Tu Costo: Bs {precioMayorista} / mes
-                        </span>
-                        <p className="text-xs text-gray-300 font-mono mt-1">{matriz.correo}</p>
-                        <p className="text-[11px] text-gray-500">
-                          Vence: {formatearFechaDMA(matriz.fecha_corte_matriz)}
-                        </p>
-                      </div>
-
-                      {libres.length > 0 ? (
-                        <button
-                          disabled={bloqueadoPorDeuda}
-                          onClick={() => {
-                            if (bloqueadoPorDeuda) {
-                              return notificar("⛔ Tienes 3 cuentas sin pagar al Admin.", "error");
-                            }
-                            setMatrizVender(matriz);
-                            setMesesStock(1);
-                            setDiasStockPersonalizados(30);
-                          }}
-                          className="px-4 py-2 bg-purple-600 hover:bg-purple-500 disabled:bg-gray-800 disabled:text-gray-500 text-white font-black rounded-xl text-xs flex items-center gap-1 cursor-pointer"
-                        >
-                          <PlusCircle className="w-4 h-4" />{" "}
-                          {bloqueadoPorDeuda ? "Bloqueado" : `Vender Cupo (${libres.length})`}
-                        </button>
-                      ) : (
-                        <span className="text-xs text-gray-500 font-bold">Llena</span>
-                      )}
-                    </div>
-
-                    <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 pt-2 border-t border-[#1E331A]">
-                      {perfiles.map((p) => {
-                        const subOcupante = suscripciones.find(
-                          (s) => s.perfil_id === p.id && s.estado === "Activa" && !s.en_papelera
-                        );
-                        const esMio =
-                          subOcupante &&
-                          (subOcupante.revendedor_id === revendedor.id ||
-                            subOcupante.telefono_cliente === revendedor.telefono);
-
-                        return (
-                          <button
-                            key={p.id}
-                            type="button"
-                            disabled={!esMio && (p.ocupado || p.caido)}
-                            onClick={() => {
-                              if (esMio) {
-                                setPerfilPropioModal({ perfil: p, matriz, subOcupante });
-                                setPinEditRev(p.pin || "");
-                                setNomCliEditRev(subOcupante.nombre_cliente_final || "");
-                                setTelCliEditRev(subOcupante.telefono_cliente_final || "");
-                                setPrecioCliEditRev(subOcupante.precio_venta_revendedor || "");
-                              } else if (!p.ocupado && !p.caido) {
-                                if (bloqueadoPorDeuda) {
-                                  return notificar("⛔ Tienes 3 cuentas sin pagar al Admin.", "error");
-                                }
-                                setMatrizVender(matriz);
-                                setMesesStock(1);
-                                setDiasStockPersonalizados(30);
-                              }
-                            }}
-                            className={`p-2.5 rounded-xl border text-left text-xs flex items-center gap-2 transition ${
-                              esMio
-                                ? "bg-[#152912] border-2 border-[#66FF00] cursor-pointer"
-                                : p.ocupado || p.caido
-                                ? "bg-[#111315] border-gray-800 text-gray-500 opacity-50 cursor-not-allowed"
-                                : "bg-purple-950/60 border-2 border-purple-500 hover:bg-purple-900/60 cursor-pointer"
-                            }`}
-                          >
-                            <div
-                              className={`w-7 h-7 rounded-full flex items-center justify-center shrink-0 ${
-                                esMio
-                                  ? "bg-[#66FF00]/20 text-[#66FF00] border border-[#66FF00]"
-                                  : p.ocupado || p.caido
-                                  ? "bg-gray-800 text-gray-500 border border-gray-700"
-                                  : "bg-purple-500/25 text-purple-300 border border-purple-400"
-                              }`}
-                            >
-                              {esMio ? <UserCheck className="w-3.5 h-3.5" /> : p.ocupado || p.caido ? <Lock className="w-3.5 h-3.5" /> : <User className="w-3.5 h-3.5" />}
-                            </div>
-
-                            <div className="min-w-0 flex-1">
-                              <p className="font-bold text-white text-[11px] truncate">{p.nombre_perfil}</p>
-                              {esMio ? (
-                                <p className="text-[10px] text-[#66FF00] font-extrabold truncate">
-                                  {subOcupante.nombre_cliente_final || "Mi Cliente"}
-                                </p>
-                              ) : p.ocupado || p.caido ? (
-                                <p className="text-[10px] text-gray-500 font-semibold">Ocupado</p>
-                              ) : (
-                                <p className="text-[10px] text-purple-300 font-extrabold">● Libre (Vender)</p>
-                              )}
-                            </div>
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </div>
-                );
-              })}
+              })
+            )}
           </div>
         </div>
       )}
@@ -1133,7 +1374,8 @@ export default function PortalRevendedor({
                         setSubRenovarRev(s);
                         setMesesRenovarRev(1);
                         setDiasRenovarRev(30);
-                        setPrecioCobradoRenovarRev(s.precio_venta_revendedor || "");
+                        setPrecioBaseRenovarRev(String(obtenerPrecioFijoRevendedor(s.plataforma, 1)));
+                        setPrecioCobradoRenovarRev(String(s.precio_venta_revendedor || ""));
                       }}
                       className="px-3.5 py-2 bg-amber-400 text-black font-black rounded-xl text-xs flex items-center gap-1 cursor-pointer"
                     >
@@ -1147,7 +1389,7 @@ export default function PortalRevendedor({
         </div>
       )}
 
-      {/* PESTAÑA 4: ESTADÍSTICAS Y BANCA (CON BOTÓN EDITAR EN GASTOS/MOVIMIENTOS) */}
+      {/* PESTAÑA 4: ESTADÍSTICAS Y BANCA */}
       {tabRev === "estadisticas" && (
         <div className="space-y-5">
           <div className="bg-[#111A10] border border-[#233820] rounded-2xl p-4 flex flex-wrap items-center justify-between gap-3">
@@ -1374,6 +1616,281 @@ export default function PortalRevendedor({
         </div>
       )}
 
+      {/* MODAL NUEVA VENTA (SELECCIÓN DE PLATAFORMA + PRECIO FIJO EDITABLE POR DESCUENTO) */}
+      {modalNuevaVentaRev && (
+        <div className="fixed inset-0 bg-black/85 flex items-center justify-center p-4 z-50 overflow-y-auto">
+          <form
+            onSubmit={registrarVentaRevendedor}
+            className="bg-[#111A10] border-2 border-[#66FF00] rounded-3xl p-6 max-w-md w-full space-y-4 animate-modal"
+          >
+            <div className="flex justify-between items-center border-b border-[#233820] pb-2.5">
+              <h3 className="font-black text-[#66FF00] text-base">
+                + Nueva Venta ({revendedor.nombre})
+              </h3>
+              <button type="button" onClick={() => setModalNuevaVentaRev(false)} className="text-gray-400">
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <div>
+              <label className="text-xs text-[#66FF00] font-bold">Plataforma y Cupos Disponibles</label>
+              <select
+                value={plataformaSel}
+                onChange={(e) => {
+                  const nuevaPlat = e.target.value;
+                  setPlataformaSel(nuevaPlat);
+                  setPrecioQueMePagaRev(String(obtenerPrecioFijoRevendedor(nuevaPlat, mesesVenta)));
+                  setPrecioCobradoClienteFinal(String(obtenerPrecioSugeridoCliente(nuevaPlat, mesesVenta)));
+                }}
+                className="w-full mt-1 bg-[#070B06] border border-[#66FF00] rounded-xl p-2.5 text-xs text-white font-bold"
+              >
+                {catalogoActivo.map((p) => {
+                  const libres = contarCuposLibresPlataforma(p.nombre);
+                  const esInv = p.pidePass === false || p.nombre.toLowerCase().includes("invitaci");
+                  const precioRev = obtenerPrecioFijoRevendedor(p.nombre, 1);
+                  return (
+                    <option key={p.nombre} value={p.nombre}>
+                      {p.nombre} — {libres > 0 ? `🟢 ${libres} cupos` : esInv ? "📩 Invitación" : "0 cupos"} (Fijo Bs {precioRev})
+                    </option>
+                  );
+                })}
+              </select>
+            </div>
+
+            <div className="bg-[#0B120A] border border-[#233820] rounded-2xl p-3 space-y-2">
+              <div className="flex gap-1">
+                {[
+                  { valor: 1, texto: "1M (30d)" },
+                  { valor: 2, texto: "2M (60d)" },
+                  { valor: 3, texto: "3M (90d)" },
+                  { valor: 6, texto: "6M (180d)" },
+                  { valor: 12, texto: "1A (365d)" }
+                ].map((op) => (
+                  <button
+                    key={op.valor}
+                    type="button"
+                    onClick={() => cambiarMesesNuevaVenta(op.valor)}
+                    className={`flex-1 py-1.5 rounded-xl text-[10px] font-extrabold border cursor-pointer ${
+                      Number(mesesVenta) === op.valor
+                        ? "bg-[#66FF00] text-black border-[#66FF00]"
+                        : "bg-[#070B06] text-gray-300 border-[#2A4226]"
+                    }`}
+                  >
+                    {op.texto}
+                  </button>
+                ))}
+              </div>
+              <div className="grid grid-cols-2 gap-2">
+                <div>
+                  <label className="text-[10px] text-gray-400">Meses</label>
+                  <input
+                    type="number"
+                    min="1"
+                    value={mesesVenta}
+                    onChange={(e) => cambiarMesesNuevaVenta(e.target.value)}
+                    className="w-full mt-0.5 bg-[#070B06] border border-[#2A4226] rounded-lg p-1.5 text-xs text-white text-center font-bold"
+                  />
+                </div>
+                <div>
+                  <label className="text-[10px] text-[#66FF00] font-bold">Días</label>
+                  <input
+                    type="number"
+                    min="1"
+                    value={diasVenta}
+                    onChange={(e) => cambiarDiasNuevaVenta(e.target.value)}
+                    className="w-full mt-0.5 bg-[#070B06] border border-[#66FF00] rounded-lg p-1.5 text-xs text-white text-center font-black"
+                  />
+                </div>
+              </div>
+            </div>
+
+            {esInvVentaActual && (
+              <div className="bg-[#0B120A] border border-cyan-500/40 rounded-2xl p-3 space-y-2">
+                <div>
+                  <label className="text-[11px] text-cyan-300 font-bold">
+                    {esSpotifyInvVentaActual ? "📧 Correo del Cliente Spotify *" : "📧 Correo de Activación *"}
+                  </label>
+                  <input
+                    type="text"
+                    placeholder="cliente@gmail.com"
+                    value={correoClienteInv}
+                    onChange={(e) => setCorreoClienteInv(e.target.value)}
+                    className="w-full mt-1 bg-[#070B06] border border-cyan-500/60 rounded-lg p-2 text-xs text-white"
+                  />
+                </div>
+                {esSpotifyInvVentaActual && (
+                  <div>
+                    <label className="text-[11px] text-[#66FF00] font-bold">
+                      👤 Nombre del Perfil en Spotify *
+                    </label>
+                    <input
+                      type="text"
+                      placeholder="Ej: Nombre del cliente o Perfil 1"
+                      value={nombrePerfilSpotify}
+                      onChange={(e) => setNombrePerfilSpotify(e.target.value)}
+                      className="w-full mt-1 bg-[#070B06] border border-[#66FF00] rounded-lg p-2 text-xs text-white"
+                    />
+                  </div>
+                )}
+              </div>
+            )}
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+              <div>
+                <label className="text-xs text-gray-400">Nombre de tu Cliente *</label>
+                <input
+                  type="text"
+                  placeholder="Nombre del cliente"
+                  value={nomClienteFinal}
+                  onChange={(e) => setNomClienteFinal(e.target.value)}
+                  className="w-full mt-1 bg-[#070B06] border border-[#2A4226] rounded-xl p-2 text-xs text-white"
+                />
+              </div>
+              <div>
+                <label className="text-xs text-gray-400">Teléfono de tu Cliente *</label>
+                <input
+                  type="text"
+                  placeholder="Ej: 77012345"
+                  value={telClienteFinal}
+                  onChange={(e) => setTelClienteFinal(e.target.value)}
+                  className="w-full mt-1 bg-[#070B06] border border-[#2A4226] rounded-xl p-2 text-xs text-white"
+                />
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+              <div>
+                <label className="text-xs text-amber-300 font-black">
+                  Precio Fijo que me pagas (Editable si hay descuento) *
+                </label>
+                <input
+                  type="text"
+                  value={precioQueMePagaRev}
+                  onChange={(e) => setPrecioQueMePagaRev(limpiarMontoConSigno(e.target.value))}
+                  className="w-full mt-1 bg-[#070B06] border-2 border-amber-400 rounded-xl p-2 text-xs text-amber-300 font-black"
+                />
+              </div>
+              <div>
+                <label className="text-xs text-[#66FF00] font-bold">
+                  A cuánto se lo vendiste al cliente (Bs)
+                </label>
+                <input
+                  type="text"
+                  value={precioCobradoClienteFinal}
+                  onChange={(e) => setPrecioCobradoClienteFinal(limpiarMontoConSigno(e.target.value))}
+                  className="w-full mt-1 bg-[#070B06] border border-[#66FF00] rounded-xl p-2 text-xs text-white font-bold"
+                />
+              </div>
+            </div>
+
+            <div className="flex gap-2 pt-1">
+              <button
+                type="button"
+                onClick={() => setModalNuevaVentaRev(false)}
+                className="flex-1 py-2.5 bg-gray-800 rounded-xl text-xs font-bold"
+              >
+                Cancelar
+              </button>
+              <button
+                type="submit"
+                disabled={guardandoVenta}
+                className="flex-1 py-2.5 bg-[#66FF00] text-black rounded-xl text-xs font-black cursor-pointer"
+              >
+                {guardandoVenta ? "Registrando..." : "Registrar y Generar Mensaje"}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {/* MODAL EDITAR VENTA EN DIRECTORIO */}
+      {subEditarRev && (
+        <div className="fixed inset-0 bg-black/85 flex items-center justify-center p-4 z-50">
+          <form
+            onSubmit={guardarEdicionVentaDir}
+            className="bg-[#111A10] border-2 border-[#66FF00] rounded-3xl p-6 max-w-md w-full space-y-4 animate-modal"
+          >
+            <div className="flex justify-between items-center border-b border-[#233820] pb-2">
+              <h3 className="font-black text-[#66FF00] text-sm">
+                Editar Venta — {subEditarRev.plataforma}
+              </h3>
+              <button type="button" onClick={() => setSubEditarRev(null)} className="text-gray-400">
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <div className="grid grid-cols-2 gap-2.5">
+              <div>
+                <label className="text-xs text-gray-400">Nombre Cliente</label>
+                <input
+                  type="text"
+                  value={nomEditDir}
+                  onChange={(e) => setNomEditDir(e.target.value)}
+                  className="w-full mt-1 bg-[#070B06] border border-[#2A4226] rounded-xl p-2 text-xs text-white"
+                />
+              </div>
+              <div>
+                <label className="text-xs text-gray-400">Teléfono Cliente</label>
+                <input
+                  type="text"
+                  value={telEditDir}
+                  onChange={(e) => setTelEditDir(e.target.value)}
+                  className="w-full mt-1 bg-[#070B06] border border-[#2A4226] rounded-xl p-2 text-xs text-white"
+                />
+              </div>
+              <div>
+                <label className="text-xs text-amber-300 font-bold">Precio a pagar (Bs)</label>
+                <input
+                  type="text"
+                  value={precioBaseEditDir}
+                  onChange={(e) => setPrecioBaseEditDir(limpiarMontoConSigno(e.target.value))}
+                  className="w-full mt-1 bg-[#070B06] border border-amber-400 rounded-xl p-2 text-xs text-amber-300 font-bold"
+                />
+              </div>
+              <div>
+                <label className="text-xs text-[#66FF00] font-bold">Cobrado al Cliente (Bs)</label>
+                <input
+                  type="text"
+                  value={precioCobroEditDir}
+                  onChange={(e) => setPrecioCobroEditDir(limpiarMontoConSigno(e.target.value))}
+                  className="w-full mt-1 bg-[#070B06] border border-[#66FF00] rounded-xl p-2 text-xs text-white font-bold"
+                />
+              </div>
+            </div>
+
+            {!String(subEditarRev.plataforma || "").toLowerCase().includes("chat") &&
+              !String(subEditarRev.plataforma || "").toLowerCase().includes("gpt") && (
+                <div>
+                  <label className="text-xs text-[#66FF00] font-bold">PIN / Dato</label>
+                  <input
+                    type="text"
+                    value={pinEditDir}
+                    onChange={(e) => setPinEditDir(e.target.value)}
+                    className="w-full mt-1 bg-[#070B06] border border-[#66FF00] rounded-xl p-2 text-xs text-white font-mono"
+                  />
+                </div>
+              )}
+
+            <div className="flex gap-2">
+              <button
+                type="button"
+                onClick={() => setSubEditarRev(null)}
+                className="flex-1 py-2.5 bg-gray-800 rounded-xl text-xs font-bold"
+              >
+                Cancelar
+              </button>
+              <button
+                type="submit"
+                className="flex-1 py-2.5 bg-[#66FF00] text-black rounded-xl text-xs font-black cursor-pointer"
+              >
+                Guardar Cambios
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {/* MODAL AJUSTE BANCA REVENDEDOR */}
       {modalAjusteBanca && (
         <div className="fixed inset-0 bg-black/85 backdrop-blur-sm flex items-center justify-center p-4 z-50">
           <form
@@ -1456,110 +1973,7 @@ export default function PortalRevendedor({
         </div>
       )}
 
-      {perfilPropioModal && (
-        <div className="fixed inset-0 bg-black/85 flex items-center justify-center p-4 z-50">
-          <form
-            onSubmit={guardarEdicionDesdePersonitaMatriz}
-            className="bg-[#111A10] border-2 border-[#66FF00] rounded-3xl p-6 max-w-md w-full space-y-4"
-          >
-            <div className="flex justify-between items-center border-b border-[#233820] pb-2">
-              <h3 className="font-black text-[#66FF00] text-sm">
-                {perfilPropioModal.matriz.plataforma} — {perfilPropioModal.perfil.nombre_perfil}
-              </h3>
-              <button type="button" onClick={() => setPerfilPropioModal(null)} className="text-gray-400">
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-
-            <div className="grid grid-cols-2 gap-2.5">
-              <div>
-                <label className="text-xs text-gray-400">Nombre de tu Cliente</label>
-                <input
-                  type="text"
-                  value={nomCliEditRev}
-                  onChange={(e) => setNomCliEditRev(e.target.value)}
-                  className="w-full mt-1 bg-[#070B06] border border-[#2A4226] rounded-xl p-2 text-xs text-white"
-                />
-              </div>
-              <div>
-                <label className="text-xs text-gray-400">Teléfono de tu Cliente</label>
-                <input
-                  type="text"
-                  value={telCliEditRev}
-                  onChange={(e) => setTelCliEditRev(e.target.value)}
-                  className="w-full mt-1 bg-[#070B06] border border-[#2A4226] rounded-xl p-2 text-xs text-white"
-                />
-              </div>
-              <div>
-                <label className="text-xs text-[#66FF00] font-bold">Precio de Venta (Bs)</label>
-                <input
-                  type="text"
-                  value={precioCliEditRev}
-                  onChange={(e) => setPrecioCliEditRev(limpiarMontoConSigno(e.target.value))}
-                  className="w-full mt-1 bg-[#070B06] border border-[#66FF00] rounded-xl p-2 text-xs text-white font-bold"
-                />
-              </div>
-              <div>
-                <label className="text-xs text-[#66FF00] font-bold">PIN del Perfil</label>
-                <input
-                  type="text"
-                  value={pinEditRev}
-                  onChange={(e) => setPinEditRev(e.target.value)}
-                  className="w-full mt-1 bg-[#070B06] border border-[#66FF00] rounded-xl p-2 text-xs text-white font-mono"
-                />
-              </div>
-            </div>
-
-            <button type="submit" className="w-full py-2.5 bg-[#66FF00] text-black font-black rounded-xl text-xs cursor-pointer">
-              Guardar Cambios
-            </button>
-
-            <div className="grid grid-cols-2 gap-2">
-              <button
-                type="button"
-                onClick={() => {
-                  const msg = generarMensajeCambioCredencial(
-                    "PIN de tu perfil",
-                    perfilPropioModal.matriz.plataforma,
-                    perfilPropioModal.matriz.correo,
-                    perfilPropioModal.matriz.password,
-                    perfilPropioModal.perfil.nombre_perfil,
-                    pinEditRev,
-                    revendedor.telefono,
-                    telSoporteAdmin
-                  );
-                  navigator.clipboard.writeText(msg);
-                  notificar("Aviso corto de cambio de PIN copiado");
-                }}
-                className="py-2.5 bg-purple-600 text-white font-extrabold rounded-xl text-xs flex items-center justify-center gap-1 cursor-pointer"
-              >
-                <Copy className="w-3.5 h-3.5" /> Copiar Aviso PIN
-              </button>
-
-              <button
-                type="button"
-                onClick={() => {
-                  const msg = generarMensajeCambioCredencial(
-                    "PIN de tu perfil",
-                    perfilPropioModal.matriz.plataforma,
-                    perfilPropioModal.matriz.correo,
-                    perfilPropioModal.matriz.password,
-                    perfilPropioModal.perfil.nombre_perfil,
-                    pinEditRev,
-                    revendedor.telefono,
-                    telSoporteAdmin
-                  );
-                  enviarWhatsappDirecto(telCliEditRev, msg);
-                }}
-                className="py-2.5 bg-[#66FF00] text-black font-extrabold rounded-xl text-xs flex items-center justify-center gap-1 cursor-pointer"
-              >
-                <Send className="w-3.5 h-3.5" /> Enviar por WhatsApp
-              </button>
-            </div>
-          </form>
-        </div>
-      )}
-
+      {/* MODAL RENOVAR REVENDEDOR */}
       {subRenovarRev && (
         <div className="fixed inset-0 bg-black/85 flex items-center justify-center p-4 z-50">
           <form
@@ -1588,6 +2002,9 @@ export default function PortalRevendedor({
                   onClick={() => {
                     setMesesRenovarRev(op.valor);
                     setDiasRenovarRev(op.dias);
+                    setPrecioBaseRenovarRev(
+                      String(obtenerPrecioFijoRevendedor(subRenovarRev.plataforma, op.valor))
+                    );
                   }}
                   className={`flex-1 py-2 rounded-xl text-[10px] font-extrabold border cursor-pointer ${
                     Number(mesesRenovarRev) === op.valor
@@ -1601,23 +2018,43 @@ export default function PortalRevendedor({
             </div>
 
             <div className="grid grid-cols-2 gap-2">
-              <input
-                type="number"
-                min="1"
-                value={diasRenovarRev}
-                onChange={(e) => {
-                  const d = Math.max(1, Number(e.target.value || 30));
-                  setDiasRenovarRev(d);
-                  setMesesRenovarRev(Math.max(1, Math.round(d / 30)));
-                }}
-                className="bg-[#070B06] border border-[#2A4226] rounded-xl p-2 text-xs text-white text-center font-bold"
-              />
+              <div>
+                <label className="text-[10px] text-gray-400">Días</label>
+                <input
+                  type="number"
+                  min="1"
+                  value={diasRenovarRev}
+                  onChange={(e) => {
+                    const d = Math.max(1, Number(e.target.value || 30));
+                    const mAprox = Math.max(1, Math.round(d / 30));
+                    setDiasRenovarRev(d);
+                    setMesesRenovarRev(mAprox);
+                    setPrecioBaseRenovarRev(
+                      String(obtenerPrecioFijoRevendedor(subRenovarRev.plataforma, mAprox))
+                    );
+                  }}
+                  className="w-full mt-0.5 bg-[#070B06] border border-[#2A4226] rounded-xl p-2 text-xs text-white text-center font-bold"
+                />
+              </div>
+              <div>
+                <label className="text-[10px] text-amber-300 font-bold">Precio a pagar (Bs)</label>
+                <input
+                  type="text"
+                  value={precioBaseRenovarRev}
+                  onChange={(e) => setPrecioBaseRenovarRev(limpiarMontoConSigno(e.target.value))}
+                  className="w-full mt-0.5 bg-[#070B06] border border-amber-400 rounded-xl p-2 text-xs text-amber-300 text-center font-black"
+                />
+              </div>
+            </div>
+
+            <div>
+              <label className="text-[10px] text-[#66FF00] font-bold">Cobrado al cliente (Bs)</label>
               <input
                 type="text"
-                placeholder="Precio cobrado (Bs)"
+                placeholder="Precio cobrado al cliente (Bs)"
                 value={precioCobradoRenovarRev}
                 onChange={(e) => setPrecioCobradoRenovarRev(limpiarMontoConSigno(e.target.value))}
-                className="bg-[#070B06] border border-[#66FF00] rounded-xl p-2 text-xs text-white font-bold text-center"
+                className="w-full mt-0.5 bg-[#070B06] border border-[#66FF00] rounded-xl p-2 text-xs text-white font-bold text-center"
               />
             </div>
 
@@ -1633,143 +2070,7 @@ export default function PortalRevendedor({
         </div>
       )}
 
-      {matrizVender && (
-        <div className="fixed inset-0 bg-black/85 flex items-center justify-center p-4 z-50 overflow-y-auto">
-          <form
-            onSubmit={venderPerfilDeMatriz}
-            className="bg-[#111A10] border-2 border-[#66FF00] rounded-3xl p-6 max-w-md w-full space-y-4"
-          >
-            <div className="flex justify-between items-center border-b border-[#233820] pb-2">
-              <h3 className="font-black text-[#66FF00] text-base">
-                Sacar 1 Perfil de {matrizVender.plataforma}
-              </h3>
-              <button type="button" onClick={() => setMatrizVender(null)} className="text-gray-400">
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-
-            <div className="bg-[#0B120A] border border-[#233820] rounded-2xl p-3 space-y-2.5">
-              <div className="flex gap-1">
-                {[
-                  { valor: 1, texto: "1M (30d)" },
-                  { valor: 2, texto: "2M (60d)" },
-                  { valor: 3, texto: "3M (90d)" },
-                  { valor: 6, texto: "6M (180d)" },
-                  { valor: 12, texto: "1A (365d)" }
-                ].map((op) => (
-                  <button
-                    key={op.valor}
-                    type="button"
-                    onClick={() => cambiarMesesEnStockRev(op.valor)}
-                    className={`flex-1 py-2 rounded-xl text-[10px] font-extrabold border cursor-pointer ${
-                      Number(mesesStock) === op.valor
-                        ? "bg-[#66FF00] text-black border-[#66FF00]"
-                        : "bg-[#070B06] text-gray-300 border-[#2A4226]"
-                    }`}
-                  >
-                    {op.texto}
-                  </button>
-                ))}
-              </div>
-              <div className="grid grid-cols-2 gap-2">
-                <input
-                  type="number"
-                  min="1"
-                  value={mesesStock}
-                  onChange={(e) => cambiarMesesEnStockRev(e.target.value)}
-                  className="bg-[#070B06] border border-[#2A4226] rounded-xl px-2.5 py-1.5 text-xs text-white font-bold text-center"
-                />
-                <input
-                  type="number"
-                  min="1"
-                  value={diasStockPersonalizados}
-                  onChange={(e) => cambiarDiasEnStockRev(e.target.value)}
-                  className="bg-[#070B06] border border-[#66FF00] rounded-xl px-2.5 py-1.5 text-xs text-white font-black text-center"
-                />
-              </div>
-            </div>
-
-            <input
-              type="text"
-              placeholder="Nombre de tu Cliente Final *"
-              value={nomVentaStock}
-              onChange={(e) => setNomVentaStock(e.target.value)}
-              className="w-full bg-[#070B06] border border-[#2A4226] rounded-xl p-2.5 text-xs text-white"
-            />
-            <input
-              type="text"
-              placeholder="Teléfono de tu Cliente Final *"
-              value={telVentaStock}
-              onChange={(e) => setTelVentaStock(e.target.value)}
-              className="w-full bg-[#070B06] border border-[#2A4226] rounded-xl p-2.5 text-xs text-white"
-            />
-            <input
-              type="text"
-              placeholder="Precio Total al que se lo vendiste (Bs) *"
-              value={precioVentaStock}
-              onChange={(e) => setPrecioVentaStock(limpiarMontoConSigno(e.target.value))}
-              className="w-full bg-[#070B06] border border-[#66FF00] rounded-xl p-2.5 text-xs text-white font-bold"
-            />
-
-            <div className="flex gap-2">
-              <button type="button" onClick={() => setMatrizVender(null)} className="flex-1 py-2.5 bg-gray-800 rounded-xl text-xs font-bold">
-                Cancelar
-              </button>
-              <button type="submit" disabled={guardandoStock} className="flex-1 py-2.5 bg-[#66FF00] text-black rounded-xl text-xs font-extrabold cursor-pointer">
-                {guardandoStock ? "Asignando..." : `Obtener Datos (${diasStockPersonalizados}d)`}
-              </button>
-            </div>
-          </form>
-        </div>
-      )}
-
-      {subAnotar && (
-        <div className="fixed inset-0 bg-black/85 flex items-center justify-center p-4 z-50">
-          <form
-            onSubmit={guardarDatosClienteFinal}
-            className="bg-[#111A10] border-2 border-[#66FF00] rounded-3xl p-6 max-w-sm w-full space-y-4"
-          >
-            <div className="flex justify-between items-center">
-              <h3 className="font-black text-[#66FF00] text-sm">
-                Anotar / Editar Cliente ({subAnotar.plataforma})
-              </h3>
-              <button type="button" onClick={() => setSubAnotar(null)} className="text-gray-400">
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-            <input
-              type="text"
-              placeholder="Nombre de tu Cliente Final *"
-              value={nomFinal}
-              onChange={(e) => setNomFinal(e.target.value)}
-              className="w-full bg-[#070B06] border border-[#2A4226] rounded-xl p-2.5 text-xs text-white"
-            />
-            <input
-              type="text"
-              placeholder="Teléfono de tu Cliente *"
-              value={telFinal}
-              onChange={(e) => setTelFinal(e.target.value)}
-              className="w-full bg-[#070B06] border border-[#2A4226] rounded-xl p-2.5 text-xs text-white"
-            />
-            <input
-              type="text"
-              placeholder="Precio de Venta (Bs) *"
-              value={precioFinal}
-              onChange={(e) => setPrecioFinal(limpiarMontoConSigno(e.target.value))}
-              className="w-full bg-[#070B06] border border-[#66FF00] rounded-xl p-2.5 text-xs text-white font-bold"
-            />
-            <div className="flex gap-2">
-              <button type="button" onClick={() => setSubAnotar(null)} className="flex-1 py-2.5 bg-gray-800 rounded-xl text-xs font-bold">
-                Cancelar
-              </button>
-              <button type="submit" className="flex-1 py-2.5 bg-[#66FF00] text-black rounded-xl text-xs font-extrabold cursor-pointer">
-                Guardar Cliente
-              </button>
-            </div>
-          </form>
-        </div>
-      )}
-
+      {/* MODAL MENSAJE PARA COPIAR / ENVIAR */}
       {mensajeModal && (
         <div className="fixed inset-0 bg-black/85 flex items-center justify-center p-4 z-50">
           <div className="bg-[#111A10] border-2 border-[#66FF00] rounded-3xl p-6 max-w-lg w-full space-y-4">
