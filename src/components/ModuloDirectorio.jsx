@@ -35,6 +35,11 @@ import {
   RefreshCw
 } from "lucide-react";
 
+const esPlataformaNoRenovableDefecto = (nombrePlat = "") => {
+  const p = String(nombrePlat || "").toLowerCase();
+  return p.includes("chat") || p.includes("gpt") || p.includes("prime") || p.includes("amazon");
+};
+
 export default function ModuloDirectorio({
   esSuperAdmin = true,
   adminKeyActual = "admin",
@@ -66,7 +71,6 @@ export default function ModuloDirectorio({
   const [subNotasModal, setSubNotasModal] = useState(null);
   const [textoNotasDirEdit, setTextoNotasDirEdit] = useState("");
 
-  // Modal Renovar / Ampliar plan desde cualquier cuenta
   const [subRenovarDir, setSubRenovarDir] = useState(null);
   const [mesesRenovarDir, setMesesRenovarDir] = useState(1);
   const [diasRenovarDir, setDiasRenovarDir] = useState(30);
@@ -107,6 +111,14 @@ export default function ModuloDirectorio({
     return Math.round((Date.UTC(ac, mc - 1, dc) - Date.UTC(ah, mh - 1, dh)) / (1000 * 60 * 60 * 24));
   };
 
+  const esRenovablePlat = (nombrePlat) => {
+    const cfg = plataformasList.find(
+      (p) => String(p.nombre || "").toLowerCase() === String(nombrePlat || "").toLowerCase()
+    );
+    if (cfg && typeof cfg.renovable === "boolean") return cfg.renovable;
+    return !esPlataformaNoRenovableDefecto(nombrePlat);
+  };
+
   const esVentaFieDeSubAdminParaMateus = (s) => {
     const owner = s.admin_propietario || "admin";
     if (owner === "admin") return false;
@@ -117,7 +129,6 @@ export default function ModuloDirectorio({
     return provMoss || Boolean(matDeMateus) || s.tipo_comprador === "subadmin";
   };
 
-  // Marca el check de avisado directamente en la cuenta sin moverla a otro apartado
   const toggleCheckAvisadoEnCuenta = async (s) => {
     const nuevo = !s.avisado_renovacion;
     await supabase
@@ -496,6 +507,7 @@ export default function ModuloDirectorio({
     });
   };
 
+  // Vencidas van al fondo del Directorio (ordenadas después de las activas/vigentes)
   const suscripcionesFiltradas = suscripciones
     .filter((s) => {
       const owner = s.admin_propietario || "admin";
@@ -557,7 +569,12 @@ export default function ModuloDirectorio({
       }
       return true;
     })
-    .sort((a, b) => String(b.creado_en || "").localeCompare(String(a.creado_en || "")));
+    .sort((a, b) => {
+      const aVencida = calcularDiasRestantes(a.fecha_corte) < 0 ? 1 : 0;
+      const bVencida = calcularDiasRestantes(b.fecha_corte) < 0 ? 1 : 0;
+      if (aVencida !== bVencida) return aVencida - bVencida;
+      return String(b.creado_en || "").localeCompare(String(a.creado_en || ""));
+    });
 
   const toggleCaido = async (s) => {
     const nuevo = s.estado === "Caida" ? "Activa" : "Caida";
@@ -750,7 +767,6 @@ export default function ModuloDirectorio({
         </div>
       )}
 
-      {/* BARRA DE BÚSQUEDA + FILTRO DE PLATAFORMA + FILTRO DE PROVEEDOR + FILTROS HOY / 1 DÍA */}
       <div className="bg-[#111A10] border border-[#233820] rounded-2xl p-4 space-y-3">
         <div className="grid grid-cols-1 md:grid-cols-4 gap-2.5">
           <div className="relative md:col-span-2">
@@ -816,10 +832,10 @@ export default function ModuloDirectorio({
         </div>
       </div>
 
-      {/* LISTA DE CUENTAS CON BOTÓN RENOVAR, CHECK DE AVISADO Y MENÚ EMERGENTE DE 3 PUNTITOS (⋮) */}
       <div className="space-y-3">
         {suscripcionesFiltradas.map((s) => {
           const dias = calcularDiasRestantes(s.fecha_corte);
+          const estaVencida = dias < 0 && s.estado === "Activa";
           const diasPlan = s.dias_totales || Number(s.meses_contratados || 1) * 30;
           const matrizAlbergadora = s.matriz_id ? matrices.find((m) => m.id === s.matriz_id) : null;
           const nombreProveedorReal =
@@ -839,16 +855,19 @@ export default function ModuloDirectorio({
 
           const menuAbierto = menuTresPuntosId === s.id;
           const puedeDarReemplazo = s.estado === "Caida" || dias < 0;
+          const puedeRenovarEsta = esRenovablePlat(s.plataforma) && s.estado === "Activa";
 
           return (
             <div
               key={s.id}
-              className={`relative bg-[#111A10] border rounded-2xl p-4 space-y-3 ${
-                s.estado === "Caida"
-                  ? "border-2 border-red-500 bg-red-950/15"
+              className={`relative border rounded-2xl p-4 space-y-3 ${
+                estaVencida
+                  ? "bg-gray-900/75 border-gray-700 opacity-75"
+                  : s.estado === "Caida"
+                  ? "bg-[#111A10] border-2 border-red-500 bg-red-950/15"
                   : esFieDeSubAdmin
-                  ? "border-2 border-amber-400/70"
-                  : "border-[#233820]"
+                  ? "bg-[#111A10] border-2 border-amber-400/70"
+                  : "bg-[#111A10] border-[#233820]"
               }`}
             >
               <div className="flex flex-wrap justify-between items-start gap-2">
@@ -860,6 +879,11 @@ export default function ModuloDirectorio({
                     <span className="px-2 py-0.5 text-[10px] font-bold rounded-full bg-gray-800 text-gray-300">
                       ⏳ Plan: {diasPlan} días
                     </span>
+                    {estaVencida && (
+                      <span className="px-2 py-0.5 text-[10px] font-black rounded-full bg-gray-700 text-gray-200">
+                        Vencida
+                      </span>
+                    )}
 
                     {esFieDeSubAdmin ? (
                       <span className="px-2.5 py-0.5 text-[11px] font-black rounded-full bg-amber-400 text-black">
@@ -920,7 +944,7 @@ export default function ModuloDirectorio({
                 </div>
 
                 <div className="text-right space-y-0.5">
-                  <p className={`text-xs font-black ${dias < 0 ? "text-red-400" : dias <= 1 ? "text-orange-400" : "text-gray-300"}`}>
+                  <p className={`text-xs font-black ${dias < 0 ? "text-gray-400" : dias <= 1 ? "text-orange-400" : "text-gray-300"}`}>
                     {dias < 0 ? `Venció hace ${Math.abs(dias)}d` : dias === 0 ? "• Hoy" : dias === 1 ? "• 1 día" : `Quedan ${dias}d`}
                   </p>
                   <p className="text-[11px] text-gray-400">
@@ -979,16 +1003,16 @@ export default function ModuloDirectorio({
                     {s.fue_reemplazada ? "Ver Reemplazo / WhatsApp" : "Entregar / WhatsApp"}
                   </button>
 
-                  {/* BOTÓN RENOVAR SIEMPRE DISPONIBLE EN CUALQUIER CUENTA */}
-                  <button
-                    type="button"
-                    onClick={() => abrirModalRenovarCuenta(s)}
-                    className="px-3 py-1.5 bg-[#1A2B18] hover:bg-amber-400 text-amber-300 hover:text-black border border-amber-400/60 rounded-xl text-xs font-black flex items-center gap-1 cursor-pointer transition"
-                  >
-                    <RefreshCw className="w-3.5 h-3.5" /> Renovar
-                  </button>
+                  {puedeRenovarEsta && (
+                    <button
+                      type="button"
+                      onClick={() => abrirModalRenovarCuenta(s)}
+                      className="px-3 py-1.5 bg-[#1A2B18] hover:bg-amber-400 text-amber-300 hover:text-black border border-amber-400/60 rounded-xl text-xs font-black flex items-center gap-1 cursor-pointer transition"
+                    >
+                      <RefreshCw className="w-3.5 h-3.5" /> Renovar
+                    </button>
+                  )}
 
-                  {/* CHECK DE AVISADO: SE MARCA EN VERDE EN LA MISMA CUENTA SIN MOVERLA A OTRO APARTADO */}
                   <button
                     type="button"
                     onClick={() => toggleCheckAvisadoEnCuenta(s)}
@@ -1018,7 +1042,6 @@ export default function ModuloDirectorio({
                     </button>
                   )}
 
-                  {/* MENÚ EMERGENTE DE 3 PUNTITOS (⋮) EN CADA CUENTA */}
                   <div className="relative ml-auto">
                     <button
                       type="button"
@@ -1054,16 +1077,18 @@ export default function ModuloDirectorio({
                           {s.estado === "Caida" ? "Quitar caída" : "Marcar caída"}
                         </button>
 
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setMenuTresPuntosId(null);
-                            abrirModalRenovarCuenta(s);
-                          }}
-                          className="w-full px-3 py-2 rounded-xl hover:bg-[#162914] text-left font-bold text-amber-300 flex items-center gap-2 cursor-pointer"
-                        >
-                          <RefreshCw className="w-3.5 h-3.5" /> Renovar / ampliar plan
-                        </button>
+                        {puedeRenovarEsta && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setMenuTresPuntosId(null);
+                              abrirModalRenovarCuenta(s);
+                            }}
+                            className="w-full px-3 py-2 rounded-xl hover:bg-[#162914] text-left font-bold text-amber-300 flex items-center gap-2 cursor-pointer"
+                          >
+                            <RefreshCw className="w-3.5 h-3.5" /> Renovar / ampliar plan
+                          </button>
+                        )}
 
                         <button
                           type="button"
@@ -1138,7 +1163,7 @@ export default function ModuloDirectorio({
         })}
       </div>
 
-      {/* MODAL VER MÁS DETALLES */}
+      {/* MODALES */}
       {subDetallesModal && (
         <div className="fixed inset-0 bg-black/85 flex items-center justify-center p-4 z-50">
           <div className="bg-[#111A10] border-2 border-[#66FF00] rounded-3xl p-6 max-w-md w-full space-y-3 text-xs animate-modal">
@@ -1167,7 +1192,6 @@ export default function ModuloDirectorio({
         </div>
       )}
 
-      {/* MODAL HISTORIAL DE RENOVACIONES */}
       {subHistorialRenovModal && (
         <div className="fixed inset-0 bg-black/85 flex items-center justify-center p-4 z-50">
           <div className="bg-[#111A10] border-2 border-purple-500 rounded-3xl p-6 max-w-md w-full space-y-3 text-xs animate-modal">
@@ -1177,7 +1201,7 @@ export default function ModuloDirectorio({
             </div>
             {(historialRenovPorSub[subHistorialRenovModal.id] || []).length === 0 ? (
               <p className="text-gray-400 py-4 text-center">
-                Corte actual: <b>{formatearFechaDMA(subHistorialRenovModal.fecha_corte)}</b> ({subHistorialRenovModal.dias_totales || 30} días). Sin renovaciones adicionales en esta sesión.
+                Corte actual: <b>{formatearFechaDMA(subHistorialRenovModal.fecha_corte)}</b> ({subHistorialRenovModal.dias_totales || 30} días).
               </p>
             ) : (
               (historialRenovPorSub[subHistorialRenovModal.id] || []).map((h, i) => (
@@ -1191,7 +1215,6 @@ export default function ModuloDirectorio({
         </div>
       )}
 
-      {/* MODAL RENOVAR / AMPLIAR PLAN */}
       {subRenovarDir && (
         <div className="fixed inset-0 bg-black/85 flex items-center justify-center p-4 z-50 overflow-y-auto">
           <form onSubmit={confirmarRenovarCuentaDirectorio} className="bg-[#111A10] border-2 border-[#66FF00] rounded-3xl p-6 max-w-lg w-full space-y-4 animate-modal">
@@ -1310,7 +1333,6 @@ export default function ModuloDirectorio({
         </div>
       )}
 
-      {/* MODAL NOTAS / CÓDIGO 2FA */}
       {subNotasModal && (
         <div className="fixed inset-0 bg-black/85 flex items-center justify-center p-4 z-50">
           <div className="bg-[#111A10] border-2 border-cyan-400 rounded-3xl p-6 max-w-md w-full space-y-4 animate-modal">
@@ -1365,7 +1387,6 @@ export default function ModuloDirectorio({
         </div>
       )}
 
-      {/* MODAL DAR REEMPLAZO */}
       {subReemplazo && (
         <div className="fixed inset-0 bg-black/85 backdrop-blur-md flex items-center justify-center p-4 z-50 overflow-y-auto">
           <form
@@ -1476,7 +1497,6 @@ export default function ModuloDirectorio({
         </div>
       )}
 
-      {/* MODAL EDICIÓN TOTAL */}
       {subEditar && (
         <div className="fixed inset-0 bg-black/85 backdrop-blur-md flex items-center justify-center p-4 z-50 overflow-y-auto">
           <form
@@ -1668,7 +1688,6 @@ export default function ModuloDirectorio({
         </div>
       )}
 
-      {/* MODAL DE MENSAJE */}
       {mensajeActivo && (
         <div className="fixed inset-0 bg-black/85 flex items-center justify-center p-4 z-50">
           <div className="bg-[#111A10] border-2 border-[#66FF00] rounded-3xl p-6 max-w-lg w-full space-y-4">

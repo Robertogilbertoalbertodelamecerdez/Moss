@@ -21,8 +21,7 @@ import {
   X,
   Users,
   Truck,
-  Send,
-  Calendar
+  Send
 } from "lucide-react";
 
 export default function ModuloRenovaciones({
@@ -34,9 +33,7 @@ export default function ModuloRenovaciones({
   notificar
 }) {
   const [subTab, setSubTab] = useState("por_avisar");
-  const [diasAnticipacion, setDiasAnticipacion] = useState(3);
   const [subRenovar, setSubRenovar] = useState(null);
-
   const [confirmandoNoRenuevaId, setConfirmandoNoRenuevaId] = useState(null);
 
   const [precioRenovacion, setPrecioRenovacion] = useState("");
@@ -69,8 +66,12 @@ export default function ModuloRenovaciones({
     (s) => !s.en_papelera && estaActiva(s.estado)
   );
 
+  // Solo vencen Hoy (0) o en 1 día (1)
   const subsPorVencer = subsActivasTodas
-    .filter((s) => calcularDias(s.fecha_corte) <= diasAnticipacion)
+    .filter((s) => {
+      const d = calcularDias(s.fecha_corte);
+      return d === 0 || d === 1;
+    })
     .sort((a, b) => calcularDias(a.fecha_corte) - calcularDias(b.fecha_corte));
 
   const subsProveedorPorRenovar = subsActivasTodas.filter((s) => {
@@ -78,15 +79,12 @@ export default function ModuloRenovaciones({
     const fProv = extraerFechaLocalISO(s.fecha_renovacion_proveedor);
     const fCorte = extraerFechaLocalISO(s.fecha_corte);
     if (fProv >= fCorte) return false;
-    return calcularDias(fProv) <= diasAnticipacion;
+    const d = calcularDias(fProv);
+    return d === 0 || d === 1;
   });
 
   const listaPorAvisar = subsPorVencer.filter((s) => !s.avisado_renovacion);
   const listaAvisados = subsPorVencer.filter((s) => s.avisado_renovacion);
-
-  const proximaSubMasCercana = [...subsActivasTodas]
-    .filter((s) => calcularDias(s.fecha_corte) < 900)
-    .sort((a, b) => calcularDias(a.fecha_corte) - calcularDias(b.fecha_corte))[0];
 
   const lotesPorRevendedor = revendedores
     .map((r) => {
@@ -126,7 +124,7 @@ export default function ModuloRenovaciones({
   const marcarComoAvisado = async (sub, estadoBool) => {
     await supabase.from("suscripciones").update({ avisado_renovacion: estadoBool }).eq("id", sub.id);
     await recargarTodo();
-    notificar(estadoBool ? "✓ Marcado como Ya Avisado" : "⏳ Devuelto a Por Avisar");
+    notificar(estadoBool ? "✓ Marcado como avisado" : "Check de avisado quitado");
   };
 
   const ejecutarNoVaARenovar = async (sub) => {
@@ -136,7 +134,7 @@ export default function ModuloRenovaciones({
     await supabase.from("suscripciones").update({ estado: "No Renovo", perfil_id: null }).eq("id", sub.id);
     setConfirmandoNoRenuevaId(null);
     await recargarTodo();
-    notificar("Perfil liberado del stock");
+    notificar("Perfil liberado. Ya solo quedará en el Directorio.");
   };
 
   const abrirModalRenovar = (sub) => {
@@ -259,33 +257,6 @@ export default function ModuloRenovaciones({
 
   return (
     <div className="space-y-5">
-      <div className="bg-[#111A10] border border-[#233820] rounded-2xl p-3 flex flex-wrap items-center justify-between gap-2">
-        <span className="text-xs text-gray-300 font-bold flex items-center gap-1.5">
-          <Calendar className="w-4 h-4 text-[#66FF00]" /> Mostrar cuentas que vencen en:
-        </span>
-        <div className="flex flex-wrap gap-1.5">
-          {[
-            { d: 0, label: "🚨 Hoy / Vencidos" },
-            { d: 3, label: "≤ 3 días" },
-            { d: 7, label: "≤ 7 días" },
-            { d: 15, label: "≤ 15 días" }
-          ].map((op) => (
-            <button
-              key={op.d}
-              type="button"
-              onClick={() => setDiasAnticipacion(op.d)}
-              className={`px-3 py-1.5 rounded-xl text-xs font-extrabold border cursor-pointer ${
-                diasAnticipacion === op.d
-                  ? "bg-[#66FF00] text-black border-[#66FF00]"
-                  : "bg-[#070B06] text-gray-300 border-[#2A4226]"
-              }`}
-            >
-              {op.label}
-            </button>
-          ))}
-        </div>
-      </div>
-
       <div className="flex flex-wrap gap-2">
         <button
           onClick={() => setSubTab("por_avisar")}
@@ -293,7 +264,7 @@ export default function ModuloRenovaciones({
             subTab === "por_avisar" ? "bg-[#66FF00] text-black border-[#66FF00]" : "bg-[#111A10] text-gray-300 border-[#233820]"
           }`}
         >
-          ⏳ No Avisados ({listaPorAvisar.length})
+          ⏳ No Avisados Hoy / 1 Día ({listaPorAvisar.length})
         </button>
 
         <button
@@ -332,7 +303,7 @@ export default function ModuloRenovaciones({
         <div className="space-y-3">
           {subsProveedorPorRenovar.length === 0 ? (
             <div className="bg-[#111A10] border border-[#233820] rounded-2xl p-8 text-center text-gray-400 text-xs">
-              No tienes pagos intermedios a proveedores que venzan en los próximos {diasAnticipacion} día(s).
+              No tienes pagos intermedios a proveedores para Hoy o 1 día.
             </div>
           ) : (
             subsProveedorPorRenovar.map((s) => {
@@ -349,11 +320,7 @@ export default function ModuloRenovaciones({
                         📦 {s.plataforma} · Prov: {s.nombre_proveedor || "Proveedor"}
                       </span>
                       <span className="text-xs font-bold text-red-400">
-                        {diasProv < 0
-                          ? `Venció con proveedor hace ${Math.abs(diasProv)}d`
-                          : diasProv === 0
-                          ? "¡Toca pagar hoy al proveedor!"
-                          : `Faltan ${diasProv}d para pagar al proveedor`}
+                        {diasProv === 0 ? "¡Toca pagar hoy al proveedor!" : "Falta 1d para pagar al proveedor"}
                       </span>
                     </div>
                     <p className="text-sm font-bold text-white">
@@ -390,7 +357,7 @@ export default function ModuloRenovaciones({
         <div className="space-y-4">
           {lotesPorRevendedor.length === 0 ? (
             <div className="bg-[#111A10] border border-[#233820] rounded-2xl p-8 text-center text-gray-400 text-xs">
-              Ningún revendedor tiene cuentas próximas a vencer en los siguientes {diasAnticipacion} día(s).
+              Ningún revendedor tiene cuentas que venzan Hoy o en 1 día.
             </div>
           ) : (
             lotesPorRevendedor.map(({ revendedor: rev, cuentas }) => {
@@ -403,7 +370,7 @@ export default function ModuloRenovaciones({
                         🤝 Revendedor: {rev.nombre} (📞 {rev.telefono})
                       </span>
                       <h3 className="text-base font-black text-white mt-1">
-                        Tiene {cuentas.length} cuenta(s) por vencer
+                        Tiene {cuentas.length} cuenta(s) por vencer (Hoy / 1 día)
                       </h3>
                     </div>
 
@@ -434,19 +401,13 @@ export default function ModuloRenovaciones({
       ) : (
         <div className="space-y-3">
           {listaMostrar.length === 0 ? (
-            <div className="bg-[#111A10] border border-[#233820] rounded-2xl p-8 text-center text-gray-400 text-xs space-y-2">
-              <p className="text-sm">No hay clientes por vencer en los próximos {diasAnticipacion} día(s) en esta bandeja.</p>
-              {proximaSubMasCercana && (
-                <p className="text-[#66FF00] font-bold">
-                  📅 Tu cuenta más próxima a vencer es {proximaSubMasCercana.plataforma} de {proximaSubMasCercana.nombre_cliente} el{" "}
-                  {formatearFechaDMA(proximaSubMasCercana.fecha_corte)} (en {calcularDias(proximaSubMasCercana.fecha_corte)} días).
-                </p>
-              )}
+            <div className="bg-[#111A10] border border-[#233820] rounded-2xl p-8 text-center text-gray-400 text-xs">
+              No hay cuentas que venzan Hoy o en 1 día en esta bandeja.
             </div>
           ) : (
             listaMostrar.map((s) => {
               const dias = calcularDias(s.fecha_corte);
-              const textoDias = dias < 0 ? `Venció hace ${Math.abs(dias)}d` : dias === 0 ? "¡Vence HOY!" : `Vence en ${dias}d`;
+              const textoDias = dias === 0 ? "¡Vence HOY!" : "Vence en 1 día";
               const msgCorto = generarMensajeRenovacionCorto(s, textoDias);
 
               return (

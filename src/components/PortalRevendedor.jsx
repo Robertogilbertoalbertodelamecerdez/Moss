@@ -13,7 +13,6 @@ import {
 import {
   generarMensajeEntrega,
   generarMensajeRenovacionCorto,
-  generarMensajeCambioCredencial,
   enviarWhatsappDirecto
 } from "@/utils/mensajesMoss";
 import {
@@ -34,7 +33,9 @@ import {
   Calendar,
   RefreshCw,
   Send,
-  Search
+  Search,
+  Check,
+  XCircle
 } from "lucide-react";
 
 const limpiarMontoConSigno = (val) => {
@@ -86,10 +87,20 @@ const coincidePlataforma = (platMatriz = "", platElegida = "") => {
   return false;
 };
 
-const matrizDisponibleParaVenta = (m) => {
+const esPlataformaNoRenovablePorDefecto = (nombrePlat = "") => {
+  const p = normalizarPlat(nombrePlat);
+  return p.includes("chat") || p.includes("gpt") || p.includes("prime") || p.includes("amazon");
+};
+
+const matrizDisponibleParaRevendedor = (m, revendedorId) => {
   if (!m || m.en_papelera) return false;
   const est = String(m.estado || "Activa").trim().toLowerCase();
-  return est === "activa" || est === "disponible" || est === "";
+  if (est !== "activa" && est !== "disponible" && est !== "") return false;
+  // Si la matriz tiene lista de revendedores habilitados, exige que revendedorId esté incluido
+  if (Array.isArray(m.revendedores_habilitados) && m.revendedores_habilitados.length > 0) {
+    return m.revendedores_habilitados.includes(revendedorId);
+  }
+  return true;
 };
 
 export default function PortalRevendedor({
@@ -103,11 +114,12 @@ export default function PortalRevendedor({
   notificar,
   registrarErrorSistema
 }) {
-  const [tabRev, setTabRev] = useState("ventas"); // 'ventas' | 'directorio' | 'renovaciones' | 'estadisticas'
+  const [tabRev, setTabRev] = useState("ventas");
   const [busqueda, setBusqueda] = useState("");
   const [filtroDiaDirectorio, setFiltroDiaDirectorio] = useState("");
   const [filtroPlataformaDir, setFiltroPlataformaDir] = useState("Todas");
   const [filtroTarjetasRev, setFiltroTarjetasRev] = useState("semana");
+  const [confirmarNoRenuevaRevId, setConfirmarNoRenuevaRevId] = useState(null);
 
   const hoyISO = obtenerFechaBoliviaISO();
   const lunesSemanaISO = obtenerLunesDeSemanaBolivia(hoyISO);
@@ -118,6 +130,12 @@ export default function PortalRevendedor({
     [plataformasList]
   );
 
+  const esRenovablePlataforma = (nombrePlat) => {
+    const cfg = catalogoActivo.find((p) => coincidePlataforma(p.nombre, nombrePlat));
+    if (cfg && typeof cfg.renovable === "boolean") return cfg.renovable;
+    return !esPlataformaNoRenovablePorDefecto(nombrePlat);
+  };
+
   const subAdminPadre = useMemo(() => {
     if (!revendedor?.admin_propietario || revendedor.admin_propietario === "admin") return null;
     return subAdmins.find((sa) => sa.id === revendedor.admin_propietario) || null;
@@ -125,7 +143,6 @@ export default function PortalRevendedor({
 
   const telSoporteAdmin = subAdminPadre?.telefono || "78953018";
 
-  // Modal Nueva Venta del Revendedor
   const [modalNuevaVentaRev, setModalNuevaVentaRev] = useState(false);
   const [plataformaSel, setPlataformaSel] = useState(catalogoActivo[0]?.nombre || "Netflix");
   const [nomClienteFinal, setNomClienteFinal] = useState("");
@@ -138,7 +155,6 @@ export default function PortalRevendedor({
   const [precioCobradoClienteFinal, setPrecioCobradoClienteFinal] = useState("");
   const [guardandoVenta, setGuardandoVenta] = useState(false);
 
-  // Estadísticas y Banca
   const [periodoEst, setPeriodoEst] = useState("semana");
   const [fechaDiaEst, setFechaDiaEst] = useState(hoyISO);
   const [mesEst, setMesEst] = useState(hoyISO.slice(0, 7));
@@ -151,7 +167,6 @@ export default function PortalRevendedor({
   const [descBanca, setDescBanca] = useState("");
   const [movEditandoRev, setMovEditandoRev] = useState(null);
 
-  // Editar venta existente en Directorio
   const [subEditarRev, setSubEditarRev] = useState(null);
   const [nomEditDir, setNomEditDir] = useState("");
   const [telEditDir, setTelEditDir] = useState("");
@@ -159,7 +174,6 @@ export default function PortalRevendedor({
   const [precioBaseEditDir, setPrecioBaseEditDir] = useState("");
   const [pinEditDir, setPinEditDir] = useState("");
 
-  // Renovar desde Directorio o Renovaciones
   const [subRenovarRev, setSubRenovarRev] = useState(null);
   const [mesesRenovarRev, setMesesRenovarRev] = useState(1);
   const [diasRenovarRev, setDiasRenovarRev] = useState(30);
@@ -188,7 +202,9 @@ export default function PortalRevendedor({
   const contarCuposLibresPlataforma = (nombrePlat) => {
     return matrices
       .filter(
-        (m) => matrizDisponibleParaVenta(m) && coincidePlataforma(m.plataforma, nombrePlat)
+        (m) =>
+          matrizDisponibleParaRevendedor(m, revendedor?.id) &&
+          coincidePlataforma(m.plataforma, nombrePlat)
       )
       .reduce(
         (acc, m) =>
@@ -202,7 +218,9 @@ export default function PortalRevendedor({
 
   const encontrarCupoLibreParaPlataforma = (nombrePlat) => {
     const candidatas = matrices.filter(
-      (m) => matrizDisponibleParaVenta(m) && coincidePlataforma(m.plataforma, nombrePlat)
+      (m) =>
+        matrizDisponibleParaRevendedor(m, revendedor?.id) &&
+        coincidePlataforma(m.plataforma, nombrePlat)
     );
     for (const mat of candidatas) {
       const libres = (Array.isArray(mat.perfiles_matriz) ? mat.perfiles_matriz : [])
@@ -412,7 +430,29 @@ export default function PortalRevendedor({
     return Math.round((Date.UTC(ac, mc - 1, dc) - Date.UTC(ah, mh - 1, dh)) / (1000 * 60 * 60 * 24));
   };
 
-  const misRenovaciones = misVentas.filter((s) => s.estado === "Activa" && calcularDias(s.fecha_corte) <= 3);
+  // Renovaciones para revendedor: solo Hoy (0) y 1 día (1), y que sean renovables
+  const misRenovaciones = misVentas.filter((s) => {
+    if (s.estado !== "Activa") return false;
+    if (!esRenovablePlataforma(s.plataforma)) return false;
+    const d = calcularDias(s.fecha_corte);
+    return d === 0 || d === 1;
+  });
+
+  const marcarAvisadoRevendedor = async (sub, estadoBool) => {
+    await supabase.from("suscripciones").update({ avisado_renovacion: estadoBool }).eq("id", sub.id);
+    await recargarTodo();
+    notificar(estadoBool ? "✓ Marcado como avisado" : "Check de avisado quitado");
+  };
+
+  const ejecutarNoVaARenovarRevendedor = async (sub) => {
+    if (sub.perfil_id) {
+      await supabase.from("perfiles_matriz").update({ ocupado: false }).eq("id", sub.perfil_id);
+    }
+    await supabase.from("suscripciones").update({ estado: "No Renovo", perfil_id: null }).eq("id", sub.id);
+    setConfirmarNoRenuevaRevId(null);
+    await recargarTodo();
+    notificar("Marcada como No va a renovar. Ya solo quedará en tu Directorio.");
+  };
 
   const armarObjetoMensajeDeVenta = (s, titulo = null) => {
     const platLower = String(s.plataforma || "").toLowerCase();
@@ -461,21 +501,21 @@ export default function PortalRevendedor({
       return notificar("Ingresa el precio que me pagas por esta venta", "error");
     }
 
+    const cupoStock = encontrarCupoLibreParaPlataforma(plataformaSel);
+    // Si no hay cupos disponibles en stock, el revendedor no puede sacar cuentas
+    if (!cupoStock) {
+      return notificar(
+        `No hay cupos disponibles en ${plataformaSel}. No puedes sacar cuentas sin stock.`,
+        "error"
+      );
+    }
+
     const cfgPlat = catalogoActivo.find((p) => coincidePlataforma(p.nombre, plataformaSel)) || {
       nombre: plataformaSel,
       pidePass: true
     };
     const esInvitacion = cfgPlat.pidePass === false || plataformaSel.toLowerCase().includes("invitaci");
     const esSpotifyInv = plataformaSel.toLowerCase().includes("spotify") && esInvitacion;
-
-    const cupoStock = encontrarCupoLibreParaPlataforma(plataformaSel);
-    if (!cupoStock && !esInvitacion) {
-      return notificar(`No hay cupos disponibles en ${plataformaSel} en este momento`, "error");
-    }
-
-    if (esSpotifyInv && !correoClienteInv.trim() && !nombrePerfilSpotify.trim()) {
-      return notificar("Ingresa el correo o nombre de perfil de Spotify para la invitación", "error");
-    }
 
     setGuardandoVenta(true);
     try {
@@ -487,50 +527,27 @@ export default function PortalRevendedor({
       );
       const fechaCorte = sumarDiasBoliviaISO(diasTotales, hoyISO);
 
-      const adminDueñoDeMatriz = cupoStock?.matriz?.admin_propietario || "admin";
+      const mat = cupoStock.matriz;
+      const slot = cupoStock.perfil;
+      const adminDueñoDeMatriz = mat.admin_propietario || "admin";
       const adminDueñoDelRevendedor = revendedor.admin_propietario || "admin";
 
-      let correoCuentaFinal = "";
-      let passCuentaFinal = "";
-      let perfilCuentaFinal = "1 Dispositivo";
-      let pinCuentaFinal = "";
-      let matrizIdFinal = null;
-      let perfilIdFinal = null;
-      let provIdFinal = null;
-      let provNombreFinal = null;
-      let provTelFinal = null;
+      let correoCuentaFinal = mat.correo;
+      let passCuentaFinal = mat.password || "";
+      let perfilCuentaFinal = slot.nombre_perfil || "Perfil 1";
+      let pinCuentaFinal = slot.pin || "";
 
-      if (cupoStock) {
-        const mat = cupoStock.matriz;
-        const slot = cupoStock.perfil;
-        matrizIdFinal = mat.id;
-        perfilIdFinal = slot.id;
-        provIdFinal = mat.proveedor_id || null;
-        provNombreFinal = mat.nombre_proveedor || null;
-        provTelFinal = mat.telefono_proveedor || null;
-
-        if (esSpotifyInv) {
-          const linkMat =
-            (String(mat.password || "").startsWith("http") ? mat.password.trim() : "") ||
-            ((mat.notas || "").match(/https?:\/\/\S+/i)?.[0] || "");
-          const dirMat =
-            slot.pin ||
-            ((mat.notas || "").match(/📍\s*Dirección:\s*(.+)/i)?.[1]?.trim() || "");
-          correoCuentaFinal = correoClienteInv.trim() || mat.correo;
-          passCuentaFinal = linkMat;
-          perfilCuentaFinal = nombrePerfilSpotify.trim() || slot.nombre_perfil || "Perfil Spotify";
-          pinCuentaFinal = dirMat;
-        } else {
-          correoCuentaFinal = mat.correo;
-          passCuentaFinal = mat.password || "";
-          perfilCuentaFinal = slot.nombre_perfil || "Perfil 1";
-          pinCuentaFinal = slot.pin || "";
-        }
-      } else {
-        correoCuentaFinal = correoClienteInv.trim();
-        passCuentaFinal = "";
-        perfilCuentaFinal = nombrePerfilSpotify.trim() || "Por Invitación";
-        pinCuentaFinal = "";
+      if (esSpotifyInv) {
+        const linkMat =
+          (String(mat.password || "").startsWith("http") ? mat.password.trim() : "") ||
+          ((mat.notas || "").match(/https?:\/\/\S+/i)?.[0] || "");
+        const dirMat =
+          slot.pin ||
+          ((mat.notas || "").match(/📍\s*Dirección:\s*(.+)/i)?.[1]?.trim() || "");
+        correoCuentaFinal = correoClienteInv.trim() || mat.correo;
+        passCuentaFinal = linkMat;
+        perfilCuentaFinal = nombrePerfilSpotify.trim() || slot.nombre_perfil || "Perfil Spotify";
+        pinCuentaFinal = dirMat;
       }
 
       await supabase.from("clientes").upsert(
@@ -558,12 +575,12 @@ export default function PortalRevendedor({
             pagado_al_admin: false,
             plataforma: plataformaSel,
             tipo_cuenta: esInvitacion ? "Por Invitación" : "1 Dispositivo",
-            origen: cupoStock ? "stock" : "proveedor",
-            matriz_id: matrizIdFinal,
-            perfil_id: perfilIdFinal,
-            proveedor_id: provIdFinal,
-            nombre_proveedor: provNombreFinal,
-            telefono_proveedor: provTelFinal,
+            origen: "stock",
+            matriz_id: mat.id,
+            perfil_id: slot.id,
+            proveedor_id: mat.proveedor_id || null,
+            nombre_proveedor: mat.nombre_proveedor || null,
+            telefono_proveedor: mat.telefono_proveedor || null,
             correo_cuenta: correoCuentaFinal,
             password_cuenta: passCuentaFinal,
             nombre_perfil: perfilCuentaFinal,
@@ -582,9 +599,7 @@ export default function PortalRevendedor({
 
       if (errSub) throw errSub;
 
-      if (perfilIdFinal) {
-        await supabase.from("perfiles_matriz").update({ ocupado: true }).eq("id", perfilIdFinal);
-      }
+      await supabase.from("perfiles_matriz").update({ ocupado: true }).eq("id", slot.id);
 
       await supabase.from("notificaciones_sistema").insert([
         {
@@ -667,6 +682,13 @@ export default function PortalRevendedor({
       return notificar("⛔ Tienes 3 cuentas pendientes de pago. Liquida para poder renovar.", "error");
     }
     if (!subRenovarRev) return;
+
+    if (!esRenovablePlataforma(subRenovarRev.plataforma)) {
+      return notificar(
+        `${subRenovarRev.plataforma} está marcada como No renovable para revendedores.`,
+        "error"
+      );
+    }
 
     setGuardandoRenovRev(true);
     try {
@@ -952,7 +974,6 @@ export default function PortalRevendedor({
         </div>
       </div>
 
-      {/* NAVEGACIÓN DE REVENDEDOR (SIN MATRICES) */}
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 bg-[#0E170D] p-2 rounded-2xl border border-[#264023]">
         <button
           type="button"
@@ -995,7 +1016,7 @@ export default function PortalRevendedor({
         </button>
       </div>
 
-      {/* PESTAÑA 1: VENTAS (BOTÓN NUEVA VENTA, SELECCIÓN DE PLATAFORMA + CUPOS DISPONIBLES Y ÚLTIMAS VENTAS) */}
+      {/* PESTAÑA 1: VENTAS */}
       {tabRev === "ventas" && (
         <div className="space-y-5">
           <div className="bg-gradient-to-r from-[#162914] via-[#101D0E] to-[#0B140A] border-2 border-[#66FF00]/60 rounded-3xl p-5 flex flex-col md:flex-row items-center justify-between gap-4">
@@ -1004,14 +1025,12 @@ export default function PortalRevendedor({
                 Selecciona una plataforma o registra una nueva venta
               </h2>
               <p className="text-xs text-gray-400">
-                Cupos disponibles por plataforma (sin acceso a matrices ni proveedores).
+                Solo puedes vender plataformas con cupos disponibles.
               </p>
 
               <div className="flex flex-wrap justify-center md:justify-start gap-2 pt-1">
                 {catalogoActivo.map((p) => {
                   const libres = contarCuposLibresPlataforma(p.nombre);
-                  const esInv = p.pidePass === false || p.nombre.toLowerCase().includes("invitaci");
-                  const disponible = libres > 0 || esInv;
                   const precioRevPlat = obtenerPrecioFijoRevendedor(p.nombre, 1);
 
                   return (
@@ -1022,8 +1041,6 @@ export default function PortalRevendedor({
                       className={`px-3 py-2 rounded-xl border text-xs font-bold transition flex items-center gap-2 cursor-pointer ${
                         libres > 0
                           ? "bg-[#11240F] hover:bg-[#66FF00] text-white hover:text-black border-[#66FF00]"
-                          : disponible
-                          ? "bg-[#09131C] hover:bg-blue-500 hover:text-black text-blue-200 border-blue-500/40"
                           : "bg-[#070A07]/70 text-gray-500 border-gray-800 opacity-70"
                       }`}
                     >
@@ -1032,10 +1049,6 @@ export default function PortalRevendedor({
                       {libres > 0 ? (
                         <span className="px-2 py-0.5 rounded-lg text-[10px] font-black bg-[#66FF00] text-black">
                           ● {libres} {libres === 1 ? "cupo" : "cupos"}
-                        </span>
-                      ) : esInv ? (
-                        <span className="px-2 py-0.5 rounded-lg text-[10px] font-bold bg-blue-950 text-blue-300">
-                          📩 Inv.
                         </span>
                       ) : (
                         <span className="px-2 py-0.5 rounded-lg text-[10px] font-semibold bg-gray-900 text-gray-500">
@@ -1058,7 +1071,6 @@ export default function PortalRevendedor({
             </button>
           </div>
 
-          {/* ÚLTIMAS VENTAS CON MENSAJE PARA COPIAR */}
           <div className="bg-[#111A10] border border-[#233820] rounded-2xl p-5 space-y-4">
             <h3 className="font-extrabold text-sm text-[#66FF00] uppercase">
               Últimas Ventas ({misVentas.length})
@@ -1144,7 +1156,7 @@ export default function PortalRevendedor({
         </div>
       )}
 
-      {/* PESTAÑA 2: MI DIRECTORIO (FILTRABLE POR DÍA, PLATAFORMA Y BÚSQUEDA) */}
+      {/* PESTAÑA 2: MI DIRECTORIO */}
       {tabRev === "directorio" && (
         <div className="space-y-4">
           <div className="bg-[#111A10] border border-[#233820] rounded-2xl p-4 space-y-3">
@@ -1176,7 +1188,6 @@ export default function PortalRevendedor({
                       type="button"
                       onClick={() => setFiltroDiaDirectorio("")}
                       className="px-2 py-1.5 bg-gray-800 text-gray-200 rounded-xl text-xs font-bold cursor-pointer"
-                      title="Limpiar filtro de día"
                     >
                       <X className="w-3.5 h-3.5" />
                     </button>
@@ -1212,14 +1223,20 @@ export default function PortalRevendedor({
             ) : (
               ventasDirectorioFiltradas.map((s) => {
                 const dias = calcularDias(s.fecha_corte);
+                const estaVencida = dias < 0 && s.estado === "Activa";
                 const diasPlan = s.dias_totales || Number(s.meses_contratados || 1) * 30;
                 const ganIndividual =
                   Number(s.precio_venta_revendedor || 0) - Number(s.precio_venta || 0);
+                const puedeRenovarEsta = esRenovablePlataforma(s.plataforma) && s.estado === "Activa";
 
                 return (
                   <div
                     key={s.id}
-                    className="bg-[#111A10] border border-[#233820] rounded-2xl p-4 space-y-3"
+                    className={`border rounded-2xl p-4 space-y-3 ${
+                      estaVencida
+                        ? "bg-gray-900/75 border-gray-700 opacity-75"
+                        : "bg-[#111A10] border-[#233820]"
+                    }`}
                   >
                     <div className="flex flex-wrap justify-between items-start gap-2">
                       <div className="space-y-1">
@@ -1233,6 +1250,16 @@ export default function PortalRevendedor({
                           <span className="px-2 py-0.5 text-[10px] font-bold rounded-full bg-gray-800 text-gray-300">
                             ⏳ Plan: {diasPlan}d
                           </span>
+                          {estaVencida && (
+                            <span className="px-2 py-0.5 text-[10px] font-black rounded-full bg-gray-700 text-gray-200">
+                              Vencida
+                            </span>
+                          )}
+                          {s.estado === "No Renovo" && (
+                            <span className="px-2 py-0.5 text-[10px] font-bold rounded-full bg-gray-800 text-gray-400">
+                              No renovó
+                            </span>
+                          )}
                           {s.pagado_al_admin === false ? (
                             <span className="px-2 py-0.5 text-[10px] font-extrabold rounded-full bg-amber-500 text-black">
                               ⏳ Por pagar: Bs {Number(s.precio_venta || 0).toFixed(2)}
@@ -1276,7 +1303,7 @@ export default function PortalRevendedor({
                             Ganancia: +Bs {ganIndividual.toFixed(2)}
                           </p>
                         )}
-                        <p className={`text-[11px] font-bold ${dias < 0 ? "text-red-400" : dias <= 1 ? "text-orange-400" : "text-gray-400"}`}>
+                        <p className={`text-[11px] font-bold ${dias < 0 ? "text-gray-400" : dias <= 1 ? "text-orange-400" : "text-gray-400"}`}>
                           Corte: {formatearFechaDMA(s.fecha_corte)} ({dias < 0 ? `Venció hace ${Math.abs(dias)}d` : dias === 0 ? "Hoy" : `${dias}d`})
                         </p>
                       </div>
@@ -1303,6 +1330,86 @@ export default function PortalRevendedor({
                         <Edit3 className="w-3.5 h-3.5 text-[#66FF00]" /> Editar
                       </button>
 
+                      {puedeRenovarEsta && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (bloqueadoPorDeuda) {
+                              return notificar("⛔ Tienes 3 cuentas sin pagar al Admin.", "error");
+                            }
+                            setSubRenovarRev(s);
+                            setMesesRenovarRev(1);
+                            setDiasRenovarRev(30);
+                            setPrecioBaseRenovarRev(String(obtenerPrecioFijoRevendedor(s.plataforma, 1)));
+                            setPrecioCobradoRenovarRev(String(s.precio_venta_revendedor || ""));
+                          }}
+                          className="px-3 py-1.5 bg-amber-400 text-black font-black rounded-xl text-xs flex items-center gap-1 cursor-pointer"
+                        >
+                          <RefreshCw className="w-3.5 h-3.5" /> Renovar
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                );
+              })
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* PESTAÑA 3: RENOVACIONES (SOLO HOY Y 1 DÍA + BOTÓN AVISADO + BOTÓN NO VA A RENOVAR) */}
+      {tabRev === "renovaciones" && (
+        <div className="space-y-3">
+          {misRenovaciones.length === 0 ? (
+            <div className="bg-[#111A10] border border-[#233820] rounded-2xl p-8 text-center text-gray-400 text-xs">
+              No tienes cuentas renovables que venzan Hoy o en 1 día.
+            </div>
+          ) : (
+            misRenovaciones.map((s) => {
+              const dias = calcularDias(s.fecha_corte);
+              const textoDias = dias === 0 ? "¡Vence HOY!" : "Vence en 1 día";
+              const msgCorto = generarMensajeRenovacionCorto(s, textoDias);
+
+              return (
+                <div
+                  key={s.id}
+                  className="bg-[#111A10] border border-[#233820] rounded-2xl p-4 space-y-3"
+                >
+                  <div className="flex flex-wrap justify-between items-start gap-2">
+                    <div>
+                      <span className="px-2 py-0.5 text-xs font-bold rounded bg-[#66FF00]/20 text-[#66FF00]">
+                        {s.plataforma}
+                      </span>
+                      <span className="ml-2 text-xs font-bold text-orange-400">{textoDias}</span>
+                      <p className="font-bold text-white text-sm mt-1">
+                        Cliente: {s.nombre_cliente_final || "Sin nombre anotado"} — 📞{" "}
+                        {s.telefono_cliente_final || "Sin número"}
+                      </p>
+                      <p className="text-xs text-gray-400 font-mono">{s.correo_cuenta}</p>
+                    </div>
+
+                    <div className="flex flex-wrap gap-2">
+                      <button
+                        type="button"
+                        onClick={() => marcarAvisadoRevendedor(s, !s.avisado_renovacion)}
+                        className={`px-3 py-1.5 rounded-xl text-xs font-black flex items-center gap-1 cursor-pointer border ${
+                          s.avisado_renovacion
+                            ? "bg-emerald-500 text-black border-emerald-300"
+                            : "bg-[#070B06] text-gray-300 border-[#2A4226] hover:border-emerald-400"
+                        }`}
+                      >
+                        <Check className="w-3.5 h-3.5" />
+                        {s.avisado_renovacion ? "Avisado ✓" : "Avisado"}
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => enviarWhatsappDirecto(s.telefono_cliente_final, msgCorto)}
+                        className="px-3 py-1.5 bg-[#66FF00] text-black font-extrabold rounded-xl text-xs flex items-center gap-1 cursor-pointer"
+                      >
+                        <Send className="w-3.5 h-3.5" /> WhatsApp
+                      </button>
+
                       <button
                         type="button"
                         onClick={() => {
@@ -1321,66 +1428,37 @@ export default function PortalRevendedor({
                       </button>
                     </div>
                   </div>
-                );
-              })
-            )}
-          </div>
-        </div>
-      )}
 
-      {/* PESTAÑA 3: RENOVACIONES */}
-      {tabRev === "renovaciones" && (
-        <div className="space-y-3">
-          {misRenovaciones.length === 0 ? (
-            <div className="bg-[#111A10] border border-[#233820] rounded-2xl p-8 text-center text-gray-400 text-xs">
-              No tienes clientes próximos a vencer en los siguientes 3 días.
-            </div>
-          ) : (
-            misRenovaciones.map((s) => {
-              const dias = calcularDias(s.fecha_corte);
-              const textoDias =
-                dias < 0 ? `Venció hace ${Math.abs(dias)}d` : dias === 0 ? "¡Vence HOY!" : `Vence en ${dias}d`;
-              const msgCorto = generarMensajeRenovacionCorto(s, textoDias);
-
-              return (
-                <div
-                  key={s.id}
-                  className="bg-[#111A10] border border-[#233820] rounded-2xl p-4 flex flex-wrap justify-between items-center gap-3"
-                >
-                  <div>
-                    <span className="px-2 py-0.5 text-xs font-bold rounded bg-[#66FF00]/20 text-[#66FF00]">
-                      {s.plataforma}
-                    </span>
-                    <span className="ml-2 text-xs font-bold text-orange-400">{textoDias}</span>
-                    <p className="font-bold text-white text-sm mt-1">
-                      Cliente: {s.nombre_cliente_final || "Sin nombre anotado"} — 📞{" "}
-                      {s.telefono_cliente_final || "Sin número"}
-                    </p>
-                  </div>
-
-                  <div className="flex flex-wrap gap-2">
-                    <button
-                      onClick={() => enviarWhatsappDirecto(s.telefono_cliente_final, msgCorto)}
-                      className="px-3 py-2 bg-[#66FF00] text-black font-extrabold rounded-xl text-xs flex items-center gap-1 cursor-pointer"
-                    >
-                      <Send className="w-3.5 h-3.5" /> Enviar a WhatsApp
-                    </button>
-
-                    <button
-                      onClick={() => {
-                        if (bloqueadoPorDeuda) {
-                          return notificar("⛔ Tienes 3 cuentas sin pagar al Admin.", "error");
-                        }
-                        setSubRenovarRev(s);
-                        setMesesRenovarRev(1);
-                        setDiasRenovarRev(30);
-                        setPrecioBaseRenovarRev(String(obtenerPrecioFijoRevendedor(s.plataforma, 1)));
-                        setPrecioCobradoRenovarRev(String(s.precio_venta_revendedor || ""));
-                      }}
-                      className="px-3.5 py-2 bg-amber-400 text-black font-black rounded-xl text-xs flex items-center gap-1 cursor-pointer"
-                    >
-                      <RefreshCw className="w-3.5 h-3.5" /> Renovar Ahora
-                    </button>
+                  <div className="flex justify-end pt-2 border-t border-[#1E331A]">
+                    {confirmarNoRenuevaRevId === s.id ? (
+                      <div className="flex items-center gap-2">
+                        <span className="text-[11px] text-red-300 font-bold">
+                          ¿Quitar de renovaciones y dejar solo en Directorio?
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => ejecutarNoVaARenovarRevendedor(s)}
+                          className="px-2.5 py-1 bg-red-600 text-white rounded-lg text-xs font-black cursor-pointer"
+                        >
+                          Sí
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setConfirmarNoRenuevaRevId(null)}
+                          className="px-2.5 py-1 bg-gray-800 text-xs rounded-lg cursor-pointer"
+                        >
+                          No
+                        </button>
+                      </div>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => setConfirmarNoRenuevaRevId(s.id)}
+                        className="px-3 py-1 bg-red-950/70 text-red-300 border border-red-800/50 rounded-xl text-xs font-bold flex items-center gap-1 cursor-pointer"
+                      >
+                        <XCircle className="w-3.5 h-3.5" /> No va a renovar
+                      </button>
+                    )}
                   </div>
                 </div>
               );
@@ -1616,7 +1694,7 @@ export default function PortalRevendedor({
         </div>
       )}
 
-      {/* MODAL NUEVA VENTA (SELECCIÓN DE PLATAFORMA + PRECIO FIJO EDITABLE POR DESCUENTO) */}
+      {/* MODAL NUEVA VENTA */}
       {modalNuevaVentaRev && (
         <div className="fixed inset-0 bg-black/85 flex items-center justify-center p-4 z-50 overflow-y-auto">
           <form
@@ -1646,11 +1724,10 @@ export default function PortalRevendedor({
               >
                 {catalogoActivo.map((p) => {
                   const libres = contarCuposLibresPlataforma(p.nombre);
-                  const esInv = p.pidePass === false || p.nombre.toLowerCase().includes("invitaci");
                   const precioRev = obtenerPrecioFijoRevendedor(p.nombre, 1);
                   return (
                     <option key={p.nombre} value={p.nombre}>
-                      {p.nombre} — {libres > 0 ? `🟢 ${libres} cupos` : esInv ? "📩 Invitación" : "0 cupos"} (Fijo Bs {precioRev})
+                      {p.nombre} — {libres > 0 ? `🟢 ${libres} cupos` : "0 cupos"} (Fijo Bs {precioRev})
                     </option>
                   );
                 })}
