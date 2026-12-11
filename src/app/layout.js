@@ -28,7 +28,7 @@ export default function RootLayout({ children }) {
           }}
         />
       </head>
-      <body className="min-h-full flex flex-col" suppressHydrationWarning>
+      <body className="glass-ui min-h-full flex flex-col" suppressHydrationWarning>
         {children}
       </body>
     </html>
