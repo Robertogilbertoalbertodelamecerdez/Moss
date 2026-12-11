@@ -117,6 +117,8 @@ export default function ModuloDirectorio({
   const [clienteNuevoRevDir, setClienteNuevoRevDir] = useState("");
   const [telNuevoRevDir, setTelNuevoRevDir] = useState("");
   const [precioRevDir, setPrecioRevDir] = useState("");
+  // Mantener el mismo comprador (cliente o revendedor) de la cuenta anterior
+  const [mantenerCompradorRevDir, setMantenerCompradorRevDir] = useState(true);
   const [guardandoRevDir, setGuardandoRevDir] = useState(false);
 
   const [subReembolso, setSubReembolso] = useState(null);
@@ -545,9 +547,16 @@ export default function ModuloDirectorio({
     setSubRevenderDir(s);
     setMatrizRevenderDirId(matDefault?.id || "");
     setPerfilRevenderDirId(perfilDefault?.id || "");
-    setClienteNuevoRevDir("");
-    setTelNuevoRevDir("");
-    setPrecioRevDir(String(s.precio_venta || "20"));
+    // Autorrellenar con el cliente anterior (si era de un revendedor, su cliente final)
+    const esDeRevendedor = s.tipo_comprador === "revendedor";
+    setMantenerCompradorRevDir(true);
+    setClienteNuevoRevDir(
+      (esDeRevendedor ? s.nombre_cliente_final : s.nombre_cliente) || ""
+    );
+    setTelNuevoRevDir(
+      (esDeRevendedor ? s.telefono_cliente_final : s.telefono_cliente) || ""
+    );
+    setPrecioRevDir(String(s.precio_venta ?? "20"));
   };
 
   const matricesOrdenadasParaRevenderDir = useMemo(() => {
@@ -574,7 +583,10 @@ export default function ModuloDirectorio({
   const confirmarRevenderDesdeDirectorio = async (e) => {
     e.preventDefault();
     if (!subRevenderDir) return;
-    if (!clienteNuevoRevDir.trim() || !telNuevoRevDir.trim()) {
+    const mantieneRevendedor =
+      mantenerCompradorRevDir && subRevenderDir.tipo_comprador === "revendedor";
+    // Con el mismo revendedor basta con él; si es un cliente directo se piden sus datos
+    if (!mantieneRevendedor && (!clienteNuevoRevDir.trim() || !telNuevoRevDir.trim())) {
       return notificar("Completa nombre y teléfono del nuevo cliente", "error");
     }
 
@@ -617,10 +629,32 @@ export default function ModuloDirectorio({
           .eq("id", slotSel.id);
       }
 
-      await supabase.from("clientes").upsert(
-        [{ telefono: telNuevoRevDir.trim(), nombre: clienteNuevoRevDir.trim() }],
-        { onConflict: "telefono" }
-      );
+      if (telNuevoRevDir.trim() && !mantieneRevendedor) {
+        await supabase.from("clientes").upsert(
+          [{ telefono: telNuevoRevDir.trim(), nombre: clienteNuevoRevDir.trim() }],
+          { onConflict: "telefono" }
+        );
+      }
+
+      // Datos del comprador: el mismo revendedor/cliente de antes, o uno nuevo
+      const datosComprador = mantieneRevendedor
+        ? {
+            tipo_comprador: "revendedor",
+            revendedor_id: subRevenderDir.revendedor_id,
+            nombre_cliente: subRevenderDir.nombre_cliente,
+            telefono_cliente: subRevenderDir.telefono_cliente,
+            nombre_cliente_final: clienteNuevoRevDir.trim() || subRevenderDir.nombre_cliente_final || null,
+            telefono_cliente_final: telNuevoRevDir.trim() || subRevenderDir.telefono_cliente_final || null
+          }
+        : {
+            tipo_comprador:
+              mantenerCompradorRevDir && subRevenderDir.tipo_comprador === "subadmin" ? "subadmin" : "cliente",
+            telefono_cliente: telNuevoRevDir.trim(),
+            nombre_cliente: clienteNuevoRevDir.trim()
+          };
+      const nombreCompradorMostrado = mantieneRevendedor
+        ? `${subRevenderDir.nombre_cliente}${clienteNuevoRevDir.trim() ? ` (${clienteNuevoRevDir.trim()})` : ""}`
+        : clienteNuevoRevDir.trim();
 
       const correoFinal = matSel ? matSel.correo : subRevenderDir.correo_cuenta;
       const passFinal = matSel ? matSel.password || "" : subRevenderDir.password_cuenta || "";
@@ -632,9 +666,7 @@ export default function ModuloDirectorio({
         .insert([
           {
             admin_propietario: subRevenderDir.admin_propietario || adminKeyActual,
-            tipo_comprador: "cliente",
-            telefono_cliente: telNuevoRevDir.trim(),
-            nombre_cliente: clienteNuevoRevDir.trim(),
+            ...datosComprador,
             plataforma: subRevenderDir.plataforma,
             tipo_cuenta: subRevenderDir.tipo_cuenta || "1 Dispositivo",
             origen: matSel ? "revendida" : subRevenderDir.origen || "proveedor",
@@ -662,20 +694,23 @@ export default function ModuloDirectorio({
 
       if (errSub) throw errSub;
 
-      await supabase.from("movimientos_yolo").insert([
-        {
-          admin_propietario: subRevenderDir.admin_propietario || adminKeyActual,
-          tipo: "Ingreso Venta",
-          monto: Math.abs(montoCob),
-          afecta_ganancia_neta: true,
-          descripcion: `Reventa ${subRevenderDir.plataforma} (${perfilFinal}) a ${clienteNuevoRevDir.trim()}`,
-          referencia_id: nuevaSub.id
-        }
-      ]);
+      // Si es un reemplazo sin cobro (Bs 0) no se registra ingreso en el banco
+      if (montoCob !== 0) {
+        await supabase.from("movimientos_yolo").insert([
+          {
+            admin_propietario: subRevenderDir.admin_propietario || adminKeyActual,
+            tipo: "Ingreso Venta",
+            monto: Math.abs(montoCob),
+            afecta_ganancia_neta: true,
+            descripcion: `Reventa ${subRevenderDir.plataforma} (${perfilFinal}) a ${nombreCompradorMostrado}`,
+            referencia_id: nuevaSub.id
+          }
+        ]);
+      }
 
       setSubRevenderDir(null);
       await recargarTodo();
-      notificar(`¡Revendida a ${clienteNuevoRevDir.trim()} conservando corte ${formatearFechaDMA(fechaCorteConservada)}!`);
+      notificar(`¡Revendida a ${nombreCompradorMostrado} conservando corte ${formatearFechaDMA(fechaCorteConservada)}!`);
       if (nuevaSub) abrirMensajeDeSuscripcion(nuevaSub);
     } catch (err) {
       notificar("Error al revender: " + err.message, "error");
@@ -1504,9 +1539,42 @@ export default function ModuloDirectorio({
               </>
             )}
 
+            {(subRevenderDir.tipo_comprador === "revendedor" || subRevenderDir.nombre_cliente) && (
+              <label className="flex items-start gap-2.5 p-3 rounded-xl bg-purple-950/30 border border-purple-500/30 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={mantenerCompradorRevDir}
+                  onChange={(e) => {
+                    const mantener = e.target.checked;
+                    setMantenerCompradorRevDir(mantener);
+                    const esRev = subRevenderDir.tipo_comprador === "revendedor";
+                    setClienteNuevoRevDir(
+                      mantener ? (esRev ? subRevenderDir.nombre_cliente_final : subRevenderDir.nombre_cliente) || "" : ""
+                    );
+                    setTelNuevoRevDir(
+                      mantener ? (esRev ? subRevenderDir.telefono_cliente_final : subRevenderDir.telefono_cliente) || "" : ""
+                    );
+                  }}
+                  className="mt-0.5 accent-[#66FF00]"
+                />
+                <span className="text-xs text-gray-200 leading-relaxed">
+                  Mantener el mismo comprador
+                  <span className="block text-[11px] text-gray-400">
+                    {subRevenderDir.tipo_comprador === "revendedor"
+                      ? `🤝 Revendedor: ${subRevenderDir.nombre_cliente || "—"} · ${subRevenderDir.telefono_cliente || ""}`
+                      : `👤 Cliente: ${subRevenderDir.nombre_cliente || "—"} · ${subRevenderDir.telefono_cliente || ""}`}
+                  </span>
+                </span>
+              </label>
+            )}
+
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
               <div>
-                <label className="text-xs text-gray-400">Nombre Nuevo Cliente *</label>
+                <label className="text-xs text-gray-400">
+                  {mantenerCompradorRevDir && subRevenderDir.tipo_comprador === "revendedor"
+                    ? "Cliente final del revendedor"
+                    : "Nombre Nuevo Cliente *"}
+                </label>
                 <input
                   type="text"
                   value={clienteNuevoRevDir}
@@ -1515,7 +1583,11 @@ export default function ModuloDirectorio({
                 />
               </div>
               <div>
-                <label className="text-xs text-gray-400">Teléfono Nuevo Cliente *</label>
+                <label className="text-xs text-gray-400">
+                  {mantenerCompradorRevDir && subRevenderDir.tipo_comprador === "revendedor"
+                    ? "Teléfono del cliente final"
+                    : "Teléfono Nuevo Cliente *"}
+                </label>
                 <input
                   type="text"
                   value={telNuevoRevDir}
