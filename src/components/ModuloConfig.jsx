@@ -1,5 +1,5 @@
 "use client";
-import React, { useState, useRef } from "react";
+import React, { useState, useRef, useMemo } from "react";
 import { supabase, PLATAFORMAS, formatearFechaDMA, extraerFechaLocalISO } from "@/config";
 import {
   Download,
@@ -23,8 +23,14 @@ import {
   History,
   ChevronDown,
   ChevronUp,
-  Phone
+  Phone,
+  RefreshCw
 } from "lucide-react";
+
+const esNoRenovablePorDefecto = (nombrePlat = "") => {
+  const p = String(nombrePlat || "").toLowerCase();
+  return p.includes("chat") || p.includes("gpt") || p.includes("prime") || p.includes("amazon");
+};
 
 export default function ModuloConfig({
   esSuperAdmin = true,
@@ -74,6 +80,7 @@ export default function ModuloConfig({
 
   const [nuevaPlatNombre, setNuevaPlatNombre] = useState("");
   const [esPorInvitacion, setEsPorInvitacion] = useState(false);
+  const [nuevaPlatRenovable, setNuevaPlatRenovable] = useState(true);
   const [nuevaPlatCupos, setNuevaPlatCupos] = useState(5);
   const [nuevaPlatPrecioCli, setNuevaPlatPrecioCli] = useState(20);
   const [nuevaPlatPrecioRev, setNuevaPlatPrecioRev] = useState(10);
@@ -100,6 +107,11 @@ export default function ModuloConfig({
   const [userSubAdm, setUserSubAdm] = useState("");
   const [pinSubAdm, setPinSubAdm] = useState("1234");
   const [editSubAdm, setEditSubAdm] = useState(null);
+
+  const obtenerEstadoRenovablePlat = (p) => {
+    if (typeof p?.renovable === "boolean") return p.renovable;
+    return !esNoRenovablePorDefecto(p?.nombre);
+  };
 
   const esCuentaDeSubAdminVinculadaAMateus = (s) => {
     if ((s.admin_propietario || "admin") === "admin") return false;
@@ -128,7 +140,6 @@ export default function ModuloConfig({
     );
   };
 
-  // Marcar PAGADA o PENDIENTE una cuenta individual que sacó Marcus al fíe
   const togglePagadoCuentaIndividualFie = async (cuenta) => {
     const nuevoPagado = cuenta.pagado_al_admin !== true;
     const montoCuenta = Math.abs(Number(cuenta.costo_proveedor || 0));
@@ -269,7 +280,8 @@ export default function ModuloConfig({
           tiene_extra_2020: limpio.toLowerCase().includes("netflix"),
           pide_pass: esPorInvitacion ? false : nuevaPlatPidePass,
           pide_perfil: esPorInvitacion ? false : nuevaPlatPidePerfil,
-          pide_pin: esPorInvitacion ? false : nuevaPlatPidePin
+          pide_pin: esPorInvitacion ? false : nuevaPlatPidePin,
+          renovable: Boolean(nuevaPlatRenovable)
         }
       ],
       { onConflict: "nombre" }
@@ -291,7 +303,8 @@ export default function ModuloConfig({
       precioSubAdmin: p.precioSubAdmin ?? p.precioRevendedor ?? 10,
       pidePass: p.pidePass !== false,
       pidePerfil: p.pidePerfil !== false,
-      pidePin: p.pidePin !== false
+      pidePin: p.pidePin !== false,
+      renovable: obtenerEstadoRenovablePlat(p)
     });
   };
 
@@ -307,7 +320,8 @@ export default function ModuloConfig({
       precio_subadmin: Number(platEditando.precioSubAdmin ?? platEditando.precioRevendedor ?? 0),
       pide_pass: Boolean(platEditando.pidePass),
       pide_perfil: platEditando.pidePass ? Boolean(platEditando.pidePerfil) : false,
-      pide_pin: platEditando.pidePass ? Boolean(platEditando.pidePin) : false
+      pide_pin: platEditando.pidePass ? Boolean(platEditando.pidePin) : false,
+      renovable: Boolean(platEditando.renovable)
     };
 
     if (
@@ -325,6 +339,32 @@ export default function ModuloConfig({
     setPlatEditando(null);
     await recargarTodo();
     notificar(`¡${payload.nombre} guardada!`);
+  };
+
+  const toggleRenovableDirectoEnLista = async (p, idx) => {
+    const actual = obtenerEstadoRenovablePlat(p);
+    const siguiente = !actual;
+    const payload = {
+      nombre: p.nombre,
+      orden: Number(p.orden ?? idx + 1),
+      perfiles_default: Number(p.perfilesDefault ?? 5),
+      tiene_extra_2020: Boolean(p.tieneExtra2020),
+      precio_cliente: Number(p.precioCliente ?? 20),
+      precio_revendedor: Number(p.precioRevendedor ?? 10),
+      precio_subadmin: Number(p.precioSubAdmin ?? p.precioRevendedor ?? 10),
+      pide_pass: p.pidePass !== false,
+      pide_perfil: p.pidePerfil !== false,
+      pide_pin: p.pidePin !== false,
+      renovable: siguiente
+    };
+    const { error } = await supabase.from("plataformas").upsert([payload], { onConflict: "nombre" });
+    if (error) return notificar("Error: " + error.message, "error");
+    await recargarTodo();
+    notificar(
+      siguiente
+        ? `🔄 ${p.nombre} marcada como Renovable`
+        : `🚫 ${p.nombre} marcada como No Renovable`
+    );
   };
 
   const moverOrdenPlataforma = async (indexActual, direccion) => {
@@ -345,7 +385,8 @@ export default function ModuloConfig({
       precio_subadmin: Number(p.precioSubAdmin ?? p.precioRevendedor ?? 10),
       pide_pass: p.pidePass !== false,
       pide_perfil: p.pidePerfil !== false,
-      pide_pin: p.pidePin !== false
+      pide_pin: p.pidePin !== false,
+      renovable: obtenerEstadoRenovablePlat(p)
     }));
 
     await supabase.from("plataformas").upsert(payloads, { onConflict: "nombre" });
@@ -552,8 +593,7 @@ export default function ModuloConfig({
     );
   });
 
-  // Agrupa pagos/abonos de Marcus por día para poder expandir con flecha ▼ / ▲ cuando hubo varios en un mismo día
-  const pagosAgrupadosPorDia = React.useMemo(() => {
+  const pagosAgrupadosPorDia = useMemo(() => {
     if (!subAdminHistorialFie) return [];
     const pagos = obtenerPagosFieDeSubAdmin(subAdminHistorialFie.id);
     const mapa = {};
@@ -568,7 +608,6 @@ export default function ModuloConfig({
 
   return (
     <div className="space-y-6">
-      {/* SI ES SUB-ADMIN (MARCUS): PERMITIR CAMBIAR SU NÚMERO DE SOPORTE */}
       {!esSuperAdmin && (
         <div className="bg-[#111A10] border-2 border-amber-400/70 rounded-2xl p-5 space-y-2">
           <h3 className="font-black text-amber-300 text-xs flex items-center gap-2">
@@ -599,7 +638,7 @@ export default function ModuloConfig({
             <h3 className="font-black text-white text-sm flex items-center gap-2">
               <Tv className="w-4 h-4 text-[#66FF00]" /> Catálogo ({plataformasList.length})
             </h3>
-            <p className="text-[11px] text-gray-400 mt-0.5">Precios Cliente, Rev. y Marcus</p>
+            <p className="text-[11px] text-gray-400 mt-0.5">Precios y estado Renovable</p>
           </div>
           <button onClick={() => setModalPlataformas(true)} className="px-3.5 py-2 bg-[#66FF00] text-black font-black rounded-xl text-xs cursor-pointer">
             Abrir
@@ -898,7 +937,7 @@ export default function ModuloConfig({
         </div>
       )}
 
-      {/* MODAL DETALLE CUENTAS AL FÍE (MARCAR PAGADA CADA CUENTA + EDITAR PRECIO + FLECHA EXPANDIR PAGOS POR DÍA) */}
+      {/* MODAL DETALLE CUENTAS AL FÍE */}
       {subAdminHistorialFie && (
         <div className="fixed inset-0 bg-black/90 flex items-center justify-center p-4 z-[60] overflow-y-auto">
           <div className="bg-[#111A10] border-2 border-amber-400 rounded-3xl p-6 max-w-2xl w-full space-y-4 max-h-[90vh] overflow-y-auto">
@@ -999,7 +1038,6 @@ export default function ModuloConfig({
               )}
             </div>
 
-            {/* HISTORIAL DE PAGOS / ABONOS AGRUPADO POR DÍA CON FLECHA PARA EXPANDIR */}
             {pagosAgrupadosPorDia.length > 0 && (
               <div className="space-y-2 pt-3 border-t border-[#233820]">
                 <h4 className="text-xs font-black uppercase text-cyan-300">
@@ -1068,14 +1106,14 @@ export default function ModuloConfig({
         </div>
       )}
 
-      {/* MODAL PLATAFORMAS */}
+      {/* MODAL PLATAFORMAS (CON INTERRUPTOR RENOVABLE: SÍ / NO) */}
       {modalPlataformas && (
         <div className="fixed inset-0 bg-black/85 flex items-center justify-center p-4 z-50 overflow-y-auto">
           <div className="bg-[#111A10] border-2 border-[#66FF00] rounded-3xl p-6 max-w-3xl w-full space-y-4 max-h-[92vh] overflow-y-auto">
             <div className="flex justify-between items-center border-b border-[#233820] pb-3">
               <div>
                 <h3 className="font-black text-[#66FF00] text-base">
-                  Catálogo de Plataformas y Precios Fijos ({plataformasList.length})
+                  Catálogo de Plataformas, Precios y Renovables ({plataformasList.length})
                 </h3>
               </div>
               <button onClick={() => setModalPlataformas(false)} className="text-gray-400 hover:text-white">
@@ -1084,7 +1122,7 @@ export default function ModuloConfig({
             </div>
 
             <form onSubmit={agregarNuevaPlataforma} className="bg-[#070B06] border border-[#233820] rounded-2xl p-3.5 space-y-3">
-              <div className="grid grid-cols-2 gap-2">
+              <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
                 <button
                   type="button"
                   onClick={() => seleccionarModoInvitacionCrear(false)}
@@ -1103,6 +1141,18 @@ export default function ModuloConfig({
                 >
                   <MailCheck className="w-3.5 h-3.5 inline mr-1" /> Por Invitación
                 </button>
+                <button
+                  type="button"
+                  onClick={() => setNuevaPlatRenovable(!nuevaPlatRenovable)}
+                  className={`col-span-2 sm:col-span-1 py-2 px-3 rounded-xl text-xs font-black border flex items-center justify-center gap-1.5 cursor-pointer ${
+                    nuevaPlatRenovable
+                      ? "bg-emerald-500/20 text-emerald-300 border-emerald-400"
+                      : "bg-rose-950/60 text-rose-300 border-rose-500"
+                  }`}
+                >
+                  <RefreshCw className="w-3.5 h-3.5" />
+                  {nuevaPlatRenovable ? "Renovable: SÍ" : "Renovable: NO"}
+                </button>
               </div>
 
               <div className="grid grid-cols-2 sm:grid-cols-6 gap-2">
@@ -1110,7 +1160,13 @@ export default function ModuloConfig({
                   type="text"
                   placeholder="Nombre de la App *"
                   value={nuevaPlatNombre}
-                  onChange={(e) => setNuevaPlatNombre(e.target.value)}
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    setNuevaPlatNombre(val);
+                    if (esNoRenovablePorDefecto(val)) {
+                      setNuevaPlatRenovable(false);
+                    }
+                  }}
                   className="col-span-2 bg-[#111A10] border border-[#2A4226] rounded-xl p-2 text-xs text-white"
                 />
                 <input
@@ -1188,6 +1244,7 @@ export default function ModuloConfig({
                   return null;
                 }
                 const estaEditandoEsta = platEditando && platEditando.nombreOriginal === p.nombre;
+                const esRenovableEsta = obtenerEstadoRenovablePlat(p);
 
                 return (
                   <div
@@ -1250,21 +1307,38 @@ export default function ModuloConfig({
                           </div>
                         </div>
 
-                        <div className="flex justify-end gap-2 pt-1">
+                        <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
                           <button
                             type="button"
-                            onClick={() => setPlatEditando(null)}
-                            className="px-3.5 py-1.5 bg-gray-800 text-white rounded-xl font-bold cursor-pointer"
+                            onClick={() =>
+                              setPlatEditando({ ...platEditando, renovable: !platEditando.renovable })
+                            }
+                            className={`px-3.5 py-1.5 rounded-xl font-black border flex items-center gap-1.5 cursor-pointer ${
+                              platEditando.renovable
+                                ? "bg-emerald-500 text-black border-emerald-300"
+                                : "bg-rose-950 text-rose-200 border-rose-500"
+                            }`}
                           >
-                            Cancelar
+                            <RefreshCw className="w-3.5 h-3.5" />
+                            {platEditando.renovable ? "Renovable: SÍ" : "Renovable: NO"}
                           </button>
-                          <button
-                            type="button"
-                            onClick={guardarEdicionPlataforma}
-                            className="px-4 py-1.5 bg-[#66FF00] text-black rounded-xl font-black flex items-center gap-1 cursor-pointer"
-                          >
-                            <Check className="w-4 h-4" /> Guardar Cambios
-                          </button>
+
+                          <div className="flex gap-2">
+                            <button
+                              type="button"
+                              onClick={() => setPlatEditando(null)}
+                              className="px-3.5 py-1.5 bg-gray-800 text-white rounded-xl font-bold cursor-pointer"
+                            >
+                              Cancelar
+                            </button>
+                            <button
+                              type="button"
+                              onClick={guardarEdicionPlataforma}
+                              className="px-4 py-1.5 bg-[#66FF00] text-black rounded-xl font-black flex items-center gap-1 cursor-pointer"
+                            >
+                              <Check className="w-4 h-4" /> Guardar Cambios
+                            </button>
+                          </div>
                         </div>
                       </div>
                     ) : (
@@ -1295,6 +1369,18 @@ export default function ModuloConfig({
                         </div>
 
                         <div className="flex flex-wrap items-center gap-2">
+                          <button
+                            type="button"
+                            onClick={() => toggleRenovableDirectoEnLista(p, idx)}
+                            className={`px-2.5 py-1 rounded-xl text-[11px] font-black border cursor-pointer ${
+                              esRenovableEsta
+                                ? "bg-emerald-950/60 text-emerald-300 border-emerald-500/50"
+                                : "bg-rose-950/70 text-rose-300 border-rose-500/60"
+                            }`}
+                          >
+                            {esRenovableEsta ? "✓ Renovable" : "✕ No Renovable"}
+                          </button>
+
                           <span className="px-2 py-1 rounded-lg bg-[#122210] border border-[#66FF00]/40 text-[#66FF00] font-bold">
                             Cliente: Bs {p.precioCliente ?? 20}
                           </span>
