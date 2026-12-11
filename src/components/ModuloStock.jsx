@@ -2907,6 +2907,98 @@ export default function ModuloStock({
         </div>
       )}
 
+      {/* MODAL HISTORIAL DE LA MATRIZ */}
+      {matrizHistorialModal && (
+        <div className="fixed inset-0 bg-black/85 flex items-center justify-center p-4 z-50">
+          <div className="bg-panel border border-cyan-500/50 rounded-2xl shadow-2xl shadow-black/50 p-6 max-w-lg w-full space-y-4 animate-modal">
+            <div className="flex justify-between items-center border-b border-edge-soft pb-2">
+              <h3 className="font-bold text-cyan-300 text-base">
+                📜 Historial de la Matriz ({matrizHistorialModal.correo})
+              </h3>
+              <button type="button" onClick={() => setMatrizHistorialModal(null)} className="text-gray-400">
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+            <div className="space-y-2 max-h-72 overflow-y-auto text-xs">
+              {(revocadosLocalesMatriz[matrizHistorialModal.id] || []).length === 0 ? (
+                <p className="text-gray-500 text-center py-6">
+                  Aún no hay perfiles revocados enviados al historial de esta matriz.
+                </p>
+              ) : (
+                (revocadosLocalesMatriz[matrizHistorialModal.id] || []).map((item, i) => (
+                  <div key={i} className="bg-well border border-edge-soft rounded-xl p-3 flex justify-between items-center">
+                    <div>
+                      <p className="font-bold text-white">
+                        {item.cliente} ({item.telefono}) · {item.perfil}
+                      </p>
+                      <p className="text-[11px] text-gray-400 font-mono">{item.correo}</p>
+                    </div>
+                    <span className="px-2 py-0.5 rounded bg-red-950 text-red-300 font-bold text-[11px]">
+                      Revocado · {item.fecha}
+                    </span>
+                  </div>
+                ))
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* MODAL NOTAS / 2FA DE LA MATRIZ */}
+      {matrizNotasModal && (
+        <div className="fixed inset-0 bg-black/85 flex items-center justify-center p-4 z-50">
+          <div className="bg-panel border border-cyan-500/50 rounded-2xl shadow-2xl shadow-black/50 p-6 max-w-md w-full space-y-4 animate-modal">
+            <div className="flex justify-between items-center border-b border-edge-soft pb-2">
+              <div>
+                <h3 className="font-bold text-cyan-300 text-base flex items-center gap-2">
+                  <FileText className="w-5 h-5" /> Notas & Código 2FA ({matrizNotasModal.plataforma})
+                </h3>
+                <p className="text-[11px] text-gray-400 font-mono">{matrizNotasModal.correo}</p>
+              </div>
+              <button type="button" onClick={() => setMatrizNotasModal(null)} className="text-gray-400 hover:text-white">
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <textarea
+              rows={6}
+              autoFocus
+              placeholder="Escribe o pega aquí el Código 2FA, link https://2fa.live o cualquier nota de la matriz..."
+              value={textoNotasEditModal}
+              onChange={(e) => setTextoNotasEditModal(e.target.value)}
+              className="w-full bg-well border border-cyan-500/50 focus:border-cyan-400 outline-none rounded-2xl p-3 text-xs text-white font-mono"
+            />
+
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  navigator.clipboard.writeText(textoNotasEditModal || "");
+                  notificar("¡Notas / Código 2FA copiado al portapapeles!");
+                }}
+                className="py-2.5 bg-cyan-400 hover:bg-cyan-300 text-black font-bold rounded-xl text-xs flex items-center justify-center gap-1.5 cursor-pointer"
+              >
+                <Copy className="w-4 h-4" /> Copiar Nota / 2FA
+              </button>
+
+              <button
+                type="button"
+                onClick={() => window.open("https://2fa.live", "_blank", "noopener,noreferrer")}
+                className="py-2.5 bg-raised text-accent border border-accent/50 font-semibold rounded-xl text-xs flex items-center justify-center gap-1.5 cursor-pointer"
+              >
+                <ExternalLink className="w-4 h-4" /> Abrir 2fa.live
+              </button>
+            </div>
+
+            <button
+              type="button"
+              onClick={guardarNotasRapidasMatriz}
+              className="w-full py-2.5 bg-accent text-black font-bold rounded-xl text-xs cursor-pointer"
+            >
+              Guardar Cambios en la Nota
+            </button>
+          </div>
+
       {/* MODAL REEMPLAZAR MATRIZ COMPLETA (INCLUYE OPCIÓN REVENDIDA) */}
       {matrizReemplazarCompleta && (
         <div className="fixed inset-0 bg-black/85 flex items-center justify-center p-4 z-50">
