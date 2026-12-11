@@ -85,6 +85,9 @@ export default function ModuloStock({
   const [modalNuevoProv, setModalNuevoProv] = useState(false);
   const [matrizEditar, setMatrizEditar] = useState(null);
 
+  // Modal emergente de Calendario de 30 Días (solo se abre al tocar el botón Calendario)
+  const [modalCalendarioAbierto, setModalCalendarioAbierto] = useState(false);
+
   const [matricesExpandidas, setMatricesExpandidas] = useState({});
   const [matricesHabilitadasRev, setMatricesHabilitadasRev] = useState({});
   const [porRevocarPorMatriz, setPorRevocarPorMatriz] = useState({});
@@ -98,10 +101,8 @@ export default function ModuloStock({
   const [diasRenovarMatriz, setDiasRenovarMatriz] = useState(30);
   const [costoRenovarMatriz, setCostoRenovarMatriz] = useState("");
 
-  const [diaConfirmarRenovModal, setDiaConfirmarRenovModal] = useState(null);
   const [ultimaRenovacionDeshacer, setUltimaRenovacionDeshacer] = useState(null);
 
-  // Historial persistente de renovaciones de matrices para consultar y anular errores
   const [historialRenovacionesMatrices, setHistorialRenovacionesMatrices] = useState([]);
   const [modalHistorialRenovGeneral, setModalHistorialRenovGeneral] = useState(false);
   const [filtroSoloHoyHistRenov, setFiltroSoloHoyHistRenov] = useState(true);
@@ -1141,72 +1142,62 @@ export default function ModuloStock({
     notificar(`Matriz renovada +${diasSumar} días (Nuevo corte: ${formatearFechaDMA(nuevaCorteStr)})`);
   };
 
-  const confirmarRenovarTodasLasMatricesDelDia = async () => {
-    if (!diaConfirmarRenovModal) return;
-    const diaGrupo = diaConfirmarRenovModal;
-    const respaldoRegistros = [];
+  // Renueva UNA sola matriz desde el modal del calendario
+  const renovarUnaMatrizDesdeCalendario = async (m) => {
     const hoyRenov = obtenerHoyBoliviaISO();
+    const fechaAnterior = extraerFechaLocalISO(m.fecha_corte_matriz) || hoyRenov;
+    const nuevaCorteStr = sumarDiasISO(fechaAnterior, 30);
+    const costoM = Number(m.costo_total || 0);
 
-    for (const m of diaGrupo.matrices) {
-      const fechaAnterior = extraerFechaLocalISO(m.fecha_corte_matriz) || hoyRenov;
-      const nuevaCorteStr = sumarDiasISO(fechaAnterior, 30);
-      const costoM = Number(m.costo_total || 0);
+    await supabase
+      .from("matrices_stock")
+      .update({ fecha_corte_matriz: nuevaCorteStr, estado: "Activa" })
+      .eq("id", m.id);
 
-      await supabase
-        .from("matrices_stock")
-        .update({ fecha_corte_matriz: nuevaCorteStr, estado: "Activa" })
-        .eq("id", m.id);
-
-      let movIdCreado = null;
-      if (costoM > 0) {
-        const { data: movData } = await supabase
-          .from("movimientos_yolo")
-          .insert([
-            {
-              admin_propietario: m.admin_propietario || adminKeyActual,
-              tipo: "Costo Matriz",
-              monto: -Math.abs(costoM),
-              afecta_ganancia_neta: true,
-              descripcion: `Renovación día ${formatearFechaDMA(diaGrupo.fecha)} - ${m.plataforma} (${m.correo})`,
-              referencia_id: m.id
-            }
-          ])
-          .select()
-          .single();
-        movIdCreado = movData?.id || null;
-      }
-
-      respaldoRegistros.push({
-        id: `ren_${Date.now()}_${m.id}`,
-        fechaRenovacion: hoyRenov,
-        hora: new Date().toLocaleTimeString("es-BO", { hour: "2-digit", minute: "2-digit" }),
-        matrizId: m.id,
-        plataforma: m.plataforma,
-        correo: m.correo,
-        fechaAnterior,
-        nuevaCorte: nuevaCorteStr,
-        estadoAnterior: m.estado || "Activa",
-        costo: costoM,
-        movimientoId: movIdCreado,
-        anulada: false
-      });
+    let movIdCreado = null;
+    if (costoM > 0) {
+      const { data: movData } = await supabase
+        .from("movimientos_yolo")
+        .insert([
+          {
+            admin_propietario: m.admin_propietario || adminKeyActual,
+            tipo: "Costo Matriz",
+            monto: -Math.abs(costoM),
+            afecta_ganancia_neta: true,
+            descripcion: `Renovación ${m.plataforma} (${m.correo}) +30d`,
+            referencia_id: m.id
+          }
+        ])
+        .select()
+        .single();
+      movIdCreado = movData?.id || null;
     }
 
-    guardarHistorialRenovacionesStorage([...respaldoRegistros, ...historialRenovacionesMatrices]);
+    const registro = {
+      id: `ren_${Date.now()}_${m.id}`,
+      fechaRenovacion: hoyRenov,
+      hora: new Date().toLocaleTimeString("es-BO", { hour: "2-digit", minute: "2-digit" }),
+      matrizId: m.id,
+      plataforma: m.plataforma,
+      correo: m.correo,
+      fechaAnterior,
+      nuevaCorte: nuevaCorteStr,
+      estadoAnterior: m.estado || "Activa",
+      costo: costoM,
+      movimientoId: movIdCreado,
+      anulada: false
+    };
 
+    guardarHistorialRenovacionesStorage([registro, ...historialRenovacionesMatrices]);
     setUltimaRenovacionDeshacer({
-      etiqueta: `${diaGrupo.matrices.length} matriz(ces) del ${formatearFechaDMA(diaGrupo.fecha)}`,
-      registros: respaldoRegistros
+      etiqueta: `${m.plataforma} (${m.correo})`,
+      registros: [registro]
     });
 
-    setDiaConfirmarRenovModal(null);
     await recargarTodo();
-    notificar(
-      `✓ Renovadas ${diaGrupo.matrices.length} matriz(ces) del ${formatearFechaDMA(diaGrupo.fecha)} por Bs ${diaGrupo.totalRenovar.toFixed(2)}`
-    );
+    notificar(`✓ Renovada ${m.correo} +30d (Nuevo corte: ${formatearFechaDMA(nuevaCorteStr)})`);
   };
 
-  // Anular una renovación individual desde el Historial de Renovaciones (restaura su fecha anterior y borra el gasto)
   const anularRenovacionDesdeHistorial = async (item) => {
     await supabase
       .from("matrices_stock")
@@ -1299,6 +1290,11 @@ export default function ModuloStock({
     }
     return diasArr;
   }, [matricesNoVencidasLista]);
+
+  const diaSeleccionadoCalendarioObj = useMemo(() => {
+    if (!filtroFechaCalendario) return null;
+    return calendario30Dias.find((d) => d.fecha === filtroFechaCalendario) || null;
+  }, [calendario30Dias, filtroFechaCalendario]);
 
   const matricesPorVencerLista = matricesNoVencidasLista
     .filter((m) => calcularDiasRestantes(m.fecha_corte_matriz) <= 3)
@@ -1445,6 +1441,15 @@ export default function ModuloStock({
             </button>
           ))}
 
+          {/* BOTÓN CALENDARIO (ABRE EL MODAL DE 30 DÍAS PARA RENOVAR UNA POR UNA) */}
+          <button
+            type="button"
+            onClick={() => setModalCalendarioAbierto(true)}
+            className="px-3.5 py-1.5 rounded-xl text-xs font-extrabold border bg-[#142412] hover:bg-[#66FF00] text-[#66FF00] hover:text-black border-[#66FF00]/60 flex items-center gap-1.5 cursor-pointer"
+          >
+            <Calendar className="w-3.5 h-3.5" /> Calendario
+          </button>
+
           <button
             type="button"
             onClick={() => setEstadoVistaMatriz(estadoVistaMatriz === "por_vencer" ? "activas" : "por_vencer")}
@@ -1457,7 +1462,6 @@ export default function ModuloStock({
             ⏳ Por vencer ≤ 3d ({matricesPorVencerLista.length})
           </button>
 
-          {/* BOTÓN PARA VER HISTORIAL DE RENOVACIONES Y ANULAR ERRORES */}
           <button
             type="button"
             onClick={() => {
@@ -1525,77 +1529,18 @@ export default function ModuloStock({
         </div>
       )}
 
-      {estadoVistaMatriz !== "historial_vencidas" && estadoVistaMatriz !== "papelera" && (
-        <div className="bg-[#111A10] border border-[#233820] rounded-2xl p-4 space-y-3">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <h3 className="text-xs font-black uppercase text-[#66FF00] flex items-center gap-1.5">
-              <Calendar className="w-4 h-4" /> Calendario de 30 Días — Vencimientos y Costo a Renovar por Día
-            </h3>
-            {filtroFechaCalendario && (
-              <button
-                type="button"
-                onClick={() => setFiltroFechaCalendario("")}
-                className="px-2.5 py-1 bg-[#1A2B18] text-[#66FF00] rounded-lg text-[11px] font-bold cursor-pointer"
-              >
-                Ver todos los días ✕
-              </button>
-            )}
-          </div>
-
-          <div className="grid grid-cols-2 sm:grid-cols-5 md:grid-cols-6 lg:grid-cols-10 gap-2 max-h-72 overflow-y-auto pr-1">
-            {calendario30Dias.map((diaItem) => {
-              const cant = diaItem.matrices.length;
-              const seleccionado = filtroFechaCalendario === diaItem.fecha;
-              const urgente = cant > 0 && diaItem.diasRestantes <= 3;
-
-              return (
-                <div
-                  key={diaItem.fecha}
-                  className={`rounded-xl border p-2 flex flex-col justify-between gap-1.5 text-[11px] transition ${
-                    seleccionado
-                      ? "bg-[#172C14] border-2 border-[#66FF00]"
-                      : urgente
-                      ? "bg-orange-950/35 border-orange-400/80"
-                      : cant > 0
-                      ? "bg-[#0D180C] border-[#2E4C29]"
-                      : "bg-[#070B06] border-[#162414] opacity-75"
-                  }`}
-                >
-                  <div
-                    onClick={() =>
-                      cant > 0 && setFiltroFechaCalendario(seleccionado ? "" : diaItem.fecha)
-                    }
-                    className={cant > 0 ? "cursor-pointer space-y-0.5" : "space-y-0.5"}
-                  >
-                    <div className="flex items-center justify-between">
-                      <span className="text-[10px] font-black text-gray-400">D{diaItem.diaNum}</span>
-                      <span className="font-mono font-bold text-white text-[10px]">
-                        {formatearFechaDMA(diaItem.fecha).slice(0, 5)}
-                      </span>
-                    </div>
-
-                    <p className={`text-[10px] font-bold ${cant > 0 ? "text-amber-300" : "text-gray-600"}`}>
-                      {cant > 0 ? `${cant} mat.` : "0 mat."}
-                    </p>
-
-                    <p className={`text-[11px] font-black ${cant > 0 ? "text-[#66FF00]" : "text-gray-600"}`}>
-                      Bs {diaItem.totalRenovar.toFixed(0)}
-                    </p>
-                  </div>
-
-                  {cant > 0 && (
-                    <button
-                      type="button"
-                      onClick={() => setDiaConfirmarRenovModal(diaItem)}
-                      className="w-full py-1 bg-[#66FF00] hover:bg-[#52cc00] text-black font-black rounded-lg text-[10px] cursor-pointer"
-                    >
-                      Renovar
-                    </button>
-                  )}
-                </div>
-              );
-            })}
-          </div>
+      {filtroFechaCalendario && (
+        <div className="bg-[#142412] border border-[#66FF00]/60 rounded-2xl px-4 py-2.5 flex items-center justify-between text-xs">
+          <span className="text-gray-200">
+            Filtrando matrices que vencen el <b className="text-[#66FF00]">{formatearFechaDMA(filtroFechaCalendario)}</b>
+          </span>
+          <button
+            type="button"
+            onClick={() => setFiltroFechaCalendario("")}
+            className="px-2.5 py-1 bg-[#070B06] text-[#66FF00] rounded-lg font-bold cursor-pointer"
+          >
+            Quitar filtro ✕
+          </button>
         </div>
       )}
 
@@ -1643,9 +1588,7 @@ export default function ModuloStock({
               : `Matrices por Categoría (${matricesActivas.length})`}
           </h2>
           <p className="text-xs text-gray-300">
-            {estadoVistaMatriz === "historial_vencidas"
-              ? "Matrices vencidas archivadas aquí para no estorbar en el calendario de 30 días."
-              : "Organizadas por categoría; las que vencen en 3 días o menos alumbran en naranja y van arriba."}
+            Organizadas por categoría; las que vencen en 3 días o menos alumbran en naranja y van arriba.
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
@@ -2147,7 +2090,124 @@ export default function ModuloStock({
         ))}
       </div>
 
-      {/* MODAL HISTORIAL DE RENOVACIONES (MUESTRA QUÉ CORREOS SE RENOVARON HOY Y SU FECHA ANTERIOR PARA ANULAR) */}
+      {/* MODAL CALENDARIO DE 30 DÍAS (RENOVAR UNA POR UNA SIN RENOVAR TODAS POR ERROR) */}
+      {modalCalendarioAbierto && (
+        <div className="fixed inset-0 bg-black/85 flex items-center justify-center p-4 z-50 overflow-y-auto">
+          <div className="bg-[#111A10] border-2 border-[#66FF00] rounded-3xl p-6 max-w-2xl w-full space-y-4 max-h-[90vh] overflow-y-auto">
+            <div className="flex justify-between items-center border-b border-[#233820] pb-3">
+              <div>
+                <h3 className="font-black text-[#66FF00] text-base flex items-center gap-2">
+                  <Calendar className="w-5 h-5" /> Calendario de 30 Días de Matrices
+                </h3>
+                <p className="text-[11px] text-gray-400">
+                  Toca un día para ver qué matrices vencen y renovar una por una.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setModalCalendarioAbierto(false)}
+                className="text-gray-400 hover:text-white cursor-pointer"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <div className="grid grid-cols-3 sm:grid-cols-6 gap-2 max-h-56 overflow-y-auto pr-1">
+              {calendario30Dias.map((diaItem) => {
+                const cant = diaItem.matrices.length;
+                const seleccionado = filtroFechaCalendario === diaItem.fecha;
+                const urgente = cant > 0 && diaItem.diasRestantes <= 3;
+
+                return (
+                  <button
+                    key={diaItem.fecha}
+                    type="button"
+                    onClick={() =>
+                      setFiltroFechaCalendario(seleccionado ? "" : diaItem.fecha)
+                    }
+                    className={`rounded-xl border p-2 text-left text-[11px] transition cursor-pointer ${
+                      seleccionado
+                        ? "bg-[#172C14] border-2 border-[#66FF00]"
+                        : urgente
+                        ? "bg-orange-950/35 border-orange-400/80"
+                        : cant > 0
+                        ? "bg-[#0D180C] border-[#2E4C29]"
+                        : "bg-[#070B06] border-[#162414] opacity-70"
+                    }`}
+                  >
+                    <div className="flex items-center justify-between">
+                      <span className="text-[10px] font-black text-gray-400">D{diaItem.diaNum}</span>
+                      <span className="font-mono font-bold text-white text-[10px]">
+                        {formatearFechaDMA(diaItem.fecha).slice(0, 5)}
+                      </span>
+                    </div>
+                    <p className={`text-[10px] font-bold mt-0.5 ${cant > 0 ? "text-amber-300" : "text-gray-600"}`}>
+                      {cant > 0 ? `${cant} mat.` : "0 mat."}
+                    </p>
+                    <p className={`text-[11px] font-black ${cant > 0 ? "text-[#66FF00]" : "text-gray-600"}`}>
+                      Bs {diaItem.totalRenovar.toFixed(0)}
+                    </p>
+                  </button>
+                );
+              })}
+            </div>
+
+            {diaSeleccionadoCalendarioObj && (
+              <div className="bg-[#070B06] border border-[#66FF00]/50 rounded-2xl p-4 space-y-2.5 text-xs">
+                <div className="flex items-center justify-between">
+                  <h4 className="font-black text-white">
+                    Matrices del {formatearFechaDMA(diaSeleccionadoCalendarioObj.fecha)} (Total día: Bs {diaSeleccionadoCalendarioObj.totalRenovar.toFixed(2)})
+                  </h4>
+                  <button
+                    type="button"
+                    onClick={() => setFiltroFechaCalendario("")}
+                    className="text-[11px] text-gray-400 hover:text-white cursor-pointer"
+                  >
+                    Cerrar día
+                  </button>
+                </div>
+
+                {diaSeleccionadoCalendarioObj.matrices.length === 0 ? (
+                  <p className="text-gray-500 text-center py-3">
+                    No hay matrices que venzan este día.
+                  </p>
+                ) : (
+                  <div className="space-y-2 max-h-56 overflow-y-auto pr-1">
+                    {diaSeleccionadoCalendarioObj.matrices.map((m) => (
+                      <div
+                        key={m.id}
+                        className="bg-[#111A10] border border-[#1E331A] rounded-xl p-2.5 flex flex-wrap justify-between items-center gap-2"
+                      >
+                        <div className="min-w-0">
+                          <span className="px-2 py-0.5 rounded bg-[#66FF00]/20 text-[#66FF00] font-bold text-[10px]">
+                            {m.plataforma}
+                          </span>
+                          <p className="font-mono font-bold text-white mt-0.5 truncate">{m.correo}</p>
+                        </div>
+
+                        <div className="flex items-center gap-2">
+                          <span className="font-black text-orange-300">
+                            Bs {Number(m.costo_total || 0).toFixed(2)}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => renovarUnaMatrizDesdeCalendario(m)}
+                            className="px-3 py-1.5 bg-[#66FF00] hover:bg-[#52cc00] text-black font-black rounded-xl text-[11px] cursor-pointer"
+                          >
+                            Renovar esta
+                          </button>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* MODAL HISTORIAL DE RENOVACIONES */}
       {modalHistorialRenovGeneral && (
         <div className="fixed inset-0 bg-black/85 flex items-center justify-center p-4 z-50 overflow-y-auto">
           <div className="bg-[#111A10] border-2 border-cyan-400 rounded-3xl p-6 max-w-2xl w-full space-y-4 max-h-[90vh] overflow-y-auto">
@@ -2657,77 +2717,6 @@ export default function ModuloStock({
             >
               <Trash2 className="w-4 h-4" /> 🗑️ Eliminar Matriz
             </button>
-          </div>
-        </div>
-      )}
-
-      {/* MODAL VERIFICACIÓN Y CONFIRMACIÓN DE RENOVACIÓN DEL DÍA */}
-      {diaConfirmarRenovModal && (
-        <div className="fixed inset-0 bg-black/85 flex items-center justify-center p-4 z-50">
-          <div className="bg-[#111A10] border-2 border-[#66FF00] rounded-3xl p-6 max-w-md w-full space-y-4">
-            <div className="flex justify-between items-center border-b border-[#233820] pb-2">
-              <div>
-                <h3 className="font-black text-[#66FF00] text-base">
-                  Confirmar Renovación ({formatearFechaDMA(diaConfirmarRenovModal.fecha)})
-                </h3>
-                <p className="text-[11px] text-gray-400">
-                  Verifica las {diaConfirmarRenovModal.matrices.length} matriz(ces) que se renovarán +30 días:
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => setDiaConfirmarRenovModal(null)}
-                className="text-gray-400 hover:text-white cursor-pointer"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-
-            <div className="space-y-2 max-h-60 overflow-y-auto pr-1 text-xs">
-              {diaConfirmarRenovModal.matrices.map((m) => (
-                <div
-                  key={m.id}
-                  className="bg-[#070B06] border border-[#1E331A] rounded-xl p-2.5 flex justify-between items-center gap-2"
-                >
-                  <div className="min-w-0">
-                    <span className="px-2 py-0.5 rounded bg-[#66FF00]/20 text-[#66FF00] font-bold text-[10px]">
-                      {m.plataforma}
-                    </span>
-                    <p className="font-mono text-white font-bold mt-1 truncate">{m.correo}</p>
-                    <p className="text-[10px] text-gray-400">
-                      Corte actual: {formatearFechaDMA(m.fecha_corte_matriz)}
-                    </p>
-                  </div>
-                  <span className="font-black text-orange-300 shrink-0">
-                    Bs {Number(m.costo_total || 0).toFixed(2)}
-                  </span>
-                </div>
-              ))}
-            </div>
-
-            <div className="bg-[#070B06] border border-[#66FF00]/40 rounded-xl p-3 flex justify-between items-center text-xs">
-              <span className="text-gray-300 font-bold">Total a descontar de banca:</span>
-              <span className="text-base font-black text-[#66FF00]">
-                Bs {diaConfirmarRenovModal.totalRenovar.toFixed(2)}
-              </span>
-            </div>
-
-            <div className="flex gap-2">
-              <button
-                type="button"
-                onClick={() => setDiaConfirmarRenovModal(null)}
-                className="flex-1 py-2.5 bg-gray-800 rounded-xl text-xs font-bold cursor-pointer"
-              >
-                Cancelar
-              </button>
-              <button
-                type="button"
-                onClick={confirmarRenovarTodasLasMatricesDelDia}
-                className="flex-1 py-2.5 bg-[#66FF00] text-black rounded-xl text-xs font-black cursor-pointer"
-              >
-                Sí, Renovar (+30d)
-              </button>
-            </div>
           </div>
         </div>
       )}
