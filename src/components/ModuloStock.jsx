@@ -2998,6 +2998,8 @@ export default function ModuloStock({
               Guardar Cambios en la Nota
             </button>
           </div>
+        </div>
+      )}
 
       {/* MODAL REEMPLAZAR MATRIZ COMPLETA (INCLUYE OPCIÓN REVENDIDA) */}
       {matrizReemplazarCompleta && (
