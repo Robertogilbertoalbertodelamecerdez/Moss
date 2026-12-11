@@ -2039,6 +2039,12 @@ export default function ModuloStock({
                                         </span>
                                       )}
 
+                                      {subOcup?.origen === "revendida" && (
+                                        <span className="px-2 py-0.5 rounded-full bg-purple-500/20 text-purple-300 border border-purple-500/40 font-bold text-[11px]">
+                                          ♻️ Revendido
+                                        </span>
+                                      )}
+
                                       {subOcup ? (
                                         <span className="text-xs text-orange-300 font-bold">
                                           · {subOcup.nombre_cliente} ({subOcup.telefono_cliente})
@@ -2117,6 +2123,41 @@ export default function ModuloStock({
                             </div>
                           );
                         })}
+
+                        {(() => {
+                          // Perfiles de esta matriz que fueron revendidos (ya no ocupan un perfil)
+                          const revendidos = suscripciones
+                            .filter((s) => s.matriz_id === matriz.id && !s.en_papelera && s.estado === "Revendida")
+                            .sort((a, b) => String(b.fecha_corte || "").localeCompare(String(a.fecha_corte || "")));
+                          if (revendidos.length === 0) return null;
+                          return (
+                            <div className="p-3 rounded-2xl border border-purple-500/30 bg-purple-950/20 space-y-1.5">
+                              <p className="text-[11px] font-bold uppercase tracking-wide text-purple-300">
+                                ♻️ Perfiles revendidos ({revendidos.length})
+                              </p>
+                              {revendidos.map((s) => (
+                                <div
+                                  key={s.id}
+                                  className="flex flex-wrap items-center justify-between gap-x-3 gap-y-0.5 text-xs border-t border-purple-500/15 pt-1.5 first:border-0 first:pt-0"
+                                >
+                                  <span className="text-gray-200">
+                                    <b className="text-white">{s.nombre_perfil || "Perfil"}</b>
+                                    {s.pin_perfil ? <span className="text-accent font-mono"> (PIN {s.pin_perfil})</span> : null}
+                                    <span className="text-gray-400">
+                                      {" "}· {s.nombre_cliente_final || s.nombre_cliente || "Sin nombre"}
+                                      {s.telefono_cliente_final || s.telefono_cliente
+                                        ? ` (${s.telefono_cliente_final || s.telefono_cliente})`
+                                        : ""}
+                                    </span>
+                                  </span>
+                                  <span className="text-[11px] text-gray-500">
+                                    Corte: {formatearFechaDMA(s.fecha_corte)}
+                                  </span>
+                                </div>
+                              ))}
+                            </div>
+                          );
+                        })()}
                       </div>
                     )}
 
