@@ -1,5 +1,5 @@
 "use client";
-import React, { useState } from "react";
+import React, { useState, useMemo } from "react";
 import {
   supabase,
   PLATAFORMAS,
@@ -32,12 +32,24 @@ import {
   MoreVertical,
   Eye,
   History,
-  RefreshCw
+  RefreshCw,
+  Share2
 } from "lucide-react";
 
 const esPlataformaNoRenovableDefecto = (nombrePlat = "") => {
   const p = String(nombrePlat || "").toLowerCase();
   return p.includes("chat") || p.includes("gpt") || p.includes("prime") || p.includes("amazon");
+};
+
+const diferenciaDiasEntreFechasISO = (fechaA, fechaB) => {
+  const a = extraerFechaLocalISO(fechaA);
+  const b = extraerFechaLocalISO(fechaB);
+  if (!a || !b || !/^\d{4}-\d{2}-\d{2}$/.test(a) || !/^\d{4}-\d{2}-\d{2}$/.test(b)) {
+    return 0;
+  }
+  const [aa, ma, da] = a.split("-").map(Number);
+  const [ab, mb, db] = b.split("-").map(Number);
+  return Math.round((Date.UTC(aa, ma - 1, da) - Date.UTC(ab, mb - 1, db)) / (1000 * 60 * 60 * 24));
 };
 
 export default function ModuloDirectorio({
@@ -71,6 +83,7 @@ export default function ModuloDirectorio({
   const [subNotasModal, setSubNotasModal] = useState(null);
   const [textoNotasDirEdit, setTextoNotasDirEdit] = useState("");
 
+  // Modal Renovar / Ampliar plan desde cualquier cuenta
   const [subRenovarDir, setSubRenovarDir] = useState(null);
   const [mesesRenovarDir, setMesesRenovarDir] = useState(1);
   const [diasRenovarDir, setDiasRenovarDir] = useState(30);
@@ -83,8 +96,9 @@ export default function ModuloDirectorio({
   const [perfilRenovarProv, setPerfilRenovarProv] = useState("");
   const [costoRenovarProv, setCostoRenovarProv] = useState("0");
 
+  // Modal Reemplazo (soporta 'stock', 'revendida' y 'proveedor')
   const [subReemplazo, setSubReemplazo] = useState(null);
-  const [origenReemp, setOrigenReemp] = useState("proveedor");
+  const [origenReemp, setOrigenReemp] = useState("stock");
   const [matrizReempId, setMatrizReempId] = useState("");
   const [provReempId, setProvReempId] = useState("");
   const [textoCrudoReemp, setTextoCrudoReemp] = useState("");
@@ -93,6 +107,15 @@ export default function ModuloDirectorio({
   const [perfilReemp, setPerfilReemp] = useState("");
   const [pinReemp, setPinReemp] = useState("");
   const [costoReemp, setCostoReemp] = useState(0);
+
+  // Modal Revender desde el Directorio (conserva fecha de vencimiento sin modificarla)
+  const [subRevenderDir, setSubRevenderDir] = useState(null);
+  const [matrizRevenderDirId, setMatrizRevenderDirId] = useState("");
+  const [perfilRevenderDirId, setPerfilRevenderDirId] = useState("");
+  const [clienteNuevoRevDir, setClienteNuevoRevDir] = useState("");
+  const [telNuevoRevDir, setTelNuevoRevDir] = useState("");
+  const [precioRevDir, setPrecioRevDir] = useState("");
+  const [guardandoRevDir, setGuardandoRevDir] = useState(false);
 
   const [subReembolso, setSubReembolso] = useState(null);
   const [montoReembolsoCalc, setMontoReembolsoCalc] = useState(0);
@@ -317,14 +340,43 @@ export default function ModuloDirectorio({
     setMensajeActivo(msg);
   };
 
-  const abrirModalReemplazo = (s) => {
-    const matricesMismaPlat = matrices.filter(
+  // Matrices ordenadas por cercanía a la fecha de vencimiento del cliente en Reemplazo
+  const matricesOrdenadasParaReemplazo = useMemo(() => {
+    if (!subReemplazo) return [];
+    const fechaRefCli = extraerFechaLocalISO(subReemplazo.fecha_corte) || hoyISO;
+    const candidatas = matrices.filter(
       (m) =>
         !m.en_papelera &&
         m.estado === "Activa" &&
-        m.plataforma === s.plataforma &&
+        m.id !== subReemplazo.matriz_id &&
+        String(m.plataforma || "").toLowerCase() ===
+          String(subReemplazo.plataforma || "").toLowerCase() &&
         (m.perfiles_matriz || []).some((p) => !p.ocupado && !p.caido)
     );
+    return [...candidatas].sort(
+      (a, b) =>
+        Math.abs(diferenciaDiasEntreFechasISO(a.fecha_corte_matriz, fechaRefCli)) -
+        Math.abs(diferenciaDiasEntreFechasISO(b.fecha_corte_matriz, fechaRefCli))
+    );
+  }, [matrices, subReemplazo, hoyISO]);
+
+  const abrirModalReemplazo = (s) => {
+    const fechaRefCli = extraerFechaLocalISO(s.fecha_corte) || hoyISO;
+    const matricesMismaPlat = matrices
+      .filter(
+        (m) =>
+          !m.en_papelera &&
+          m.estado === "Activa" &&
+          m.id !== s.matriz_id &&
+          String(m.plataforma || "").toLowerCase() === String(s.plataforma || "").toLowerCase() &&
+          (m.perfiles_matriz || []).some((p) => !p.ocupado && !p.caido)
+      )
+      .sort(
+        (a, b) =>
+          Math.abs(diferenciaDiasEntreFechasISO(a.fecha_corte_matriz, fechaRefCli)) -
+          Math.abs(diferenciaDiasEntreFechasISO(b.fecha_corte_matriz, fechaRefCli))
+      );
+
     const tieneStock = matricesMismaPlat.length > 0;
 
     setSubReemplazo(s);
@@ -349,6 +401,7 @@ export default function ModuloDirectorio({
     notificar("Datos extraídos para el reemplazo");
   };
 
+  // Ejecuta reemplazo por caída con opción 'stock', 'revendida' o 'proveedor' sin modificar fecha del cliente
   const ejecutarReemplazo = async (e) => {
     e.preventDefault();
     if (!subReemplazo) return;
@@ -368,12 +421,18 @@ export default function ModuloDirectorio({
       telefono_cliente_final: subReemplazo.telefono_cliente_final
     };
 
-    if (origenReemp === "stock") {
+    if (origenReemp === "stock" || origenReemp === "revendida") {
       const mat = matrices.find((m) => m.id === matrizReempId);
       if (!mat) return notificar("Selecciona una matriz con espacio libre", "error");
       const libres = (mat.perfiles_matriz || [])
         .filter((p) => !p.ocupado && !p.caido)
-        .sort((a, b) => (a.es_extra_final !== b.es_extra_final ? (a.es_extra_final ? 1 : -1) : a.numero_slot - b.numero_slot));
+        .sort((a, b) =>
+          a.es_extra_final !== b.es_extra_final
+            ? a.es_extra_final
+              ? 1
+              : -1
+            : a.numero_slot - b.numero_slot
+        );
 
       const slot = libres[0];
       if (!slot) return notificar("Esa matriz no tiene perfiles libres", "error");
@@ -384,11 +443,14 @@ export default function ModuloDirectorio({
           .update({ ocupado: false, caido: estabaCaida ? true : false })
           .eq("id", subReemplazo.perfil_id);
       }
-      await supabase.from("perfiles_matriz").update({ ocupado: true, caido: false }).eq("id", slot.id);
+      await supabase
+        .from("perfiles_matriz")
+        .update({ ocupado: true, caido: false })
+        .eq("id", slot.id);
 
       nuevosDatos = {
         ...nuevosDatos,
-        origen: "stock",
+        origen: origenReemp === "revendida" ? "revendida" : "stock",
         matriz_id: mat.id,
         perfil_id: slot.id,
         proveedor_id: mat.proveedor_id || null,
@@ -436,8 +498,177 @@ export default function ModuloDirectorio({
 
     setSubReemplazo(null);
     await recargarTodo();
-    notificar("¡Reemplazo guardado!");
+    notificar("¡Reemplazo guardado conservando su vencimiento!");
     if (actualizada) abrirMensajeDeSuscripcion(actualizada, "REEMPLAZO DE CUENTA");
+  };
+
+  // Abrir modal Revender desde una cuenta del Directorio
+  const abrirModalRevenderDesdeDirectorio = (s) => {
+    const fechaRefCli = extraerFechaLocalISO(s.fecha_corte) || hoyISO;
+    const candidatas = matrices
+      .filter(
+        (m) =>
+          !m.en_papelera &&
+          calcularDiasRestantes(m.fecha_corte_matriz) >= 0 &&
+          String(m.plataforma || "").toLowerCase() === String(s.plataforma || "").toLowerCase()
+      )
+      .sort(
+        (a, b) =>
+          Math.abs(diferenciaDiasEntreFechasISO(a.fecha_corte_matriz, fechaRefCli)) -
+          Math.abs(diferenciaDiasEntreFechasISO(b.fecha_corte_matriz, fechaRefCli))
+      );
+
+    const matDefault =
+      (s.matriz_id ? matrices.find((m) => m.id === s.matriz_id) : null) || candidatas[0] || null;
+    const perfilDefault =
+      (s.perfil_id && matDefault
+        ? (matDefault.perfiles_matriz || []).find((p) => p.id === s.perfil_id)
+        : null) ||
+      matDefault?.perfiles_matriz?.[0] ||
+      null;
+
+    setSubRevenderDir(s);
+    setMatrizRevenderDirId(matDefault?.id || "");
+    setPerfilRevenderDirId(perfilDefault?.id || "");
+    setClienteNuevoRevDir("");
+    setTelNuevoRevDir("");
+    setPrecioRevDir(String(s.precio_venta || "20"));
+  };
+
+  const matricesOrdenadasParaRevenderDir = useMemo(() => {
+    if (!subRevenderDir) return [];
+    const fechaRefCli = extraerFechaLocalISO(subRevenderDir.fecha_corte) || hoyISO;
+    const candidatas = matrices.filter(
+      (m) =>
+        !m.en_papelera &&
+        calcularDiasRestantes(m.fecha_corte_matriz) >= 0 &&
+        String(m.plataforma || "").toLowerCase() ===
+          String(subRevenderDir.plataforma || "").toLowerCase()
+    );
+    return [...candidatas].sort(
+      (a, b) =>
+        Math.abs(diferenciaDiasEntreFechasISO(a.fecha_corte_matriz, fechaRefCli)) -
+        Math.abs(diferenciaDiasEntreFechasISO(b.fecha_corte_matriz, fechaRefCli))
+    );
+  }, [matrices, subRevenderDir, hoyISO]);
+
+  const matrizRevenderDirActiva = useMemo(
+    () => matrices.find((m) => m.id === matrizRevenderDirId) || null,
+    [matrices, matrizRevenderDirId]
+  );
+
+  const confirmarRevenderDesdeDirectorio = async (e) => {
+    e.preventDefault();
+    if (!subRevenderDir) return;
+    if (!clienteNuevoRevDir.trim() || !telNuevoRevDir.trim()) {
+      return notificar("Completa nombre y teléfono del nuevo cliente", "error");
+    }
+
+    setGuardandoRevDir(true);
+    try {
+      const montoCob = Number(precioRevDir || 0);
+      // Conserva la fecha de vencimiento exacta del cliente sin modificarla
+      const fechaCorteConservada =
+        extraerFechaLocalISO(subRevenderDir.fecha_corte) || sumarDiasBoliviaISO(30, hoyISO);
+      const diasConservados = Math.max(
+        1,
+        Number(subRevenderDir.dias_totales || Math.max(1, calcularDiasRestantes(fechaCorteConservada)))
+      );
+      const mesesConservados = Math.max(
+        1,
+        Number(subRevenderDir.meses_contratados || Math.round(diasConservados / 30))
+      );
+
+      const matSel = matrizRevenderDirActiva;
+      const slotSel = matSel
+        ? (matSel.perfiles_matriz || []).find((p) => p.id === perfilRevenderDirId) ||
+          (matSel.perfiles_matriz || [])[0]
+        : null;
+
+      await supabase
+        .from("suscripciones")
+        .update({ estado: "Revendida", perfil_id: null })
+        .eq("id", subRevenderDir.id);
+
+      if (subRevenderDir.perfil_id && (!slotSel || slotSel.id !== subRevenderDir.perfil_id)) {
+        await supabase
+          .from("perfiles_matriz")
+          .update({ ocupado: false })
+          .eq("id", subRevenderDir.perfil_id);
+      }
+
+      if (slotSel) {
+        await supabase
+          .from("perfiles_matriz")
+          .update({ ocupado: true, caido: false })
+          .eq("id", slotSel.id);
+      }
+
+      await supabase.from("clientes").upsert(
+        [{ telefono: telNuevoRevDir.trim(), nombre: clienteNuevoRevDir.trim() }],
+        { onConflict: "telefono" }
+      );
+
+      const correoFinal = matSel ? matSel.correo : subRevenderDir.correo_cuenta;
+      const passFinal = matSel ? matSel.password || "" : subRevenderDir.password_cuenta || "";
+      const perfilFinal = slotSel ? slotSel.nombre_perfil : subRevenderDir.nombre_perfil || "1 Dispositivo";
+      const pinFinal = slotSel ? slotSel.pin || "" : subRevenderDir.pin_perfil || "";
+
+      const { data: nuevaSub, error: errSub } = await supabase
+        .from("suscripciones")
+        .insert([
+          {
+            admin_propietario: subRevenderDir.admin_propietario || adminKeyActual,
+            tipo_comprador: "cliente",
+            telefono_cliente: telNuevoRevDir.trim(),
+            nombre_cliente: clienteNuevoRevDir.trim(),
+            plataforma: subRevenderDir.plataforma,
+            tipo_cuenta: subRevenderDir.tipo_cuenta || "1 Dispositivo",
+            origen: matSel ? "revendida" : subRevenderDir.origen || "proveedor",
+            matriz_id: matSel ? matSel.id : subRevenderDir.matriz_id,
+            perfil_id: slotSel ? slotSel.id : null,
+            proveedor_id: matSel ? matSel.proveedor_id : subRevenderDir.proveedor_id,
+            nombre_proveedor: matSel ? matSel.nombre_proveedor : subRevenderDir.nombre_proveedor,
+            telefono_proveedor: matSel ? matSel.telefono_proveedor : subRevenderDir.telefono_proveedor,
+            correo_cuenta: correoFinal,
+            password_cuenta: passFinal,
+            nombre_perfil: perfilFinal,
+            pin_perfil: pinFinal,
+            costo_proveedor: 0,
+            precio_venta: montoCob,
+            pagado_al_admin: true,
+            meses_contratados: mesesConservados,
+            dias_totales: diasConservados,
+            fecha_venta: hoyISO,
+            fecha_corte: fechaCorteConservada,
+            estado: "Activa"
+          }
+        ])
+        .select()
+        .single();
+
+      if (errSub) throw errSub;
+
+      await supabase.from("movimientos_yolo").insert([
+        {
+          admin_propietario: subRevenderDir.admin_propietario || adminKeyActual,
+          tipo: "Ingreso Venta",
+          monto: Math.abs(montoCob),
+          afecta_ganancia_neta: true,
+          descripcion: `Reventa ${subRevenderDir.plataforma} (${perfilFinal}) a ${clienteNuevoRevDir.trim()}`,
+          referencia_id: nuevaSub.id
+        }
+      ]);
+
+      setSubRevenderDir(null);
+      await recargarTodo();
+      notificar(`¡Revendida a ${clienteNuevoRevDir.trim()} conservando corte ${formatearFechaDMA(fechaCorteConservada)}!`);
+      if (nuevaSub) abrirMensajeDeSuscripcion(nuevaSub);
+    } catch (err) {
+      notificar("Error al revender: " + err.message, "error");
+    } finally {
+      setGuardandoRevDir(false);
+    }
   };
 
   const abrirModalReembolso = (s) => {
@@ -507,7 +738,6 @@ export default function ModuloDirectorio({
     });
   };
 
-  // Vencidas van al fondo del Directorio (ordenadas después de las activas/vigentes)
   const suscripcionesFiltradas = suscripciones
     .filter((s) => {
       const owner = s.admin_propietario || "admin";
@@ -895,10 +1125,11 @@ export default function ModuloDirectorio({
                       </span>
                     )}
 
-                    {s.origen === "stock" || matrizAlbergadora ? (
+                    {s.origen === "stock" || s.origen === "revendida" || matrizAlbergadora ? (
                       <span className="px-2.5 py-0.5 text-[11px] font-bold rounded-full bg-[#152413] border border-[#66FF00]/40 text-gray-200 flex items-center gap-1">
                         <Layers className="w-3 h-3 text-[#66FF00]" />
-                        Matriz: <b className="text-white font-mono">{matrizAlbergadora?.correo || s.correo_cuenta}</b>
+                        {s.origen === "revendida" ? "Revendida:" : "Matriz:"}{" "}
+                        <b className="text-white font-mono">{matrizAlbergadora?.correo || s.correo_cuenta}</b>
                         <span className="text-[#66FF00] ml-1">(Prov: {nombreProveedorReal})</span>
                       </span>
                     ) : (
@@ -1102,6 +1333,17 @@ export default function ModuloDirectorio({
                           <FileText className="w-3.5 h-3.5" /> Agregar nota / 2FA
                         </button>
 
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setMenuTresPuntosId(null);
+                            abrirModalRevenderDesdeDirectorio(s);
+                          }}
+                          className="w-full px-3 py-2 rounded-xl hover:bg-purple-950/70 text-left font-black text-purple-300 flex items-center gap-2 cursor-pointer"
+                        >
+                          <Share2 className="w-3.5 h-3.5" /> REVENDER
+                        </button>
+
                         {puedeDarReemplazo && (
                           <button
                             type="button"
@@ -1163,10 +1405,276 @@ export default function ModuloDirectorio({
         })}
       </div>
 
-      {/* MODALES */}
+      {/* MODAL REVENDER DESDE EL DIRECTORIO (ORDENADO POR CERCANÍA A FECHA DEL CLIENTE Y CONSERVANDO SU VENCIMIENTO) */}
+      {subRevenderDir && (
+        <div className="fixed inset-0 bg-black/85 flex items-center justify-center p-4 z-50 overflow-y-auto">
+          <form
+            onSubmit={confirmarRevenderDesdeDirectorio}
+            className="bg-[#111A10] border-2 border-purple-500 rounded-3xl p-6 max-w-md w-full space-y-3.5"
+          >
+            <div className="flex justify-between items-center border-b border-[#233820] pb-2">
+              <h3 className="font-black text-purple-300 text-base flex items-center gap-2">
+                <Share2 className="w-5 h-5" /> Revender {subRevenderDir.plataforma}
+              </h3>
+              <button type="button" onClick={() => setSubRevenderDir(null)} className="text-gray-400">
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <p className="text-[11px] text-amber-300 font-bold">
+              📅 Fecha de vencimiento del cliente (se conserva sin modificar):{" "}
+              <b>{formatearFechaDMA(subRevenderDir.fecha_corte)}</b>
+            </p>
+
+            {matricesOrdenadasParaRevenderDir.length > 0 && (
+              <>
+                <div>
+                  <label className="text-xs text-[#66FF00] font-bold">
+                    1. Matriz (Más cercana al vencimiento del cliente primero)
+                  </label>
+                  <select
+                    value={matrizRevenderDirId}
+                    onChange={(e) => {
+                      const mId = e.target.value;
+                      setMatrizRevenderDirId(mId);
+                      const matObj = matrices.find((x) => x.id === mId);
+                      setPerfilRevenderDirId(matObj?.perfiles_matriz?.[0]?.id || "");
+                    }}
+                    className="w-full mt-1 bg-[#070B06] border border-[#66FF00] rounded-xl p-2 text-xs text-white font-bold"
+                  >
+                    {matricesOrdenadasParaRevenderDir.map((m) => {
+                      const fechaRefCli = extraerFechaLocalISO(subRevenderDir.fecha_corte) || hoyISO;
+                      const delta = diferenciaDiasEntreFechasISO(m.fecha_corte_matriz, fechaRefCli);
+                      const textoDelta =
+                        delta > 0
+                          ? `+${delta}d más`
+                          : delta < 0
+                          ? `${delta}d menos`
+                          : "Misma fecha";
+                      return (
+                        <option key={m.id} value={m.id}>
+                          {m.correo} | Vence: {formatearFechaDMA(m.fecha_corte_matriz)} ({textoDelta})
+                        </option>
+                      );
+                    })}
+                  </select>
+                </div>
+
+                {matrizRevenderDirActiva && (
+                  <div>
+                    <label className="text-xs text-amber-300 font-bold">
+                      2. Perfil a Revender
+                    </label>
+                    <select
+                      value={perfilRevenderDirId}
+                      onChange={(e) => setPerfilRevenderDirId(e.target.value)}
+                      className="w-full mt-1 bg-[#070B06] border border-amber-400 rounded-xl p-2 text-xs text-white font-bold"
+                    >
+                      {(matrizRevenderDirActiva.perfiles_matriz || [])
+                        .sort((a, b) => a.numero_slot - b.numero_slot)
+                        .map((pf) => {
+                          const subP = suscripciones.find(
+                            (x) => x.perfil_id === pf.id && !x.en_papelera && x.estado !== "Reembolsada"
+                          );
+                          return (
+                            <option key={pf.id} value={pf.id}>
+                              {pf.nombre_perfil}{" "}
+                              {subP
+                                ? `· ${subP.nombre_cliente} (Vence: ${formatearFechaDMA(subP.fecha_corte)})`
+                                : "· Libre"}
+                            </option>
+                          );
+                        })}
+                    </select>
+                  </div>
+                )}
+              </>
+            )}
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+              <div>
+                <label className="text-xs text-gray-400">Nombre Nuevo Cliente *</label>
+                <input
+                  type="text"
+                  value={clienteNuevoRevDir}
+                  onChange={(e) => setClienteNuevoRevDir(e.target.value)}
+                  className="w-full mt-1 bg-[#070B06] border border-[#2A4226] rounded-xl p-2 text-xs text-white"
+                />
+              </div>
+              <div>
+                <label className="text-xs text-gray-400">Teléfono Nuevo Cliente *</label>
+                <input
+                  type="text"
+                  value={telNuevoRevDir}
+                  onChange={(e) => setTelNuevoRevDir(e.target.value)}
+                  className="w-full mt-1 bg-[#070B06] border border-[#2A4226] rounded-xl p-2 text-xs text-white"
+                />
+              </div>
+              <div className="sm:col-span-2">
+                <label className="text-xs text-[#66FF00] font-bold">Precio Cobrado (Bs)</label>
+                <input
+                  type="number"
+                  step="0.01"
+                  value={precioRevDir}
+                  onChange={(e) => setPrecioRevDir(e.target.value)}
+                  className="w-full mt-1 bg-[#070B06] border border-[#66FF00] rounded-xl p-2 text-xs text-white font-bold"
+                />
+              </div>
+            </div>
+
+            <div className="flex gap-2 pt-1">
+              <button type="button" onClick={() => setSubRevenderDir(null)} className="flex-1 py-2.5 bg-gray-800 rounded-xl text-xs font-bold">
+                Cancelar
+              </button>
+              <button type="submit" disabled={guardandoRevDir} className="flex-1 py-2.5 bg-[#66FF00] text-black rounded-xl text-xs font-black cursor-pointer">
+                {guardandoRevDir ? "Revendiendo..." : "Confirmar Reventa"}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {/* MODAL DAR REEMPLAZO POR CAÍDA (INCLUYE OPCIÓN REVENDIDA Y ORDEN POR CERCANÍA DE VENCIMIENTO) */}
+      {subReemplazo && (
+        <div className="fixed inset-0 bg-black/85 flex items-center justify-center p-4 z-50 overflow-y-auto">
+          <form
+            onSubmit={ejecutarReemplazo}
+            className="bg-[#111A10] border-2 border-amber-400 rounded-3xl p-6 max-w-lg w-full space-y-4"
+          >
+            <div className="flex justify-between items-center border-b border-[#233820] pb-3">
+              <div>
+                <h3 className="font-black text-amber-400 text-base">
+                  🔄 Dar Reemplazo de {subReemplazo.plataforma}
+                </h3>
+                <p className="text-[11px] text-gray-400">
+                  Vencimiento del cliente (no se modifica):{" "}
+                  <b className="text-white">{formatearFechaDMA(subReemplazo.fecha_corte)}</b>
+                </p>
+              </div>
+              <button type="button" onClick={() => setSubReemplazo(null)} className="text-gray-400">
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <div className="grid grid-cols-3 gap-2">
+              <button
+                type="button"
+                onClick={() => setOrigenReemp("stock")}
+                className={`py-2.5 px-2 rounded-xl text-xs font-extrabold border cursor-pointer ${
+                  origenReemp === "stock"
+                    ? "bg-[#66FF00] text-black border-[#66FF00]"
+                    : "bg-[#070B06] text-gray-300 border-[#2A4226]"
+                }`}
+              >
+                Otra Matriz (Stock)
+              </button>
+              <button
+                type="button"
+                onClick={() => setOrigenReemp("revendida")}
+                className={`py-2.5 px-2 rounded-xl text-xs font-extrabold border cursor-pointer ${
+                  origenReemp === "revendida"
+                    ? "bg-purple-500 text-white border-purple-300"
+                    : "bg-[#070B06] text-gray-300 border-[#2A4226]"
+                }`}
+              >
+                Revendida
+              </button>
+              <button
+                type="button"
+                onClick={() => setOrigenReemp("proveedor")}
+                className={`py-2.5 px-2 rounded-xl text-xs font-extrabold border cursor-pointer ${
+                  origenReemp === "proveedor"
+                    ? "bg-amber-400 text-black border-amber-400"
+                    : "bg-[#070B06] text-gray-300 border-[#2A4226]"
+                }`}
+              >
+                De Proveedor
+              </button>
+            </div>
+
+            {origenReemp === "stock" || origenReemp === "revendida" ? (
+              <div className="space-y-2">
+                <select
+                  value={matrizReempId}
+                  onChange={(e) => setMatrizReempId(e.target.value)}
+                  className="w-full bg-[#070B06] border border-[#66FF00] rounded-xl p-2.5 text-xs text-white font-bold"
+                >
+                  <option value="">-- Selecciona Matriz con cupos libres --</option>
+                  {matricesOrdenadasParaReemplazo.map((m) => {
+                    const fechaRefCli = extraerFechaLocalISO(subReemplazo.fecha_corte) || hoyISO;
+                    const delta = diferenciaDiasEntreFechasISO(m.fecha_corte_matriz, fechaRefCli);
+                    const textoDelta =
+                      delta > 0
+                        ? `+${delta}d más`
+                        : delta < 0
+                        ? `${delta}d menos`
+                        : "Misma fecha";
+                    return (
+                      <option key={m.id} value={m.id}>
+                        {m.plataforma} — {m.correo} | Vence: {formatearFechaDMA(m.fecha_corte_matriz)} ({textoDelta})
+                      </option>
+                    );
+                  })}
+                </select>
+              </div>
+            ) : (
+              <div className="space-y-2.5">
+                <textarea
+                  rows={2}
+                  placeholder="Pega aquí correo y clave del reemplazo..."
+                  value={textoCrudoReemp}
+                  onChange={(e) => procesarTextoProveedorReemplazo(e.target.value)}
+                  className="w-full bg-[#070B06] border border-[#233820] rounded-xl p-2 text-xs text-white"
+                />
+                <div className="grid grid-cols-2 gap-2">
+                  <input
+                    type="text"
+                    placeholder="Nuevo Correo *"
+                    value={correoReemp}
+                    onChange={(e) => setCorreoReemp(e.target.value)}
+                    className="bg-[#070B06] border border-amber-400 rounded-lg p-2 text-xs text-white"
+                  />
+                  <input
+                    type="text"
+                    placeholder="Nueva Contraseña"
+                    value={passReemp}
+                    onChange={(e) => setPassReemp(e.target.value)}
+                    className="bg-[#070B06] border border-amber-400 rounded-lg p-2 text-xs text-white"
+                  />
+                  <input
+                    type="text"
+                    placeholder="Perfil"
+                    value={perfilReemp}
+                    onChange={(e) => setPerfilReemp(e.target.value)}
+                    className="bg-[#070B06] border border-[#2A4226] rounded-lg p-2 text-xs text-white"
+                  />
+                  <input
+                    type="text"
+                    placeholder="PIN"
+                    value={pinReemp}
+                    onChange={(e) => setPinReemp(e.target.value)}
+                    className="bg-[#070B06] border border-[#2A4226] rounded-lg p-2 text-xs text-white"
+                  />
+                </div>
+              </div>
+            )}
+
+            <div className="flex gap-2">
+              <button type="button" onClick={() => setSubReemplazo(null)} className="flex-1 py-2.5 bg-gray-800 rounded-xl text-xs font-bold">
+                Cancelar
+              </button>
+              <button type="submit" className="flex-1 py-2.5 bg-amber-400 text-black rounded-xl text-xs font-black cursor-pointer">
+                Confirmar Reemplazo
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {/* MODAL VER MÁS DETALLES */}
       {subDetallesModal && (
         <div className="fixed inset-0 bg-black/85 flex items-center justify-center p-4 z-50">
-          <div className="bg-[#111A10] border-2 border-[#66FF00] rounded-3xl p-6 max-w-md w-full space-y-3 text-xs animate-modal">
+          <div className="bg-[#111A10] border-2 border-[#66FF00] rounded-3xl p-6 max-w-md w-full space-y-3 text-xs">
             <div className="flex justify-between items-center border-b border-[#233820] pb-2">
               <h3 className="font-black text-[#66FF00] text-base">Detalles Completos — {subDetallesModal.plataforma}</h3>
               <button onClick={() => setSubDetallesModal(null)} className="text-gray-400"><X className="w-5 h-5" /></button>
@@ -1192,9 +1700,10 @@ export default function ModuloDirectorio({
         </div>
       )}
 
+      {/* MODAL HISTORIAL DE RENOVACIONES */}
       {subHistorialRenovModal && (
         <div className="fixed inset-0 bg-black/85 flex items-center justify-center p-4 z-50">
-          <div className="bg-[#111A10] border-2 border-purple-500 rounded-3xl p-6 max-w-md w-full space-y-3 text-xs animate-modal">
+          <div className="bg-[#111A10] border-2 border-purple-500 rounded-3xl p-6 max-w-md w-full space-y-3 text-xs">
             <div className="flex justify-between items-center border-b border-[#233820] pb-2">
               <h3 className="font-black text-purple-300 text-base">Historial de Renovaciones</h3>
               <button onClick={() => setSubHistorialRenovModal(null)} className="text-gray-400"><X className="w-5 h-5" /></button>
@@ -1215,9 +1724,10 @@ export default function ModuloDirectorio({
         </div>
       )}
 
+      {/* MODAL RENOVAR / AMPLIAR PLAN */}
       {subRenovarDir && (
         <div className="fixed inset-0 bg-black/85 flex items-center justify-center p-4 z-50 overflow-y-auto">
-          <form onSubmit={confirmarRenovarCuentaDirectorio} className="bg-[#111A10] border-2 border-[#66FF00] rounded-3xl p-6 max-w-lg w-full space-y-4 animate-modal">
+          <form onSubmit={confirmarRenovarCuentaDirectorio} className="bg-[#111A10] border-2 border-[#66FF00] rounded-3xl p-6 max-w-lg w-full space-y-4">
             <div className="flex justify-between items-center border-b border-[#233820] pb-2">
               <h3 className="font-black text-[#66FF00]">Renovar / Ampliar — {subRenovarDir.nombre_cliente}</h3>
               <button type="button" onClick={() => setSubRenovarDir(null)} className="text-gray-400"><X className="w-5 h-5" /></button>
@@ -1333,9 +1843,10 @@ export default function ModuloDirectorio({
         </div>
       )}
 
+      {/* MODAL NOTAS / CÓDIGO 2FA */}
       {subNotasModal && (
         <div className="fixed inset-0 bg-black/85 flex items-center justify-center p-4 z-50">
-          <div className="bg-[#111A10] border-2 border-cyan-400 rounded-3xl p-6 max-w-md w-full space-y-4 animate-modal">
+          <div className="bg-[#111A10] border-2 border-cyan-400 rounded-3xl p-6 max-w-md w-full space-y-4">
             <div className="flex justify-between items-center border-b border-[#233820] pb-2">
               <div>
                 <h3 className="font-black text-cyan-300 text-base flex items-center gap-2">
@@ -1387,118 +1898,35 @@ export default function ModuloDirectorio({
         </div>
       )}
 
-      {subReemplazo && (
-        <div className="fixed inset-0 bg-black/85 backdrop-blur-md flex items-center justify-center p-4 z-50 overflow-y-auto">
-          <form
-            onSubmit={ejecutarReemplazo}
-            className="bg-[#111A10] border-2 border-amber-400 rounded-3xl p-6 max-w-lg w-full space-y-4 animate-modal"
-          >
-            <div className="flex justify-between items-center border-b border-[#233820] pb-3">
-              <h3 className="font-black text-amber-400 text-base">
-                🔄 Dar Reemplazo de {subReemplazo.plataforma}
-              </h3>
-              <button type="button" onClick={() => setSubReemplazo(null)} className="text-gray-400">
-                <X className="w-5 h-5" />
-              </button>
+      {/* MODAL REEMBOLSO */}
+      {subReembolso && (
+        <div className="fixed inset-0 bg-black/85 flex items-center justify-center p-4 z-50">
+          <div className="bg-[#111A10] border-2 border-purple-500 rounded-3xl p-6 max-w-sm w-full space-y-4">
+            <div className="flex justify-between items-center">
+              <h3 className="font-black text-purple-300">Reembolsar a {subReembolso.nombre_cliente}</h3>
+              <button onClick={() => setSubReembolso(null)} className="text-gray-400"><X className="w-5 h-5" /></button>
             </div>
-
-            <div className="grid grid-cols-2 gap-2">
-              <button
-                type="button"
-                onClick={() => setOrigenReemp("stock")}
-                className={`py-2.5 rounded-xl text-xs font-extrabold border cursor-pointer ${
-                  origenReemp === "stock" ? "bg-[#66FF00] text-black border-[#66FF00]" : "bg-[#070B06] text-gray-300 border-[#2A4226]"
-                }`}
-              >
-                Seleccionar Matriz (Stock)
-              </button>
-              <button
-                type="button"
-                onClick={() => setOrigenReemp("proveedor")}
-                className={`py-2.5 rounded-xl text-xs font-extrabold border cursor-pointer ${
-                  origenReemp === "proveedor" ? "bg-amber-400 text-black border-amber-400" : "bg-[#070B06] text-gray-300 border-[#2A4226]"
-                }`}
-              >
-                De Proveedor (A Mano)
-              </button>
+            <div>
+              <label className="text-xs text-gray-400">Monto a Reembolsar (Bs)</label>
+              <input
+                type="number"
+                step="0.01"
+                value={montoReembolsoCalc}
+                onChange={(e) => setMontoReembolsoCalc(e.target.value)}
+                className="w-full mt-1 bg-[#070B06] border border-purple-400 rounded-xl p-2.5 text-sm text-white font-black"
+              />
             </div>
-
-            {origenReemp === "stock" ? (
-              <select
-                value={matrizReempId}
-                onChange={(e) => setMatrizReempId(e.target.value)}
-                className="w-full bg-[#070B06] border border-[#66FF00] rounded-xl p-2.5 text-xs text-white font-bold"
-              >
-                <option value="">-- Selecciona Matriz con cupos libres --</option>
-                {matrices
-                  .filter(
-                    (m) =>
-                      !m.en_papelera &&
-                      m.estado === "Activa" &&
-                      (m.perfiles_matriz || []).some((p) => !p.ocupado && !p.caido)
-                  )
-                  .map((m) => (
-                    <option key={m.id} value={m.id}>
-                      {m.plataforma} — {m.correo}
-                    </option>
-                  ))}
-              </select>
-            ) : (
-              <div className="space-y-2.5">
-                <textarea
-                  rows={2}
-                  placeholder="Pega aquí correo y clave del reemplazo..."
-                  value={textoCrudoReemp}
-                  onChange={(e) => procesarTextoProveedorReemplazo(e.target.value)}
-                  className="w-full bg-[#070B06] border border-[#233820] rounded-xl p-2 text-xs text-white"
-                />
-                <div className="grid grid-cols-2 gap-2">
-                  <input
-                    type="text"
-                    placeholder="Nuevo Correo *"
-                    value={correoReemp}
-                    onChange={(e) => setCorreoReemp(e.target.value)}
-                    className="bg-[#070B06] border border-amber-400 rounded-lg p-2 text-xs text-white"
-                  />
-                  <input
-                    type="text"
-                    placeholder="Nueva Contraseña"
-                    value={passReemp}
-                    onChange={(e) => setPassReemp(e.target.value)}
-                    className="bg-[#070B06] border border-amber-400 rounded-lg p-2 text-xs text-white"
-                  />
-                  <input
-                    type="text"
-                    placeholder="Perfil"
-                    value={perfilReemp}
-                    onChange={(e) => setPerfilReemp(e.target.value)}
-                    className="bg-[#070B06] border border-[#2A4226] rounded-lg p-2 text-xs text-white"
-                  />
-                  <input
-                    type="text"
-                    placeholder="PIN"
-                    value={pinReemp}
-                    onChange={(e) => setPinReemp(e.target.value)}
-                    className="bg-[#070B06] border border-[#2A4226] rounded-lg p-2 text-xs text-white"
-                  />
-                </div>
-              </div>
-            )}
-
             <div className="flex gap-2">
-              <button type="button" onClick={() => setSubReemplazo(null)} className="flex-1 py-2.5 bg-gray-800 rounded-xl text-xs font-bold">
-                Cancelar
-              </button>
-              <button type="submit" className="flex-1 py-2.5 bg-amber-400 text-black rounded-xl text-xs font-black cursor-pointer">
-                Confirmar Reemplazo
-              </button>
+              <button onClick={() => setSubReembolso(null)} className="flex-1 py-2.5 bg-gray-800 rounded-xl text-xs font-bold">Cancelar</button>
+              <button onClick={ejecutarReembolsoConfirmado} className="flex-1 py-2.5 bg-purple-600 text-white rounded-xl text-xs font-black cursor-pointer">Confirmar Reembolso</button>
             </div>
-          </form>
+          </div>
         </div>
       )}
 
+      {/* MODAL EDICIÓN TOTAL */}
       {subEditar && (
-        <div className="fixed inset-0 bg-black/85 backdrop-blur-md flex items-center justify-center p-4 z-50 overflow-y-auto">
+        <div className="fixed inset-0 bg-black/85 flex items-center justify-center p-4 z-50 overflow-y-auto">
           <form
             onSubmit={guardarEdicionManual}
             className="bg-[#111A10] border-2 border-[#66FF00] rounded-3xl p-6 max-w-xl w-full space-y-4 max-h-[94vh] overflow-y-auto"
@@ -1688,6 +2116,7 @@ export default function ModuloDirectorio({
         </div>
       )}
 
+      {/* MODAL DE MENSAJE */}
       {mensajeActivo && (
         <div className="fixed inset-0 bg-black/85 flex items-center justify-center p-4 z-50">
           <div className="bg-[#111A10] border-2 border-[#66FF00] rounded-3xl p-6 max-w-lg w-full space-y-4">
