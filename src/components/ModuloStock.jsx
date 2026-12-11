@@ -34,7 +34,8 @@ import {
   ChevronDown,
   ChevronUp,
   ShoppingBag,
-  Share2
+  Share2,
+  Calendar
 } from "lucide-react";
 
 const esPlataformaNoRenovableDefecto = (nombrePlat = "") => {
@@ -69,6 +70,9 @@ export default function ModuloStock({
 
   const [matricesExpandidas, setMatricesExpandidas] = useState({});
   const [matricesHabilitadasRev, setMatricesHabilitadasRev] = useState({});
+  // Perfiles/clientes que fueron liberados por no renovar pero siguen en "Por revocar" hasta cambiar contraseña
+  const [porRevocarPorMatriz, setPorRevocarPorMatriz] = useState({});
+  const [filtroFechaCalendario, setFiltroFechaCalendario] = useState("");
 
   const [matrizMenuModal, setMatrizMenuModal] = useState(null);
   const [matrizHistorialModal, setMatrizHistorialModal] = useState(null);
@@ -89,7 +93,6 @@ export default function ModuloStock({
   const [busquedaStock, setBusquedaStock] = useState("");
   const [filtroPlatStock, setFiltroPlatStock] = useState("Todas");
 
-  // Modal Revender perfil de una matriz (muestra vencimiento de la matriz y del cliente previo)
   const [modalRevenderAbierto, setModalRevenderAbierto] = useState(false);
   const [matrizRevenderSelId, setMatrizRevenderSelId] = useState("");
   const [perfilRevenderSelId, setPerfilRevenderSelId] = useState("");
@@ -99,7 +102,6 @@ export default function ModuloStock({
   const [diasRevenderInput, setDiasRevenderInput] = useState(30);
   const [guardandoRevender, setGuardandoRevender] = useState(false);
 
-  // Modal vender cupo / Spotify Invitación desde Stock
   const [ventaMatrizModal, setVentaMatrizModal] = useState(null);
   const [clienteVentaMat, setClienteVentaMat] = useState("");
   const [telVentaMat, setTelVentaMat] = useState("");
@@ -205,20 +207,39 @@ export default function ModuloStock({
     return !esPlataformaNoRenovableDefecto(nombrePlat);
   };
 
+  // Libera el cupo y coloca al usuario en "Por revocar" hasta que se cambie la contraseña de la matriz
   const marcarNoRenuevaYLiberarCupo = async (perfil, matriz, subOcup) => {
     if (!perfil) return;
     await supabase.from("perfiles_matriz").update({ ocupado: false, caido: false }).eq("id", perfil.id);
     if (subOcup) {
       await supabase
         .from("suscripciones")
-        .update({ estado: "No Renovo", perfil_id: null })
+        .update({ estado: "Por Revocar", perfil_id: null })
         .eq("id", subOcup.id);
+
+      setPorRevocarPorMatriz((prev) => {
+        const actuales = prev[matriz.id] || [];
+        if (actuales.some((item) => item.subId === subOcup.id)) return prev;
+        return {
+          ...prev,
+          [matriz.id]: [
+            ...actuales,
+            {
+              subId: subOcup.id,
+              perfilNombre: perfil.nombre_perfil,
+              cliente: subOcup.nombre_cliente,
+              telefono: subOcup.telefono_cliente,
+              correo: subOcup.correo_cuenta
+            }
+          ]
+        };
+      });
     }
     if (perfilModal?.perfil?.id === perfil.id) {
       setPerfilModal(null);
     }
     await recargarTodo();
-    notificar(`✓ Marcado como No renueva y cupo liberado en ${perfil.nombre_perfil}`);
+    notificar(`Cupo liberado y marcado Por revocar hasta cambiar la contraseña de ${matriz.correo}`);
   };
 
   const liberarPorVencerHoyO1Dia = async (matriz) => {
@@ -860,6 +881,8 @@ export default function ModuloStock({
         .update({ password_cuenta: passMatrizEnPerfilEdit.trim() })
         .eq("matriz_id", perfilModal.matriz.id)
         .eq("estado", "Activa");
+
+      setPorRevocarPorMatriz((prev) => ({ ...prev, [perfilModal.matriz.id]: [] }));
     }
 
     await recargarTodo();
@@ -1029,6 +1052,7 @@ export default function ModuloStock({
     notificar("Matriz, proveedor y notas actualizados");
   };
 
+  // Al cambiar contraseña se limpian los pendientes "Por revocar" de esa matriz
   const guardarNuevaPassMatriz = async () => {
     if (!nuevaPass.trim() || !matrizCambioPass) return;
     await supabase.from("matrices_stock").update({ password: nuevaPass.trim() }).eq("id", matrizCambioPass.id);
@@ -1037,9 +1061,16 @@ export default function ModuloStock({
       .update({ password_cuenta: nuevaPass.trim() })
       .eq("matriz_id", matrizCambioPass.id)
       .eq("estado", "Activa");
+    await supabase
+      .from("suscripciones")
+      .update({ estado: "Revocada" })
+      .eq("matriz_id", matrizCambioPass.id)
+      .eq("estado", "Por Revocar");
+
+    setPorRevocarPorMatriz((prev) => ({ ...prev, [matrizCambioPass.id]: [] }));
     setMatrizCambioPass({ ...matrizCambioPass, password: nuevaPass.trim() });
     await recargarTodo();
-    notificar("Contraseña actualizada. Ya puedes copiarla en cada perfil.");
+    notificar("Contraseña cambiada. Los usuarios Por revocar ya quedaron revocados.");
   };
 
   const confirmarRenovarMatrizModal = async (e) => {
@@ -1076,6 +1107,37 @@ export default function ModuloStock({
     notificar(`Matriz renovada +${diasSumar} días (Nuevo corte: ${formatearFechaDMA(nuevaCorteStr)})`);
   };
 
+  // Renueva todas las matrices de una fecha específica del calendario de una sola vez
+  const renovarTodasLasMatricesDelDia = async (grupoDia) => {
+    for (const m of grupoDia.matrices) {
+      const baseStr = extraerFechaLocalISO(m.fecha_corte_matriz) || new Date().toISOString().split("T")[0];
+      const d = new Date(baseStr + "T12:00:00");
+      d.setDate(d.getDate() + 30);
+      const nuevaCorteStr = d.toISOString().split("T")[0];
+      await supabase
+        .from("matrices_stock")
+        .update({ fecha_corte_matriz: nuevaCorteStr, estado: "Activa" })
+        .eq("id", m.id);
+
+      if (Number(m.costo_total || 0) > 0) {
+        await supabase.from("movimientos_yolo").insert([
+          {
+            admin_propietario: m.admin_propietario || adminKeyActual,
+            tipo: "Costo Matriz",
+            monto: -Math.abs(Number(m.costo_total)),
+            afecta_ganancia_neta: true,
+            descripcion: `Renovación día ${formatearFechaDMA(grupoDia.fecha)} - ${m.plataforma} (${m.correo})`,
+            referencia_id: m.id
+          }
+        ]);
+      }
+    }
+    await recargarTodo();
+    notificar(
+      `✓ Renovadas ${grupoDia.matrices.length} matriz(ces) del ${formatearFechaDMA(grupoDia.fecha)} por Bs ${grupoDia.totalRenovar.toFixed(2)}`
+    );
+  };
+
   const marcarMatrizCaida = async (matriz) => {
     const nuevoEstado = matriz.estado === "Caida" ? "Activa" : "Caida";
     await supabase.from("matrices_stock").update({ estado: nuevoEstado }).eq("id", matriz.id);
@@ -1093,6 +1155,21 @@ export default function ModuloStock({
   );
 
   const sinPapelera = matricesDelPropietario.filter((m) => !m.en_papelera);
+
+  // Calendario de matrices agrupado por fecha de corte + cuánto cuesta renovar ese día
+  const calendarioVencimientos = useMemo(() => {
+    const mapa = {};
+    sinPapelera.forEach((m) => {
+      const f = extraerFechaLocalISO(m.fecha_corte_matriz) || "sin-fecha";
+      if (!mapa[f]) {
+        mapa[f] = { fecha: f, matrices: [], totalRenovar: 0 };
+      }
+      mapa[f].matrices.push(m);
+      mapa[f].totalRenovar += Number(m.costo_total || 0);
+    });
+    return Object.values(mapa).sort((a, b) => a.fecha.localeCompare(b.fecha));
+  }, [sinPapelera]);
+
   const matricesVencidasLista = sinPapelera.filter((m) => calcularDiasRestantes(m.fecha_corte_matriz) < 0);
   const matricesPorVencerLista = sinPapelera
     .filter((m) => {
@@ -1129,6 +1206,10 @@ export default function ModuloStock({
 
   const matricesFiltradas = useMemo(() => {
     const lista = matricesActivas.filter((m) => {
+      if (filtroFechaCalendario) {
+        const fMat = extraerFechaLocalISO(m.fecha_corte_matriz);
+        if (fMat !== filtroFechaCalendario) return false;
+      }
       if (filtroPlatStock !== "Todas" && m.plataforma !== filtroPlatStock) return false;
       if (busquedaStock.trim() !== "") {
         const q = busquedaStock.toLowerCase().trim();
@@ -1146,7 +1227,6 @@ export default function ModuloStock({
       return true;
     });
 
-    // Ordenar: 1) por vencer <=3d arriba, 2) con cupo disponible arriba, 3) menor días restantes primero
     return [...lista].sort((a, b) => {
       const dA = calcularDiasRestantes(a.fecha_corte_matriz);
       const dB = calcularDiasRestantes(b.fecha_corte_matriz);
@@ -1160,9 +1240,8 @@ export default function ModuloStock({
 
       return dA - dB;
     });
-  }, [matricesActivas, filtroPlatStock, busquedaStock, suscripciones]);
+  }, [matricesActivas, filtroFechaCalendario, filtroPlatStock, busquedaStock, suscripciones]);
 
-  // Agrupar matrices por categoría/plataforma
   const gruposPorCategoria = useMemo(() => {
     const mapa = {};
     matricesFiltradas.forEach((m) => {
@@ -1268,6 +1347,73 @@ export default function ModuloStock({
           </button>
         </div>
       </div>
+
+      {/* CALENDARIO DE VENCIMIENTOS DE MATRICES + CUÁNTO SALE RENOVAR ESE DÍA */}
+      {calendarioVencimientos.length > 0 && (
+        <div className="bg-[#111A10] border border-[#233820] rounded-2xl p-4 space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h3 className="text-xs font-black uppercase text-[#66FF00] flex items-center gap-1.5">
+              <Calendar className="w-4 h-4" /> Calendario de Vencimientos de Matrices (Costo a Renovar por Día)
+            </h3>
+            {filtroFechaCalendario && (
+              <button
+                type="button"
+                onClick={() => setFiltroFechaCalendario("")}
+                className="px-2.5 py-1 bg-[#1A2B18] text-[#66FF00] rounded-lg text-[11px] font-bold cursor-pointer"
+              >
+                Ver todos los días ✕
+              </button>
+            )}
+          </div>
+
+          <div className="flex gap-2.5 overflow-x-auto pb-1">
+            {calendarioVencimientos.map((diaGrupo) => {
+              const seleccionado = filtroFechaCalendario === diaGrupo.fecha;
+              const diasD = calcularDiasRestantes(diaGrupo.fecha);
+              return (
+                <div
+                  key={diaGrupo.fecha}
+                  className={`min-w-[200px] rounded-2xl border p-3 space-y-2 shrink-0 ${
+                    seleccionado
+                      ? "bg-[#172C14] border-2 border-[#66FF00]"
+                      : diasD <= 3
+                      ? "bg-orange-950/25 border-orange-400/70"
+                      : "bg-[#070B06] border-[#1E331A]"
+                  }`}
+                >
+                  <div
+                    onClick={() =>
+                      setFiltroFechaCalendario(seleccionado ? "" : diaGrupo.fecha)
+                    }
+                    className="cursor-pointer space-y-0.5"
+                  >
+                    <p className="text-xs font-black text-white font-mono">
+                      {diaGrupo.fecha === "sin-fecha" ? "Sin fecha" : formatearFechaDMA(diaGrupo.fecha)}
+                    </p>
+                    <p className="text-[11px] text-gray-400">
+                      {diaGrupo.matrices.length} matriz(ces) ·{" "}
+                      <span className={diasD < 0 ? "text-red-400 font-bold" : diasD <= 3 ? "text-orange-300 font-bold" : "text-gray-400"}>
+                        {diasD < 0 ? `Vencida (${Math.abs(diasD)}d)` : diasD === 0 ? "Hoy" : `En ${diasD}d`}
+                      </span>
+                    </p>
+                    <p className="text-xs font-black text-[#66FF00]">
+                      Renovar todo ese día: Bs {diaGrupo.totalRenovar.toFixed(2)}
+                    </p>
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={() => renovarTodasLasMatricesDelDia(diaGrupo)}
+                    className="w-full py-1.5 bg-[#66FF00] hover:bg-[#52cc00] text-black font-black rounded-xl text-[11px] cursor-pointer"
+                  >
+                    Renovar Día (Bs {diaGrupo.totalRenovar.toFixed(0)})
+                  </button>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
 
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
         <div className="bg-[#111A10] border border-[#233820] rounded-2xl p-3.5">
@@ -1377,7 +1523,6 @@ export default function ModuloStock({
         </div>
       </div>
 
-      {/* LISTA AGRUPADA POR CATEGORÍA / PLATAFORMA */}
       <div className="space-y-6">
         {gruposPorCategoria.map(([nombreCategoria, listaCat]) => (
           <div key={nombreCategoria} className="space-y-3">
@@ -1397,6 +1542,8 @@ export default function ModuloStock({
                 const bal = calcularBalanceMatriz(matriz);
                 const expandida = Boolean(matricesExpandidas[matriz.id]);
                 const esSpotInv = String(matriz.plataforma || "").toLowerCase().includes("spotify");
+
+                const pendientesPorRevocarEstaMatriz = porRevocarPorMatriz[matriz.id] || [];
 
                 const habilitadaRev =
                   matricesHabilitadasRev[matriz.id] !== undefined
@@ -1426,6 +1573,11 @@ export default function ModuloStock({
                           {porVencerMatriz && (
                             <span className="px-2 py-0.5 text-[10px] font-black rounded-full bg-orange-400 text-black">
                               ⏳ Por vencer ({diasVida}d)
+                            </span>
+                          )}
+                          {pendientesPorRevocarEstaMatriz.length > 0 && (
+                            <span className="px-2 py-0.5 text-[10px] font-black rounded-full bg-rose-600 text-white">
+                              🚫 Por revocar ({pendientesPorRevocarEstaMatriz.length})
                             </span>
                           )}
                           <span className="px-2 py-0.5 text-[10px] rounded bg-gray-800 text-gray-300 font-bold">
@@ -1518,6 +1670,35 @@ export default function ModuloStock({
                         >
                           {expandida ? "Cerrar ▲" : "Expandir Perfiles ▼"}
                         </button>
+                      </div>
+                    )}
+
+                    {/* SECCIÓN POR REVOCAR HASTA CAMBIAR CONTRASEÑA */}
+                    {!matriz.en_papelera && expandida && pendientesPorRevocarEstaMatriz.length > 0 && (
+                      <div className="bg-rose-950/45 border border-rose-500/70 rounded-2xl p-3 space-y-2 text-xs">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="font-black text-rose-300">
+                            🚫 Por revocar hasta cambiar contraseña ({pendientesPorRevocarEstaMatriz.length})
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setMatrizCambioPass(matriz);
+                              setNuevaPass(matriz.password || "");
+                            }}
+                            className="px-2.5 py-1 bg-purple-600 text-white rounded-lg text-[11px] font-black cursor-pointer"
+                          >
+                            Cambiar Clave Ahora
+                          </button>
+                        </div>
+                        {pendientesPorRevocarEstaMatriz.map((item, idx) => (
+                          <div key={idx} className="flex justify-between items-center text-[11px] text-rose-100">
+                            <span>
+                              {item.perfilNombre} · {item.cliente} ({item.telefono})
+                            </span>
+                            <span className="font-mono text-rose-300">{item.correo}</span>
+                          </div>
+                        ))}
                       </div>
                     )}
 
