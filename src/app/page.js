@@ -9,13 +9,24 @@ import { limpiarMontoConSigno, diasHastaFecha,
   obtenerDomingoDeSemanaBolivia,
   extraerFechaLocalISO
 } from "@/config";
-import ModuloVentas from "@/components/ModuloVentas";
-import ModuloStock from "@/components/ModuloStock";
-import ModuloRenovaciones from "@/components/ModuloRenovaciones";
-import ModuloDirectorio from "@/components/ModuloDirectorio";
-import ModuloConfig from "@/components/ModuloConfig";
-import ModuloEstadisticas from "@/components/ModuloEstadisticas";
-import PortalRevendedor from "@/components/PortalRevendedor";
+import dynamic from "next/dynamic";
+import PaletaComandos from "@/components/PaletaComandos";
+
+// Cada sección se descarga solo cuando se abre (la app inicial carga mucho más rápido)
+const CargandoModulo = () => (
+  <div className="py-16 flex items-center justify-center gap-2 text-xs text-gray-500">
+    <span className="w-2 h-2 rounded-full bg-accent animate-pulse" /> Cargando sección…
+  </div>
+);
+const ModuloVentas = dynamic(() => import("@/components/ModuloVentas"), { loading: CargandoModulo });
+const ModuloStock = dynamic(() => import("@/components/ModuloStock"), { loading: CargandoModulo });
+const ModuloRenovaciones = dynamic(() => import("@/components/ModuloRenovaciones"), { loading: CargandoModulo });
+const ModuloDirectorio = dynamic(() => import("@/components/ModuloDirectorio"), { loading: CargandoModulo });
+const ModuloConfig = dynamic(() => import("@/components/ModuloConfig"), { loading: CargandoModulo });
+const ModuloEstadisticas = dynamic(() => import("@/components/ModuloEstadisticas"), { loading: CargandoModulo });
+const PortalRevendedor = dynamic(() => import("@/components/PortalRevendedor"), { loading: CargandoModulo });
+
+const TABS_ORDEN = ["ventas", "estadisticas", "stock", "renovaciones", "directorio", "config"];
 import {
   Wallet,
   TrendingUp,
@@ -38,7 +49,8 @@ import {
   Calendar,
   Truck,
   Edit3,
-  ShieldCheck
+  ShieldCheck,
+  Search
 } from "lucide-react";
 
 export default function MossCRM() {
@@ -53,6 +65,9 @@ export default function MossCRM() {
   const [filtroTarjetasTop, setFiltroTarjetasTop] = useState("hoy");
 
   const [tabActiva, setTabActiva] = useState("ventas");
+  const [paletaAbierta, setPaletaAbierta] = useState(false);
+  // Búsqueda que llega desde la paleta al abrir Directorio o Stock
+  const [busquedaDestino, setBusquedaDestino] = useState({ tab: null, texto: "", token: 0 });
   const [nombreBilletera, setNombreBilletera] = useState("Yolo");
   const [linkWhatsappMoss, setLinkWhatsappMoss] = useState("");
   const [plataformasList, setPlataformasList] = useState(PLATAFORMAS);
@@ -178,6 +193,11 @@ export default function MossCRM() {
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- se lee localStorage solo en el navegador (evita desajuste con el render del servidor)
     setMontado(true);
+    // Volver a la sección y periodo donde te quedaste
+    const tabGuardada = localStorage.getItem("moss_tab_activa");
+    if (TABS_ORDEN.includes(tabGuardada)) setTabActiva(tabGuardada);
+    const filtroGuardado = localStorage.getItem("moss_filtro_top");
+    if (["hoy", "semana", "mes", "siempre"].includes(filtroGuardado)) setFiltroTarjetasTop(filtroGuardado);
     const guardada = localStorage.getItem("moss_sesion_v3");
     if (guardada) {
       try {
@@ -284,6 +304,37 @@ export default function MossCRM() {
       document.removeEventListener("visibilitychange", alVolver);
     };
   }, [haySesion, recargarTodo]);
+
+  useEffect(() => {
+    if (montado) localStorage.setItem("moss_tab_activa", tabActiva);
+  }, [tabActiva, montado]);
+
+  useEffect(() => {
+    if (montado) localStorage.setItem("moss_filtro_top", filtroTarjetasTop);
+  }, [filtroTarjetasTop, montado]);
+
+  // Atajos de teclado del panel de admin:
+  //   Ctrl/Cmd+K o "/" → buscar en todo MOSS    Alt+1…6 → cambiar de sección
+  const esPanelAdmin = Boolean(sesionActual) && sesionActual.rol !== "revendedor";
+  useEffect(() => {
+    if (!esPanelAdmin) return;
+    const alTeclear = (e) => {
+      const escribiendo =
+        ["INPUT", "TEXTAREA", "SELECT"].includes(e.target?.tagName) || e.target?.isContentEditable;
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        setPaletaAbierta((v) => !v);
+      } else if (e.key === "/" && !escribiendo) {
+        e.preventDefault();
+        setPaletaAbierta(true);
+      } else if (e.altKey && /^[1-6]$/.test(e.key)) {
+        e.preventDefault();
+        setTabActiva(TABS_ORDEN[Number(e.key) - 1]);
+      }
+    };
+    window.addEventListener("keydown", alTeclear);
+    return () => window.removeEventListener("keydown", alTeclear);
+  }, [esPanelAdmin]);
 
   const cerrarSesion = useCallback(async () => {
     localStorage.removeItem("moss_sesion_v3");
@@ -718,6 +769,28 @@ export default function MossCRM() {
     ? subAdmins.filter((sa) => calcularEstadoFieSubAdmin(sa.id).deudaRestante > 0).length
     : 0;
   const cobrosPendientesCount = misNotificacionesCobro.filter((n) => !n.pagado).length;
+
+  // ----- Paleta de comandos (Ctrl+K) -----
+  const abrirEnSeccion = (tab, texto = "") => {
+    if (texto) setBusquedaDestino((b) => ({ tab, texto, token: b.token + 1 }));
+    setTabActiva(tab);
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  };
+
+  const accionesPaleta = [
+    { id: "ventas", label: "Ir a Ventas · registrar venta", Icono: ShoppingCart, atajo: "Alt 1", palabras: "vender nueva venta combo", ejecutar: () => abrirEnSeccion("ventas") },
+    { id: "estadisticas", label: "Ir a Estadísticas", Icono: BarChart3, atajo: "Alt 2", palabras: "ganancias graficos", ejecutar: () => abrirEnSeccion("estadisticas") },
+    { id: "stock", label: "Ir a Stock · matrices", Icono: Layers, atajo: "Alt 3", palabras: "matriz inventario", ejecutar: () => abrirEnSeccion("stock") },
+    { id: "renovaciones", label: "Ir a Renovaciones", Icono: BellRing, atajo: "Alt 4", palabras: "vencen avisar renovar", ejecutar: () => abrirEnSeccion("renovaciones") },
+    { id: "directorio", label: "Ir a Directorio · clientes", Icono: FolderSearch, atajo: "Alt 5", palabras: "clientes cuentas", ejecutar: () => abrirEnSeccion("directorio") },
+    { id: "config", label: "Ir a Ajustes", Icono: Settings, atajo: "Alt 6", palabras: "configuracion proveedores revendedores catalogo backup", ejecutar: () => abrirEnSeccion("config") },
+    { id: "banco", label: `Registrar gasto / editar ${nombreBilleteraMostrada}`, Icono: Wallet, palabras: "banco billetera gasto ingreso saldo", ejecutar: () => setModalYolo(true) },
+    { id: "alertas", label: "Ver alertas y cobros", Icono: Bell, palabras: "notificaciones deuda cobrar", ejecutar: () => setModalNotificaciones(true) },
+    { id: "periodo-hoy", label: "Resumen: ver Hoy", Icono: Calendar, palabras: "periodo dia", ejecutar: () => setFiltroTarjetasTop("hoy") },
+    { id: "periodo-semana", label: "Resumen: ver Esta semana", Icono: Calendar, palabras: "periodo semana", ejecutar: () => setFiltroTarjetasTop("semana") },
+    { id: "periodo-mes", label: "Resumen: ver Este mes", Icono: Calendar, palabras: "periodo mes", ejecutar: () => setFiltroTarjetasTop("mes") },
+    { id: "salir", label: "Cerrar sesión", Icono: LogOut, palabras: "salir logout", ejecutar: cerrarSesion }
+  ];
   const erroresCount = esSuperAdmin
     ? notificaciones.filter((n) => n.tipo === "error" && !n.leido).length
     : 0;
@@ -930,6 +1003,16 @@ export default function MossCRM() {
 
               <div className="flex items-center gap-2.5">
                 <button
+                  type="button"
+                  onClick={() => setPaletaAbierta(true)}
+                  title="Buscar en todo MOSS (Ctrl+K)"
+                  className="px-3 py-2 rounded-lg bg-panel hover:bg-raised border border-edge flex items-center gap-2 text-xs text-gray-400 cursor-pointer"
+                >
+                  <Search className="w-4 h-4 text-accent" />
+                  <span className="hidden md:inline">Buscar</span>
+                  <kbd className="hidden md:inline text-[10px] text-gray-500 border border-edge rounded px-1">Ctrl K</kbd>
+                </button>
+                <button
                   onClick={() => setModalNotificaciones(true)}
                   className="relative px-3 py-2 rounded-lg bg-panel hover:bg-raised border border-edge flex items-center gap-1.5 text-xs font-medium text-gray-200 cursor-pointer"
                 >
@@ -951,6 +1034,25 @@ export default function MossCRM() {
               </div>
             </div>
           </header>
+
+          {paletaAbierta && (
+          <PaletaComandos
+            abierta
+            onCerrar={() => setPaletaAbierta(false)}
+            suscripciones={misSuscripcionesPropias}
+            matrices={misMatricesPropias}
+            revendedores={misRevendedoresPropios}
+            pendientes={{
+              porRenovar: cantidadPorRenovar,
+              caidos: cantidadCaidos,
+              cobros: cobrosPendientesCount,
+              abrirCobros: () => setModalNotificaciones(true)
+            }}
+            acciones={accionesPaleta}
+            onAbrirEn={abrirEnSeccion}
+            notificar={notificar}
+          />
+          )}
 
           <main className="max-w-6xl mx-auto px-4 pt-5 space-y-5">
             <div className="flex flex-wrap items-center justify-between gap-2 bg-panel/90 px-4 py-2.5 rounded-2xl border border-edge-soft">
@@ -1194,6 +1296,8 @@ export default function MossCRM() {
 
             {tabActiva === "stock" && (
               <ModuloStock
+                key={`stock-${busquedaDestino.tab === "stock" ? busquedaDestino.token : 0}`}
+                busquedaInicial={busquedaDestino.tab === "stock" ? busquedaDestino.texto : ""}
                 esSuperAdmin={esSuperAdmin}
                 adminKeyActual={adminKeyActual}
                 subAdmins={subAdmins}
@@ -1219,6 +1323,8 @@ export default function MossCRM() {
 
             {tabActiva === "directorio" && (
               <ModuloDirectorio
+                key={`dir-${busquedaDestino.tab === "directorio" ? busquedaDestino.token : 0}`}
+                busquedaInicial={busquedaDestino.tab === "directorio" ? busquedaDestino.texto : ""}
                 esSuperAdmin={esSuperAdmin}
                 adminKeyActual={adminKeyActual}
                 subAdmins={subAdmins}

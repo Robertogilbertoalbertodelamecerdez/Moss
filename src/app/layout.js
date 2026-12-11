@@ -10,6 +10,11 @@ const inter = Inter({
 export const metadata = {
   title: "MOSS CRM",
   description: "Sistema de Control de Suscripciones y Stock",
+  appleWebApp: { capable: true, title: "MOSS", statusBarStyle: "black-translucent" },
+};
+
+export const viewport = {
+  themeColor: "#000000",
 };
 
 export default function RootLayout({ children }) {

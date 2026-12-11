@@ -81,6 +81,7 @@ const diferenciaDiasEntreFechasISO = (fechaA, fechaB) => {
 const STORAGE_HISTORIAL_RENOV = "moss_historial_renovaciones_matrices_v1";
 
 export default function ModuloStock({
+  busquedaInicial = "",
   esSuperAdmin = true,
   adminKeyActual = "admin",
   subAdmins = [],
@@ -125,7 +126,7 @@ export default function ModuloStock({
   const [confirmarEliminarMatrizId, setConfirmarEliminarMatrizId] = useState(null);
   const [confirmarBorrarPerfilId, setConfirmarBorrarPerfilId] = useState(null);
 
-  const [busquedaStock, setBusquedaStock] = useState("");
+  const [busquedaStock, setBusquedaStock] = useState(busquedaInicial || "");
   const [filtroPlatStock, setFiltroPlatStock] = useState("Todas");
 
   // Modal Revender perfil de una matriz

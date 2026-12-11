@@ -53,6 +53,7 @@ const diferenciaDiasEntreFechasISO = (fechaA, fechaB) => {
 };
 
 export default function ModuloDirectorio({
+  busquedaInicial = "",
   esSuperAdmin = true,
   adminKeyActual = "admin",
   subAdmins = [],
@@ -67,7 +68,7 @@ export default function ModuloDirectorio({
   notificar
 }) {
   const [vistaAdminDir, setVistaAdminDir] = useState(adminKeyActual);
-  const [busqueda, setBusqueda] = useState("");
+  const [busqueda, setBusqueda] = useState(busquedaInicial || "");
   const [filtroPlataforma, setFiltroPlataforma] = useState("Todas");
   const [filtroProveedorId, setFiltroProveedorId] = useState("todos");
   const [filtroEstado, setFiltroEstado] = useState("todos");
