@@ -1548,7 +1548,7 @@ export default function PortalRevendedor({
                 <svg viewBox={`0 0 ${svgWidth} ${svgHeight}`} className="w-full h-52 select-none overflow-visible">
                   {rutaAreaReal && <path d={rutaAreaReal} fill="rgba(102,255,0,0.18)" />}
                   {rutaLineaReal && (
-                    <path d={rutaLineaReal} fill="none" stroke="#A3E635" strokeWidth="3" strokeLinecap="round" />
+                    <path d={rutaLineaReal} fill="none" stroke="#66FF00" strokeWidth="3" strokeLinecap="round" />
                   )}
                   {rutaLineaPrediccion && (
                     <path d={rutaLineaPrediccion} fill="none" stroke="#22D3EE" strokeWidth="2.5" strokeDasharray="6 4" />
@@ -1561,8 +1561,8 @@ export default function PortalRevendedor({
                       className="cursor-pointer"
                     >
                       <circle cx={p.x} cy={p.yGan} r="16" fill="transparent" />
-                      <circle cx={p.x} cy={p.yGan} r="4.5" fill={p.esPrediccion ? "#22D3EE" : "#A3E635"} stroke="#0B0C0E" strokeWidth="2" />
-                      <text x={p.x} y={p.yGan - 10} textAnchor="middle" fill="#A3E635" fontSize="9" fontWeight="bold">
+                      <circle cx={p.x} cy={p.yGan} r="4.5" fill={p.esPrediccion ? "#22D3EE" : "#66FF00"} stroke="#000000" strokeWidth="2" />
+                      <text x={p.x} y={p.yGan - 10} textAnchor="middle" fill="#66FF00" fontSize="9" fontWeight="bold">
                         {p.ganancia.toFixed(0)}
                       </text>
                       <text x={p.x} y={svgHeight - 6} textAnchor="middle" fill="#9CA3AF" fontSize="9">

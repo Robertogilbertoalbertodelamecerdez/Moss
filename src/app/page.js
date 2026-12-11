@@ -722,10 +722,10 @@ export default function MossCRM() {
             className="bg-panel/80 backdrop-blur-xl border border-edge rounded-2xl p-8 max-w-sm w-full text-center space-y-6 shadow-2xl shadow-black/40 animate-modal"
           >
             <div className="w-14 h-14 mx-auto rounded-2xl flex items-center justify-center bg-accent shadow-glow">
-              <span className="text-2xl font-bold text-black">M</span>
+              <span className="text-2xl font-black text-black">M</span>
             </div>
             <div>
-              <h1 className="text-2xl font-semibold tracking-[0.2em] text-white">MOSS</h1>
+              <h1 className="text-2xl font-bold tracking-[0.2em] text-white">MOSS</h1>
               <p className="text-xs text-gray-400 font-medium mt-1.5">
                 Acceso Admins & Revendedores
               </p>
@@ -754,7 +754,7 @@ export default function MossCRM() {
             </div>
             <button
               type="submit"
-              className="w-full py-2.5 bg-accent hover:bg-accent-strong text-black text-sm font-semibold tracking-wide rounded-lg transition cursor-pointer"
+              className="w-full py-2.5 bg-accent hover:bg-accent-strong text-black text-sm font-bold tracking-wide rounded-lg shadow-glow transition cursor-pointer"
             >
               ENTRAR AL SISTEMA
             </button>
@@ -765,7 +765,7 @@ export default function MossCRM() {
           <header className="border-b border-edge-soft bg-ink/80 sticky top-0 z-40 backdrop-blur-xl">
             <div className="max-w-5xl mx-auto px-4 py-3.5 flex justify-between items-center">
               <div className="flex items-center gap-3">
-                <div className="w-9 h-9 rounded-xl flex items-center justify-center bg-accent">
+                <div className="w-9 h-9 rounded-xl flex items-center justify-center bg-accent shadow-glow">
                   <span className="text-lg font-bold text-black">M</span>
                 </div>
                 <div>
@@ -813,12 +813,12 @@ export default function MossCRM() {
           <header className="border-b border-edge-soft bg-ink/80 sticky top-0 z-40 backdrop-blur-xl">
             <div className="max-w-6xl mx-auto px-4 py-3.5 flex justify-between items-center">
               <div className="flex items-center gap-3">
-                <div className="w-9 h-9 rounded-xl flex items-center justify-center bg-accent">
+                <div className="w-9 h-9 rounded-xl flex items-center justify-center bg-accent shadow-glow">
                   <span className="text-lg font-bold text-black">M</span>
                 </div>
                 <div>
                   <div className="flex items-center gap-2">
-                    <h1 className="font-semibold tracking-[0.18em] text-base leading-none text-white">MOSS</h1>
+                    <h1 className="font-bold tracking-[0.18em] text-base leading-none text-white">MOSS</h1>
                     <span className="px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide rounded-md bg-accent/10 text-accent border border-accent/25 hidden sm:flex items-center gap-1">
                       <Sparkles className="w-2.5 h-2.5" />{" "}
                       {esSuperAdmin ? "CABEZA PRINCIPAL" : "ADMIN ASOCIADO"}
@@ -902,7 +902,7 @@ export default function MossCRM() {
                   <p className="text-xs font-semibold uppercase tracking-wider text-gray-400">
                     Ganancia Neta (Profit)
                   </p>
-                  <p className={`text-2xl font-bold mt-1 ${gananciaMostradaTop >= 0 ? "text-accent" : "text-red-400"}`}>
+                  <p className={`text-2xl font-bold mt-1 ${gananciaMostradaTop >= 0 ? "text-accent text-glow" : "text-red-400"}`}>
                     Bs {gananciaMostradaTop.toFixed(2)}
                   </p>
                   <p className="text-[11px] text-gray-500 mt-0.5">Libre del periodo</p>
@@ -1022,7 +1022,7 @@ export default function MossCRM() {
                 onClick={() => setTabActiva("ventas")}
                 className={`py-3 rounded-xl text-xs font-semibold flex items-center justify-center gap-1.5 transition cursor-pointer ${
                   tabActiva === "ventas"
-                    ? "bg-accent text-black"
+                    ? "bg-accent text-black shadow-glow"
                     : "text-gray-300 hover:bg-raised"
                 }`}
               >
@@ -1033,7 +1033,7 @@ export default function MossCRM() {
                 onClick={() => setTabActiva("estadisticas")}
                 className={`py-3 rounded-xl text-xs font-semibold flex items-center justify-center gap-1.5 transition cursor-pointer ${
                   tabActiva === "estadisticas"
-                    ? "bg-accent text-black"
+                    ? "bg-accent text-black shadow-glow"
                     : "text-gray-300 hover:bg-raised"
                 }`}
               >
@@ -1044,7 +1044,7 @@ export default function MossCRM() {
                 onClick={() => setTabActiva("stock")}
                 className={`py-3 rounded-xl text-xs font-semibold flex items-center justify-center gap-1.5 transition cursor-pointer ${
                   tabActiva === "stock"
-                    ? "bg-accent text-black"
+                    ? "bg-accent text-black shadow-glow"
                     : "text-gray-300 hover:bg-raised"
                 }`}
               >
@@ -1055,7 +1055,7 @@ export default function MossCRM() {
                 onClick={() => setTabActiva("renovaciones")}
                 className={`py-3 rounded-xl text-xs font-semibold flex items-center justify-center gap-1.5 transition cursor-pointer ${
                   tabActiva === "renovaciones"
-                    ? "bg-accent text-black"
+                    ? "bg-accent text-black shadow-glow"
                     : "text-gray-300 hover:bg-raised"
                 }`}
               >
@@ -1071,7 +1071,7 @@ export default function MossCRM() {
                 onClick={() => setTabActiva("directorio")}
                 className={`py-3 rounded-xl text-xs font-semibold flex items-center justify-center gap-1.5 transition cursor-pointer ${
                   tabActiva === "directorio"
-                    ? "bg-accent text-black"
+                    ? "bg-accent text-black shadow-glow"
                     : "text-gray-300 hover:bg-raised"
                 }`}
               >
@@ -1087,7 +1087,7 @@ export default function MossCRM() {
                 onClick={() => setTabActiva("config")}
                 className={`py-3 rounded-xl text-xs font-semibold flex items-center justify-center gap-1.5 transition cursor-pointer ${
                   tabActiva === "config"
-                    ? "bg-accent text-black"
+                    ? "bg-accent text-black shadow-glow"
                     : "text-gray-300 hover:bg-raised"
                 }`}
               >

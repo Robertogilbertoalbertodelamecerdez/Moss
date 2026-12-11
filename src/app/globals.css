@@ -9,25 +9,30 @@
   --font-sans: var(--font-inter), ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
 
   /* Superficies (de más profunda a más elevada) */
-  --color-ink: #08090a;          /* fondo de la página */
-  --color-well: #0d0e11;         /* inputs, cajas internas */
-  --color-panel: #131519;        /* tarjetas y paneles */
-  --color-raised: #1a1d22;       /* hover, elementos elevados */
+  --color-ink: #000000;          /* fondo de la página: negro puro */
+  --color-well: #040704;         /* inputs, cajas internas */
+  --color-panel: #080d07;        /* tarjetas y paneles */
+  --color-raised: #0f180d;       /* hover, elementos elevados */
 
-  /* Bordes */
-  --color-edge: #2a2e36;
-  --color-edge-soft: #1f2228;
+  /* Bordes (verde oscuro) */
+  --color-edge: #1f3a1a;
+  --color-edge-soft: #142312;
 
-  /* Acento de marca */
-  --color-accent: #a3e635;
-  --color-accent-strong: #84cc16;
+  /* Acento de marca: verde fosforescente MOSS */
+  --color-accent: #66ff00;
+  --color-accent-strong: #52cc00;
 }
 
-/* Sombra suave con el acento (reemplaza los antiguos "glow" neón) */
+/* Brillo neón controlado del verde MOSS */
 @utility shadow-glow {
   box-shadow:
-    0 0 0 1px color-mix(in oklab, var(--color-accent) 18%, transparent),
-    0 8px 24px -12px color-mix(in oklab, var(--color-accent) 35%, transparent);
+    0 0 0 1px color-mix(in oklab, var(--color-accent) 25%, transparent),
+    0 0 22px -4px color-mix(in oklab, var(--color-accent) 45%, transparent);
+}
+
+/* Texto con resplandor fosforescente (títulos y montos clave) */
+@utility text-glow {
+  text-shadow: 0 0 18px color-mix(in oklab, var(--color-accent) 55%, transparent);
 }
 
 :root {
@@ -54,7 +59,7 @@ body {
 
 body {
   background-image:
-    radial-gradient(1200px 600px at 50% -10%, color-mix(in oklab, var(--color-accent) 6%, transparent), transparent 70%);
+    radial-gradient(1200px 600px at 50% -10%, color-mix(in oklab, var(--color-accent) 8%, transparent), transparent 70%);
   background-attachment: fixed;
 }
 
@@ -116,7 +121,7 @@ button:active:not(:disabled) {
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: #3a3f48;
+  background: var(--color-accent);
 }
 
 /* Animación usada en menús y modales del panel */

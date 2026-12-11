@@ -721,13 +721,13 @@ export default function ModuloEstadisticas({
               <svg viewBox={`0 0 ${geoAdmin.svgWidth} ${geoAdmin.svgHeight}`} className="w-full h-52 select-none overflow-visible">
                 <defs>
                   <linearGradient id="mossStockGrad" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="0%" stopColor="#A3E635" stopOpacity="0.42" />
-                    <stop offset="100%" stopColor="#A3E635" stopOpacity="0.0" />
+                    <stop offset="0%" stopColor="#66FF00" stopOpacity="0.42" />
+                    <stop offset="100%" stopColor="#66FF00" stopOpacity="0.0" />
                   </linearGradient>
                 </defs>
                 {geoAdmin.rutaArea && <path d={geoAdmin.rutaArea} fill="url(#mossStockGrad)" />}
                 {geoAdmin.rutaReal && (
-                  <path d={geoAdmin.rutaReal} fill="none" stroke="#A3E635" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" />
+                  <path d={geoAdmin.rutaReal} fill="none" stroke="#66FF00" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" />
                 )}
                 {geoAdmin.rutaPred && (
                   <path d={geoAdmin.rutaPred} fill="none" stroke="#22D3EE" strokeWidth="2.5" strokeDasharray="6 4" strokeLinecap="round" />
@@ -739,8 +739,8 @@ export default function ModuloEstadisticas({
                     onClick={() => setPuntoActivoIdx(p.idx)}
                     className="cursor-pointer"
                   >
-                    <circle cx={p.x} cy={p.yGan} r="4.5" fill={p.esPrediccion ? "#22D3EE" : "#A3E635"} stroke="#0B0C0E" strokeWidth="2" />
-                    <text x={p.x} y={p.yGan - 10} textAnchor="middle" fill="#A3E635" fontSize="9" fontWeight="bold">
+                    <circle cx={p.x} cy={p.yGan} r="4.5" fill={p.esPrediccion ? "#22D3EE" : "#66FF00"} stroke="#000000" strokeWidth="2" />
+                    <text x={p.x} y={p.yGan - 10} textAnchor="middle" fill="#66FF00" fontSize="9" fontWeight="bold">
                       {p.ganancia.toFixed(0)}
                     </text>
                     <text x={p.x} y={geoAdmin.svgHeight - 6} textAnchor="middle" fill="#9CA3AF" fontSize="9">
@@ -892,8 +892,8 @@ export default function ModuloEstadisticas({
               <svg viewBox={`0 0 ${geoRev.svgWidth} ${geoRev.svgHeight}`} className="w-full h-52 select-none overflow-visible">
                 <defs>
                   <linearGradient id="revStockGrad" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="0%" stopColor={modoMetricaRevendedores === "para_mi" ? "#A3E635" : "#A855F7"} stopOpacity="0.4" />
-                    <stop offset="100%" stopColor={modoMetricaRevendedores === "para_mi" ? "#A3E635" : "#A855F7"} stopOpacity="0.0" />
+                    <stop offset="0%" stopColor={modoMetricaRevendedores === "para_mi" ? "#66FF00" : "#A855F7"} stopOpacity="0.4" />
+                    <stop offset="100%" stopColor={modoMetricaRevendedores === "para_mi" ? "#66FF00" : "#A855F7"} stopOpacity="0.0" />
                   </linearGradient>
                 </defs>
                 {geoRev.rutaArea && <path d={geoRev.rutaArea} fill="url(#revStockGrad)" />}
@@ -901,7 +901,7 @@ export default function ModuloEstadisticas({
                   <path
                     d={geoRev.rutaReal}
                     fill="none"
-                    stroke={modoMetricaRevendedores === "para_mi" ? "#A3E635" : "#C084FC"}
+                    stroke={modoMetricaRevendedores === "para_mi" ? "#66FF00" : "#C084FC"}
                     strokeWidth="3"
                     strokeLinecap="round"
                   />
@@ -921,15 +921,15 @@ export default function ModuloEstadisticas({
                       cx={p.x}
                       cy={p.yGan}
                       r="4.5"
-                      fill={p.esPrediccion ? "#22D3EE" : modoMetricaRevendedores === "para_mi" ? "#A3E635" : "#C084FC"}
-                      stroke="#0B0C0E"
+                      fill={p.esPrediccion ? "#22D3EE" : modoMetricaRevendedores === "para_mi" ? "#66FF00" : "#C084FC"}
+                      stroke="#000000"
                       strokeWidth="2"
                     />
                     <text
                       x={p.x}
                       y={p.yGan - 10}
                       textAnchor="middle"
-                      fill={p.esPrediccion ? "#67E8F9" : "#A3E635"}
+                      fill={p.esPrediccion ? "#67E8F9" : "#66FF00"}
                       fontSize="9"
                       fontWeight="bold"
                     >
