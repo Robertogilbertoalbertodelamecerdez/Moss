@@ -819,7 +819,7 @@ export default function MossCRM() {
                 <div>
                   <div className="flex items-center gap-2">
                     <h1 className="font-semibold tracking-[0.18em] text-base leading-none text-white">MOSS</h1>
-                    <span className="px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide rounded-md bg-accent/10 text-accent border border-accent/25 flex items-center gap-1">
+                    <span className="px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide rounded-md bg-accent/10 text-accent border border-accent/25 hidden sm:flex items-center gap-1">
                       <Sparkles className="w-2.5 h-2.5" />{" "}
                       {esSuperAdmin ? "CABEZA PRINCIPAL" : "ADMIN ASOCIADO"}
                     </span>
@@ -834,7 +834,7 @@ export default function MossCRM() {
                   className="relative px-3 py-2 rounded-lg bg-panel hover:bg-raised border border-edge flex items-center gap-1.5 text-xs font-medium text-gray-200 cursor-pointer"
                 >
                   <Bell className="w-4 h-4 text-accent" />
-                  <span>Alertas / Cobros</span>
+                  <span className="hidden sm:inline">Alertas / Cobros</span>
                   {alertasTotalesBadge > 0 && (
                     <span className="px-1.5 py-0.2 rounded-full bg-amber-500 text-black font-bold text-[11px]">
                       {alertasTotalesBadge}
@@ -889,7 +889,7 @@ export default function MossCRM() {
                   <p className="text-xs font-semibold uppercase tracking-wider text-gray-400">
                     Ingreso {etiquetaPeriodoTop}
                   </p>
-                  <p className="text-2xl font-bold text-white mt-1">Bs {ingresoMostradoTop.toFixed(2)}</p>
+                  <p className="text-2xl font-bold text-white mt-1 tabular-nums">Bs {ingresoMostradoTop.toFixed(2)}</p>
                   <p className="text-[11px] text-gray-500 mt-0.5">{ventasEnPeriodoTop.length} venta(s)</p>
                 </div>
                 <div className="w-10 h-10 rounded-2xl bg-accent/10 border border-accent/30 flex items-center justify-center">
@@ -950,17 +950,17 @@ export default function MossCRM() {
                 )}
               </div>
 
-              <div className="bg-panel border border-accent/40 rounded-2xl p-4 flex items-center justify-between shadow-glow">
-                <div>
+              <div className="bg-panel border border-accent/40 rounded-2xl p-4 flex flex-col justify-between gap-3 shadow-glow">
+                <div className="min-w-0">
                   <p className="text-xs text-accent font-semibold uppercase tracking-wider flex items-center gap-1.5">
                     <span className="w-2 h-2 rounded-full bg-accent animate-pulse" /> Saldo en {nombreBilleteraMostrada}
                   </p>
-                  <p className="text-2xl font-bold text-white mt-1">Bs {saldoActualYolo.toFixed(2)}</p>
+                  <p className="text-2xl font-bold text-white mt-1 whitespace-nowrap tabular-nums">Bs {saldoActualYolo.toFixed(2)}</p>
                   <p className="text-[11px] text-gray-400 mt-0.5">Toca Editar para ver/borrar gastos</p>
                 </div>
                 <button
                   onClick={() => setModalYolo(true)}
-                  className="px-3 py-2 bg-accent hover:bg-accent-strong text-black rounded-xl text-xs font-semibold flex items-center gap-1 cursor-pointer"
+                  className="self-start shrink-0 px-3 py-1.5 bg-accent hover:bg-accent-strong text-black rounded-lg text-xs font-semibold flex items-center gap-1 whitespace-nowrap cursor-pointer"
                 >
                   <Edit className="w-3.5 h-3.5" /> Gasto / Editar
                 </button>
@@ -971,7 +971,7 @@ export default function MossCRM() {
             {/* BARRA VISIBLE DE DEUDA AL FÍE DE ADMINS ASOCIADOS (SOLO PARA MATEUS)  */}
             {/* ===================================================================== */}
             {esSuperAdmin && subAdmins.length > 0 && (
-              <div className="bg-gradient-to-r from-amber-950/50 via-raised to-panel border border-amber-400/70 rounded-2xl p-3.5 flex flex-wrap items-center justify-between gap-3 shadow-lg">
+              <div className="bg-panel border border-amber-500/30 rounded-2xl p-3.5 flex flex-wrap items-center justify-between gap-3 shadow-lg">
                 <div className="flex flex-wrap items-center gap-3">
                   <span className="px-2.5 py-1 rounded-xl bg-amber-400 text-black font-bold text-xs flex items-center gap-1.5">
                     <ShieldCheck className="w-4 h-4" /> Deuda al Fíe de Admins

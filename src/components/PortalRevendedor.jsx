@@ -1019,7 +1019,7 @@ export default function PortalRevendedor({
       {/* PESTAÑA 1: VENTAS */}
       {tabRev === "ventas" && (
         <div className="space-y-5">
-          <div className="bg-panel border border-accent/60 rounded-2xl p-5 flex flex-col md:flex-row items-center justify-between gap-4">
+          <div className="bg-panel border border-edge rounded-2xl p-5 flex flex-col md:flex-row items-center justify-between gap-4">
             <div className="space-y-2.5 text-center md:text-left">
               <h2 className="text-xl sm:text-2xl font-bold text-white">
                 Selecciona una plataforma o registra una nueva venta

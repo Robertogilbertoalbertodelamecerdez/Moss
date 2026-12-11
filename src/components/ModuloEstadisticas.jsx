@@ -510,7 +510,7 @@ export default function ModuloEstadisticas({
 
   return (
     <div className="space-y-6">
-      <div className="bg-panel border border-accent/50 rounded-2xl p-5 space-y-4 shadow-lg">
+      <div className="bg-panel border border-edge rounded-2xl p-5 space-y-4 shadow-lg">
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div>
             <h2 className="text-xl font-bold text-white flex items-center gap-2">
@@ -703,7 +703,7 @@ export default function ModuloEstadisticas({
           <p className="text-2xl font-bold text-cyan-300 mt-1">Bs {previsionMensualProfit.toFixed(2)}</p>
         </div>
 
-        <div className="bg-panel border border-accent/60 rounded-2xl p-4">
+        <div className="bg-panel border border-edge rounded-2xl p-4">
           <p className="text-[11px] text-accent font-bold uppercase">Saldo Billetera</p>
           <p className="text-2xl font-bold text-white mt-1">Bs {saldoTotalBilletera.toFixed(2)}</p>
         </div>

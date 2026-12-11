@@ -754,7 +754,7 @@ export default function ModuloVentas({
 
   return (
     <div className="space-y-6">
-      <div className="bg-panel border border-accent/60 rounded-2xl p-6 shadow-lg flex flex-col md:flex-row items-center justify-between gap-6">
+      <div className="bg-panel border border-edge rounded-2xl p-6 shadow-lg flex flex-col md:flex-row items-center justify-between gap-6">
         <div className="space-y-2.5 text-center md:text-left">
           <div className="flex flex-wrap items-center justify-center md:justify-start gap-2">
             <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-accent/20 text-accent border border-accent/40">

@@ -633,7 +633,7 @@ export default function ModuloConfig({
       )}
 
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
-        <div className="bg-panel border border-accent/50 rounded-2xl p-5 flex items-center justify-between">
+        <div className="bg-panel border border-edge rounded-2xl p-5 flex items-center justify-between">
           <div>
             <h3 className="font-bold text-white text-sm flex items-center gap-2">
               <Tv className="w-4 h-4 text-accent" /> Catálogo ({plataformasList.length})
@@ -645,7 +645,7 @@ export default function ModuloConfig({
           </button>
         </div>
 
-        <div className="bg-panel border border-accent/50 rounded-2xl p-5 flex items-center justify-between">
+        <div className="bg-panel border border-edge rounded-2xl p-5 flex items-center justify-between">
           <div>
             <h3 className="font-bold text-white text-sm flex items-center gap-2">
               <Truck className="w-4 h-4 text-accent" /> Proveedores ({proveedores.length})
@@ -657,7 +657,7 @@ export default function ModuloConfig({
           </button>
         </div>
 
-        <div className="bg-panel border border-accent/50 rounded-2xl p-5 flex items-center justify-between">
+        <div className="bg-panel border border-edge rounded-2xl p-5 flex items-center justify-between">
           <div>
             <h3 className="font-bold text-white text-sm flex items-center gap-2">
               <Users className="w-4 h-4 text-accent" /> Revendedores

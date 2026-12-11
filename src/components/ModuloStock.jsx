@@ -1671,7 +1671,7 @@ export default function ModuloStock({
             Bs {resumenGlobalMatrices.recuperadoTotal.toFixed(2)}
           </p>
         </div>
-        <div className="bg-panel border border-accent/60 rounded-2xl p-3.5">
+        <div className="bg-panel border border-edge rounded-2xl p-3.5">
           <p className="text-[11px] text-accent uppercase font-bold">
             {resumenGlobalMatrices.gananciaNetaMatrices >= 0
               ? "Ganancia Libre de Matrices"
