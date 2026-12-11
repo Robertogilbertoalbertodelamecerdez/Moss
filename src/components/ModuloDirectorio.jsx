@@ -9,7 +9,7 @@ import { diasHastaFecha,
   extraerFechaLocalISO
 } from "@/config";
 import { extraerDatosProveedor } from "@/utils/extractorProveedor";
-import { generarMensajeEntrega, enviarWhatsappDirecto } from "@/utils/mensajesMoss";
+import { generarMensajeEntrega, generarMensajeRenovado, enviarWhatsappDirecto } from "@/utils/mensajesMoss";
 import {
   Search,
   AlertTriangle,
@@ -288,7 +288,12 @@ export default function ModuloDirectorio({
       };
     }
 
-    await supabase.from("suscripciones").update(datosUpdate).eq("id", subRenovarDir.id);
+    const { data: renovadaDir } = await supabase
+      .from("suscripciones")
+      .update(datosUpdate)
+      .eq("id", subRenovarDir.id)
+      .select()
+      .single();
     await supabase.from("movimientos_yolo").insert([
       {
         admin_propietario: subRenovarDir.admin_propietario || "admin",
@@ -316,6 +321,12 @@ export default function ModuloDirectorio({
     }
 
     setSubRenovarDir(null);
+    setMensajeActivo(
+      generarMensajeRenovado(
+        { ...subRenovarDir, ...datosUpdate, ...(renovadaDir || {}) },
+        origenRenovarDir !== "misma"
+      )
+    );
     await recargarTodo();
     notificar(`¡Renovada hasta ${formatearFechaDMA(nuevaFechaCorte)}! Ya subió al primer lugar.`);
   };
@@ -2333,7 +2344,7 @@ export default function ModuloDirectorio({
           <div className="bg-panel border border-edge rounded-2xl shadow-2xl shadow-black/50 p-6 max-w-lg w-full space-y-4">
             <div className="flex justify-between items-center">
               <h3 className="text-accent font-bold text-base flex items-center gap-2">
-                <CheckCircle2 className="w-5 h-5" /> Pedido para {mensajeActivo.cliente}
+                <CheckCircle2 className="w-5 h-5" /> {mensajeActivo.titulo || "Pedido para"}{mensajeActivo.titulo ? " · " : " "}{mensajeActivo.cliente}
               </h3>
               <button onClick={() => setMensajeActivo(null)} className="text-gray-400">
                 <X className="w-5 h-5" />

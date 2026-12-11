@@ -11,6 +11,7 @@ import { extraerDatosProveedor } from "@/utils/extractorProveedor";
 import {
   generarMensajeRenovacionCorto,
   generarMensajeLoteRenovacionRevendedor,
+  generarMensajeRenovado,
   enviarWhatsappDirecto
 } from "@/utils/mensajesMoss";
 import {
@@ -48,6 +49,7 @@ export default function ModuloRenovaciones({
   const [provPerfil, setProvPerfil] = useState("");
   const [provPin, setProvPin] = useState("");
   const [costoProv, setCostoProv] = useState("0");
+  const [mensajeRenovado, setMensajeRenovado] = useState(null);
 
   const hoyISO = obtenerFechaBoliviaISO();
 
@@ -223,7 +225,12 @@ export default function ModuloRenovaciones({
       };
     }
 
-    await supabase.from("suscripciones").update(datosUpdate).eq("id", subRenovar.id);
+    const { data: renovada } = await supabase
+      .from("suscripciones")
+      .update(datosUpdate)
+      .eq("id", subRenovar.id)
+      .select()
+      .single();
     await supabase.from("movimientos_yolo").insert([
       {
         admin_propietario: subRenovar.admin_propietario || "admin",
@@ -251,6 +258,9 @@ export default function ModuloRenovaciones({
     }
 
     setSubRenovar(null);
+    setMensajeRenovado(
+      generarMensajeRenovado({ ...subRenovar, ...datosUpdate, ...(renovada || {}) }, origenRenovacion !== "misma")
+    );
     await recargarTodo();
     notificar(`¡Renovado hasta ${formatearFechaDMA(nuevaFechaCorte)}! Ya aparece de primero en tu Directorio.`);
   };
@@ -695,6 +705,41 @@ export default function ModuloRenovaciones({
               </button>
             </div>
           </form>
+        </div>
+      )}
+      {/* MENSAJE DE RENOVACIÓN */}
+      {mensajeRenovado && (
+        <div className="fixed inset-0 bg-black/85 flex items-center justify-center p-4 z-50">
+          <div className="bg-panel border border-edge rounded-2xl shadow-2xl shadow-black/50 p-6 max-w-lg w-full space-y-4">
+            <div className="flex justify-between items-center">
+              <h3 className="text-accent font-bold text-base flex items-center gap-2">
+                <Check className="w-5 h-5" /> Renovación lista · {mensajeRenovado.cliente}
+              </h3>
+              <button type="button" onClick={() => setMensajeRenovado(null)} className="text-gray-400">
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+            <textarea readOnly rows={8} value={mensajeRenovado.completo} className="w-full bg-well border border-edge rounded-2xl p-3 text-xs text-gray-200 font-mono" />
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  navigator.clipboard.writeText(mensajeRenovado.completo);
+                  notificar("¡Mensaje copiado!");
+                }}
+                className="py-3 bg-raised text-accent border border-accent/50 rounded-xl text-xs font-semibold flex items-center justify-center gap-2 cursor-pointer"
+              >
+                <Copy className="w-4 h-4" /> Copiar Mensaje
+              </button>
+              <button
+                type="button"
+                onClick={() => enviarWhatsappDirecto(mensajeRenovado.telefono, mensajeRenovado.completo)}
+                className="py-3 bg-accent text-black rounded-xl text-xs font-bold flex items-center justify-center gap-2 cursor-pointer shadow-glow"
+              >
+                <Send className="w-4 h-4" /> 📲 Enviar por WhatsApp
+              </button>
+            </div>
+          </div>
         </div>
       )}
     </div>

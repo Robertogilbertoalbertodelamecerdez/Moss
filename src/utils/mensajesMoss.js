@@ -302,3 +302,34 @@ export function generarMensajeCambioCredencial(
 
   return `🔄 *Se realizó un cambio de ${tipoCambio}*\n📺 *Plataforma:* ${plataforma}\n📧 *Correo:* ${correo}${lineaPass}${lineaPerfil}${lineaPin}${lineaSoporte}`;
 }
+
+// Mensaje corto al confirmar una renovación: sin reglas, soporte ni link de grupo
+export function generarMensajeRenovado(s, cambioDeCuenta = false) {
+  const dias = Number(s.dias_totales) > 0 ? Number(s.dias_totales) : Number(s.meses_contratados || 1) * 30;
+  const titulo = `RENOVADO PLAN ${dias} ${dias === 1 ? "DÍA" : "DÍAS"}`;
+  const esRev = s.tipo_comprador === "revendedor" || s.tipo_comprador === "subadmin";
+  const platLower = String(s.plataforma || "").toLowerCase();
+  const esChat = esPlataformaChatGPT(s.plataforma);
+  const esInv = s.tipo_cuenta === "Por Invitación" || platLower.includes("invitaci");
+
+  const lineas = [`📺 *Plataforma:* ${s.plataforma}`];
+  if (!esInv && s.correo_cuenta) lineas.push(`📧 *Correo:* ${s.correo_cuenta}`);
+  if (cambioDeCuenta && !esInv && s.password_cuenta) lineas.push(`🔑 *Clave:* ${s.password_cuenta}`);
+  const perfilValido =
+    !esChat &&
+    s.nombre_perfil &&
+    !["1 Dispositivo", "Por Invitación", "Cuenta / Invitación", "Cuenta Completa"].includes(s.nombre_perfil);
+  const pin = plataformaUsaPin(s.plataforma) && s.pin_perfil && !esInv ? s.pin_perfil : "";
+  if (perfilValido) lineas.push(`👤 *Perfil:* ${s.nombre_perfil}${pin ? ` | 📌 *PIN:* ${pin}` : ""}`);
+  else if (pin) lineas.push(`📌 *PIN:* ${pin}`);
+  lineas.push(`📅 *Vence:* ${formatearFechaDMA(s.fecha_corte)}`);
+
+  let completo;
+  if (esRev) {
+    const cliFinal = s.nombre_cliente_final ? `👤 *Cliente:* ${s.nombre_cliente_final}\n` : "";
+    completo = `✅ *${titulo}*\n\n${cliFinal}${lineas.join("\n")}`;
+  } else {
+    completo = `🌿 *MOSS - ${titulo}*\n\n¡Hola *${s.nombre_cliente || ""}*!\n\n${lineas.join("\n")}`;
+  }
+  return { completo, resumido: completo, telefono: s.telefono_cliente, cliente: s.nombre_cliente, titulo: "Renovación lista" };
+}
