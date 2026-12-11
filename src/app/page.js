@@ -137,25 +137,63 @@ export default function MossCRM() {
   const secuenciaRecargaRef = useRef(0);
 
   const avisoCargaRef = useRef(0);
+  // Sesión actual accesible desde recargarTodo sin recrear la función
+  const sesionRef = useRef(null);
+  useEffect(() => {
+    sesionRef.current = sesionActual;
+  }, [sesionActual]);
+
   // Momento de la última recarga completa (para no repetir descargas)
   const ultimaRecargaCompletaRef = useRef(0);
 
   // tablas = null recarga todo; si se pasa una lista, solo esas tablas (ahorra datos de Supabase)
   const recargarTodo = useCallback(async (tablas = null) => {
     if (!Array.isArray(tablas)) tablas = null;
-    const pedir = (t) => !tablas || tablas.includes(t);
+    // Un revendedor solo descarga lo suyo: su ficha, sus cuentas, sus movimientos,
+    // las matrices (para vender de Stock) y la configuración. Nada del resto del negocio.
+    const sesion = sesionRef.current;
+    const revId = sesion?.rol === "revendedor" ? sesion.revendedorId : null;
+    const SOLO_ADMIN = ["clientes", "proveedores", "movimientos_yolo", "notificaciones_sistema", "sub_admins"];
+    const pedir = (t) => (!tablas || tablas.includes(t)) && !(revId && SOLO_ADMIN.includes(t));
     const vacio = Promise.resolve({ data: null, error: null });
+
+    let telRev = "";
+    if (revId && pedir("suscripciones")) {
+      const { data: fichaRev } = await supabase.from("revendedores").select("telefono").eq("id", revId).maybeSingle();
+      telRev = String(fichaRev?.telefono || "").trim();
+    }
+    const consultaSubs = () => {
+      let q = supabase.from("suscripciones").select("*");
+      if (revId) {
+        q = telRev
+          ? q.or(`revendedor_id.eq.${revId},telefono_cliente.eq."${telRev.replace(/"/g, "")}"`)
+          : q.eq("revendedor_id", revId);
+      }
+      return q.order("creado_en", { ascending: false });
+    };
     const completa = !tablas;
     if (completa) ultimaRecargaCompletaRef.current = Date.now();
     const miSecuencia = completa ? ++secuenciaRecargaRef.current : secuenciaRecargaRef.current;
     const [mRes, sRes, cRes, pRes, revRes, yRes, movRevRes, platRes, ajuRes, notRes, subAdmRes] = await Promise.all([
-      pedir("matrices_stock") ? supabase.from("matrices_stock").select("*, perfiles_matriz(*)").order("creado_en", { ascending: false }) : vacio,
-      pedir("suscripciones") ? supabase.from("suscripciones").select("*").order("creado_en", { ascending: false }) : vacio,
+      pedir("matrices_stock")
+        ? revId
+          ? supabase.from("matrices_stock").select("*, perfiles_matriz(*)").not("en_papelera", "is", true).order("creado_en", { ascending: false })
+          : supabase.from("matrices_stock").select("*, perfiles_matriz(*)").order("creado_en", { ascending: false })
+        : vacio,
+      pedir("suscripciones") ? consultaSubs() : vacio,
       pedir("clientes") ? supabase.from("clientes").select("*").order("creado_en", { ascending: false }) : vacio,
       pedir("proveedores") ? supabase.from("proveedores").select("*").order("creado_en", { ascending: false }) : vacio,
-      pedir("revendedores") ? supabase.from("revendedores").select("*").order("creado_en", { ascending: false }) : vacio,
+      pedir("revendedores")
+        ? revId
+          ? supabase.from("revendedores").select("*").eq("id", revId)
+          : supabase.from("revendedores").select("*").order("creado_en", { ascending: false })
+        : vacio,
       pedir("movimientos_yolo") ? supabase.from("movimientos_yolo").select("*").order("fecha", { ascending: false }) : vacio,
-      pedir("movimientos_revendedor") ? supabase.from("movimientos_revendedor").select("*").order("fecha", { ascending: false }) : vacio,
+      pedir("movimientos_revendedor")
+        ? revId
+          ? supabase.from("movimientos_revendedor").select("*").eq("revendedor_id", revId).order("fecha", { ascending: false })
+          : supabase.from("movimientos_revendedor").select("*").order("fecha", { ascending: false })
+        : vacio,
       pedir("plataformas") ? supabase.from("plataformas").select("*").order("orden", { ascending: true }).order("creado_en", { ascending: true }) : vacio,
       pedir("ajustes_sistema") ? supabase.from("ajustes_sistema").select("*") : vacio,
       pedir("notificaciones_sistema") ? supabase.from("notificaciones_sistema").select("*").order("creado_en", { ascending: false }).limit(80) : vacio,
