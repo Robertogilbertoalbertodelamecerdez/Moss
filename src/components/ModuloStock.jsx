@@ -67,6 +67,8 @@ const sumarDiasISO = (baseISO, dias) => {
   return d.toISOString().split("T")[0];
 };
 
+const STORAGE_HISTORIAL_RENOV = "moss_historial_renovaciones_matrices_v1";
+
 export default function ModuloStock({
   esSuperAdmin = true,
   adminKeyActual = "admin",
@@ -98,6 +100,11 @@ export default function ModuloStock({
 
   const [diaConfirmarRenovModal, setDiaConfirmarRenovModal] = useState(null);
   const [ultimaRenovacionDeshacer, setUltimaRenovacionDeshacer] = useState(null);
+
+  // Historial persistente de renovaciones de matrices para consultar y anular errores
+  const [historialRenovacionesMatrices, setHistorialRenovacionesMatrices] = useState([]);
+  const [modalHistorialRenovGeneral, setModalHistorialRenovGeneral] = useState(false);
+  const [filtroSoloHoyHistRenov, setFiltroSoloHoyHistRenov] = useState(true);
 
   const [matrizNotasModal, setMatrizNotasModal] = useState(null);
   const [textoNotasEditModal, setTextoNotasEditModal] = useState("");
@@ -174,7 +181,18 @@ export default function ModuloStock({
       const saved = JSON.parse(localStorage.getItem("moss_mat_rev_habilitadas") || "{}");
       if (saved && typeof saved === "object") setMatricesHabilitadasRev(saved);
     } catch {}
+    try {
+      const histSaved = JSON.parse(localStorage.getItem(STORAGE_HISTORIAL_RENOV) || "[]");
+      if (Array.isArray(histSaved)) setHistorialRenovacionesMatrices(histSaved);
+    } catch {}
   }, []);
+
+  const guardarHistorialRenovacionesStorage = (nuevaLista) => {
+    setHistorialRenovacionesMatrices(nuevaLista);
+    try {
+      localStorage.setItem(STORAGE_HISTORIAL_RENOV, JSON.stringify(nuevaLista.slice(0, 120)));
+    } catch {}
+  };
 
   const alternarExpandirMatriz = (id) => {
     setMatricesExpandidas((prev) => ({ ...prev, [id]: !prev[id] }));
@@ -1095,16 +1113,27 @@ export default function ModuloStock({
       movIdCreado = movData?.id || null;
     }
 
+    const hoyRenov = obtenerHoyBoliviaISO();
+    const nuevoItemHistorial = {
+      id: `ren_${Date.now()}_${matrizRenovarModal.id}`,
+      fechaRenovacion: hoyRenov,
+      hora: new Date().toLocaleTimeString("es-BO", { hour: "2-digit", minute: "2-digit" }),
+      matrizId: matrizRenovarModal.id,
+      plataforma: matrizRenovarModal.plataforma,
+      correo: matrizRenovarModal.correo,
+      fechaAnterior,
+      nuevaCorte: nuevaCorteStr,
+      estadoAnterior: matrizRenovarModal.estado || "Activa",
+      costo: costoVal,
+      movimientoId: movIdCreado,
+      anulada: false
+    };
+
+    guardarHistorialRenovacionesStorage([nuevoItemHistorial, ...historialRenovacionesMatrices]);
+
     setUltimaRenovacionDeshacer({
       etiqueta: `${matrizRenovarModal.plataforma} (${matrizRenovarModal.correo})`,
-      registros: [
-        {
-          matrizId: matrizRenovarModal.id,
-          fechaAnterior,
-          estadoAnterior: matrizRenovarModal.estado || "Activa",
-          movimientoId: movIdCreado
-        }
-      ]
+      registros: [nuevoItemHistorial]
     });
 
     setMatrizRenovarModal(null);
@@ -1116,10 +1145,12 @@ export default function ModuloStock({
     if (!diaConfirmarRenovModal) return;
     const diaGrupo = diaConfirmarRenovModal;
     const respaldoRegistros = [];
+    const hoyRenov = obtenerHoyBoliviaISO();
 
     for (const m of diaGrupo.matrices) {
-      const fechaAnterior = extraerFechaLocalISO(m.fecha_corte_matriz) || obtenerHoyBoliviaISO();
+      const fechaAnterior = extraerFechaLocalISO(m.fecha_corte_matriz) || hoyRenov;
       const nuevaCorteStr = sumarDiasISO(fechaAnterior, 30);
+      const costoM = Number(m.costo_total || 0);
 
       await supabase
         .from("matrices_stock")
@@ -1127,14 +1158,14 @@ export default function ModuloStock({
         .eq("id", m.id);
 
       let movIdCreado = null;
-      if (Number(m.costo_total || 0) > 0) {
+      if (costoM > 0) {
         const { data: movData } = await supabase
           .from("movimientos_yolo")
           .insert([
             {
               admin_propietario: m.admin_propietario || adminKeyActual,
               tipo: "Costo Matriz",
-              monto: -Math.abs(Number(m.costo_total)),
+              monto: -Math.abs(costoM),
               afecta_ganancia_neta: true,
               descripcion: `Renovación día ${formatearFechaDMA(diaGrupo.fecha)} - ${m.plataforma} (${m.correo})`,
               referencia_id: m.id
@@ -1146,12 +1177,22 @@ export default function ModuloStock({
       }
 
       respaldoRegistros.push({
+        id: `ren_${Date.now()}_${m.id}`,
+        fechaRenovacion: hoyRenov,
+        hora: new Date().toLocaleTimeString("es-BO", { hour: "2-digit", minute: "2-digit" }),
         matrizId: m.id,
+        plataforma: m.plataforma,
+        correo: m.correo,
         fechaAnterior,
+        nuevaCorte: nuevaCorteStr,
         estadoAnterior: m.estado || "Activa",
-        movimientoId: movIdCreado
+        costo: costoM,
+        movimientoId: movIdCreado,
+        anulada: false
       });
     }
+
+    guardarHistorialRenovacionesStorage([...respaldoRegistros, ...historialRenovacionesMatrices]);
 
     setUltimaRenovacionDeshacer({
       etiqueta: `${diaGrupo.matrices.length} matriz(ces) del ${formatearFechaDMA(diaGrupo.fecha)}`,
@@ -1165,9 +1206,36 @@ export default function ModuloStock({
     );
   };
 
+  // Anular una renovación individual desde el Historial de Renovaciones (restaura su fecha anterior y borra el gasto)
+  const anularRenovacionDesdeHistorial = async (item) => {
+    await supabase
+      .from("matrices_stock")
+      .update({
+        fecha_corte_matriz: item.fechaAnterior,
+        estado: item.estadoAnterior || "Activa"
+      })
+      .eq("id", item.matrizId);
+
+    if (item.movimientoId) {
+      await supabase.from("movimientos_yolo").delete().eq("id", item.movimientoId);
+    }
+
+    const listaActualizada = historialRenovacionesMatrices.map((h) =>
+      h.id === item.id ? { ...h, anulada: true } : h
+    );
+    guardarHistorialRenovacionesStorage(listaActualizada);
+
+    await recargarTodo();
+    notificar(
+      `↩️ Anulada renovación de ${item.correo}. Volvió a su fecha original: ${formatearFechaDMA(item.fechaAnterior)}`
+    );
+  };
+
   const ejecutarDeshacerUltimaRenovacion = async () => {
     if (!ultimaRenovacionDeshacer) return;
+    const idsDeshacer = new Set();
     for (const reg of ultimaRenovacionDeshacer.registros) {
+      idsDeshacer.add(reg.id);
       await supabase
         .from("matrices_stock")
         .update({
@@ -1180,6 +1248,11 @@ export default function ModuloStock({
         await supabase.from("movimientos_yolo").delete().eq("id", reg.movimientoId);
       }
     }
+    const listaActualizada = historialRenovacionesMatrices.map((h) =>
+      idsDeshacer.has(h.id) ? { ...h, anulada: true } : h
+    );
+    guardarHistorialRenovacionesStorage(listaActualizada);
+
     const nombreDesc = ultimaRenovacionDeshacer.etiqueta;
     setUltimaRenovacionDeshacer(null);
     await recargarTodo();
@@ -1305,6 +1378,15 @@ export default function ModuloStock({
     return Object.entries(mapa);
   }, [matricesFiltradas]);
 
+  const hoyISO = obtenerHoyBoliviaISO();
+  const renovacionesHoyCount = historialRenovacionesMatrices.filter(
+    (h) => h.fechaRenovacion === hoyISO && !h.anulada
+  ).length;
+
+  const historialRenovFiltrado = historialRenovacionesMatrices.filter((h) =>
+    filtroSoloHoyHistRenov ? h.fechaRenovacion === hoyISO : true
+  );
+
   const infoMenuMatriz = matrizMenuModal
     ? (() => {
         const perfiles = matrizMenuModal.perfiles_matriz || [];
@@ -1373,6 +1455,18 @@ export default function ModuloStock({
             }`}
           >
             ⏳ Por vencer ≤ 3d ({matricesPorVencerLista.length})
+          </button>
+
+          {/* BOTÓN PARA VER HISTORIAL DE RENOVACIONES Y ANULAR ERRORES */}
+          <button
+            type="button"
+            onClick={() => {
+              setFiltroSoloHoyHistRenov(true);
+              setModalHistorialRenovGeneral(true);
+            }}
+            className="px-3.5 py-1.5 rounded-xl text-xs font-extrabold border bg-cyan-950/60 text-cyan-300 border-cyan-500/60 hover:bg-cyan-400 hover:text-black flex items-center gap-1.5 cursor-pointer"
+          >
+            <RefreshCw className="w-3.5 h-3.5" /> 📜 Historial Renovaciones (Hoy: {renovacionesHoyCount})
           </button>
 
           <button
@@ -2052,6 +2146,111 @@ export default function ModuloStock({
           </div>
         ))}
       </div>
+
+      {/* MODAL HISTORIAL DE RENOVACIONES (MUESTRA QUÉ CORREOS SE RENOVARON HOY Y SU FECHA ANTERIOR PARA ANULAR) */}
+      {modalHistorialRenovGeneral && (
+        <div className="fixed inset-0 bg-black/85 flex items-center justify-center p-4 z-50 overflow-y-auto">
+          <div className="bg-[#111A10] border-2 border-cyan-400 rounded-3xl p-6 max-w-2xl w-full space-y-4 max-h-[90vh] overflow-y-auto">
+            <div className="flex justify-between items-center border-b border-[#233820] pb-3">
+              <div>
+                <h3 className="font-black text-cyan-300 text-base flex items-center gap-2">
+                  <RefreshCw className="w-5 h-5" /> Historial de Renovaciones de Matrices
+                </h3>
+                <p className="text-[11px] text-gray-400">
+                  Consulta qué correos renovaste, cuál era su fecha de vencimiento anterior y anula cualquier renovación hecha por error.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setModalHistorialRenovGeneral(false)}
+                className="text-gray-400 hover:text-white cursor-pointer"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <div className="flex gap-2">
+              <button
+                type="button"
+                onClick={() => setFiltroSoloHoyHistRenov(true)}
+                className={`px-3.5 py-1.5 rounded-xl text-xs font-extrabold border cursor-pointer ${
+                  filtroSoloHoyHistRenov
+                    ? "bg-cyan-400 text-black border-cyan-300"
+                    : "bg-[#070B06] text-gray-300 border-[#2A4226]"
+                }`}
+              >
+                Renovadas Hoy ({renovacionesHoyCount})
+              </button>
+              <button
+                type="button"
+                onClick={() => setFiltroSoloHoyHistRenov(false)}
+                className={`px-3.5 py-1.5 rounded-xl text-xs font-extrabold border cursor-pointer ${
+                  !filtroSoloHoyHistRenov
+                    ? "bg-cyan-400 text-black border-cyan-300"
+                    : "bg-[#070B06] text-gray-300 border-[#2A4226]"
+                }`}
+              >
+                Todas ({historialRenovacionesMatrices.length})
+              </button>
+            </div>
+
+            <div className="space-y-2.5 max-h-96 overflow-y-auto pr-1 text-xs">
+              {historialRenovFiltrado.length === 0 ? (
+                <p className="text-gray-500 text-center py-8">
+                  No hay renovaciones registradas en este filtro.
+                </p>
+              ) : (
+                historialRenovFiltrado.map((item) => (
+                  <div
+                    key={item.id}
+                    className={`p-3.5 rounded-2xl border flex flex-wrap justify-between items-center gap-3 ${
+                      item.anulada
+                        ? "bg-gray-900/60 border-gray-700 opacity-60"
+                        : "bg-[#070B06] border-cyan-500/40"
+                    }`}
+                  >
+                    <div className="space-y-1 min-w-0">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span className="px-2 py-0.5 rounded bg-[#66FF00]/20 text-[#66FF00] font-bold text-[10px]">
+                          {item.plataforma}
+                        </span>
+                        <span className="text-gray-400 font-mono text-[11px]">
+                          Renovado: {formatearFechaDMA(item.fechaRenovacion)} {item.hora ? `(${item.hora})` : ""}
+                        </span>
+                        {item.anulada && (
+                          <span className="px-2 py-0.5 rounded bg-red-950 text-red-300 font-bold text-[10px]">
+                            Anulada
+                          </span>
+                        )}
+                      </div>
+
+                      <p className="font-mono font-black text-white text-sm break-all">
+                        {item.correo}
+                      </p>
+
+                      <p className="text-[11px] text-gray-300">
+                        Vencía antes: <b className="text-amber-300">{formatearFechaDMA(item.fechaAnterior)}</b> 👉{" "}
+                        Nueva fecha: <b className="text-[#66FF00]">{formatearFechaDMA(item.nuevaCorte)}</b> ·{" "}
+                        Costo: <b className="text-orange-300">Bs {Number(item.costo || 0).toFixed(2)}</b>
+                      </p>
+                    </div>
+
+                    {!item.anulada && (
+                      <button
+                        type="button"
+                        onClick={() => anularRenovacionDesdeHistorial(item)}
+                        className="px-3.5 py-2 bg-amber-400 hover:bg-amber-300 text-black font-black rounded-xl text-xs shrink-0 cursor-pointer"
+                      >
+                        ↩️ Anular Renovación
+                      </button>
+                    )}
+                  </div>
+                ))
+              )}
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* MODAL REVENDER */}
       {modalRevenderAbierto && (
