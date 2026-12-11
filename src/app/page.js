@@ -136,6 +136,7 @@ export default function MossCRM() {
   // solo se aplica la última (evita que datos viejos pisen a los nuevos).
   const secuenciaRecargaRef = useRef(0);
 
+  const avisoCargaRef = useRef(0);
   const recargarTodo = useCallback(async () => {
     const miSecuencia = ++secuenciaRecargaRef.current;
     const [mRes, sRes, cRes, pRes, revRes, yRes, movRevRes, platRes, ajuRes, notRes, subAdmRes] = await Promise.all([
@@ -153,6 +154,22 @@ export default function MossCRM() {
     ]);
 
     if (miSecuencia !== secuenciaRecargaRef.current) return;
+
+    // Si la base no responde, avisar en vez de mostrar todo en cero
+    const errorCarga = [mRes, sRes, yRes, platRes].find((r) => r.error)?.error;
+    if (errorCarga) {
+      const ahora = Date.now();
+      if (ahora - (avisoCargaRef.current || 0) > 60000) {
+        avisoCargaRef.current = ahora;
+        const id = ahora;
+        setToast({
+          id,
+          texto: `No se pudieron cargar los datos (la base no responde): ${errorCarga.message || "intenta en un momento"}`,
+          tipo: "error"
+        });
+        setTimeout(() => setToast((actual) => (actual?.id === id ? null : actual)), 10000);
+      }
+    }
 
     if (mRes.data) setMatrices(mRes.data);
     if (sRes.data) setSuscripciones(sRes.data);
