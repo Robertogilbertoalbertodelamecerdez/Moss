@@ -232,7 +232,8 @@ export default function MossCRM() {
           supabase.auth.getSession(),
           fetch("/api/login").then((r) => r.json())
         ]);
-        if (!cancelado && estado?.seguro && !data?.session) {
+        // Solo se expulsan sesiones antiguas (creadas antes del login en servidor)
+        if (!cancelado && estado?.seguro && !data?.session && sesionActual?.v !== 2) {
           localStorage.removeItem("moss_sesion_v3");
           setSesionActual(null);
         }
@@ -243,7 +244,7 @@ export default function MossCRM() {
     return () => {
       cancelado = true;
     };
-  }, [haySesion]);
+  }, [haySesion, sesionActual?.v]);
 
   useEffect(() => {
     if (!haySesion) return;
@@ -339,8 +340,12 @@ export default function MossCRM() {
         );
       }
 
+      let avisoSeguridad = null;
       if (resultado.supabaseSession) {
-        await supabase.auth.setSession(resultado.supabaseSession);
+        const { error: errSet } = await supabase.auth.setSession(resultado.supabaseSession);
+        if (errSet) avisoSeguridad = errSet.message;
+      } else if (resultado.seguro) {
+        avisoSeguridad = resultado.errorSesionSegura || "no se recibió la sesión";
       }
 
       const nuevaSesion = resultado.sesion;
@@ -354,6 +359,15 @@ export default function MossCRM() {
         notificar(`¡Bienvenido a tu Panel Admin, ${nuevaSesion.nombre}!`);
       } else {
         notificar(`¡Bienvenido, ${nuevaSesion.nombre}!`);
+      }
+
+      if (avisoSeguridad) {
+        // Se entra igual, pero se avisa para poder corregir la configuración
+        setTimeout(() => {
+          const id = Date.now();
+          setToast({ id, texto: `Modo seguro no activo: ${avisoSeguridad}`, tipo: "error" });
+          setTimeout(() => setToast((actual) => (actual?.id === id ? null : actual)), 15000);
+        }, 3200);
       }
     } catch {
       notificar("Sin conexión: no se pudo verificar tu acceso", "error", false);

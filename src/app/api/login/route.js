@@ -168,11 +168,19 @@ export async function POST(request) {
   intentos.delete(ip);
 
   let supabaseSession = null;
+  let errorSesionSegura = null;
   try {
     supabaseSession = await crearSesionSupabase(sesion);
   } catch (err) {
-    console.error("[login] No se pudo crear la sesión de Supabase:", err?.message || err);
+    errorSesionSegura = String(err?.message || err || "error desconocido");
+    console.error("[login] No se pudo crear la sesión de Supabase:", errorSesionSegura);
   }
 
-  return Response.json({ ok: true, sesion, supabaseSession });
+  return Response.json({
+    ok: true,
+    sesion: { ...sesion, v: 2 },
+    supabaseSession,
+    seguro: Boolean(SECRET_KEY),
+    errorSesionSegura
+  });
 }
