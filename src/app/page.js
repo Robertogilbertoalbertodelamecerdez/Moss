@@ -137,22 +137,32 @@ export default function MossCRM() {
   const secuenciaRecargaRef = useRef(0);
 
   const avisoCargaRef = useRef(0);
-  const recargarTodo = useCallback(async () => {
-    const miSecuencia = ++secuenciaRecargaRef.current;
+  // Momento de la última recarga completa (para no repetir descargas)
+  const ultimaRecargaCompletaRef = useRef(0);
+
+  // tablas = null recarga todo; si se pasa una lista, solo esas tablas (ahorra datos de Supabase)
+  const recargarTodo = useCallback(async (tablas = null) => {
+    if (!Array.isArray(tablas)) tablas = null;
+    const pedir = (t) => !tablas || tablas.includes(t);
+    const vacio = Promise.resolve({ data: null, error: null });
+    const completa = !tablas;
+    if (completa) ultimaRecargaCompletaRef.current = Date.now();
+    const miSecuencia = completa ? ++secuenciaRecargaRef.current : secuenciaRecargaRef.current;
     const [mRes, sRes, cRes, pRes, revRes, yRes, movRevRes, platRes, ajuRes, notRes, subAdmRes] = await Promise.all([
-      supabase.from("matrices_stock").select("*, perfiles_matriz(*)").order("creado_en", { ascending: false }),
-      supabase.from("suscripciones").select("*").order("creado_en", { ascending: false }),
-      supabase.from("clientes").select("*").order("creado_en", { ascending: false }),
-      supabase.from("proveedores").select("*").order("creado_en", { ascending: false }),
-      supabase.from("revendedores").select("*").order("creado_en", { ascending: false }),
-      supabase.from("movimientos_yolo").select("*").order("fecha", { ascending: false }),
-      supabase.from("movimientos_revendedor").select("*").order("fecha", { ascending: false }),
-      supabase.from("plataformas").select("*").order("orden", { ascending: true }).order("creado_en", { ascending: true }),
-      supabase.from("ajustes_sistema").select("*"),
-      supabase.from("notificaciones_sistema").select("*").order("creado_en", { ascending: false }).limit(80),
-      supabase.from("sub_admins").select("*").order("creado_en", { ascending: true })
+      pedir("matrices_stock") ? supabase.from("matrices_stock").select("*, perfiles_matriz(*)").order("creado_en", { ascending: false }) : vacio,
+      pedir("suscripciones") ? supabase.from("suscripciones").select("*").order("creado_en", { ascending: false }) : vacio,
+      pedir("clientes") ? supabase.from("clientes").select("*").order("creado_en", { ascending: false }) : vacio,
+      pedir("proveedores") ? supabase.from("proveedores").select("*").order("creado_en", { ascending: false }) : vacio,
+      pedir("revendedores") ? supabase.from("revendedores").select("*").order("creado_en", { ascending: false }) : vacio,
+      pedir("movimientos_yolo") ? supabase.from("movimientos_yolo").select("*").order("fecha", { ascending: false }) : vacio,
+      pedir("movimientos_revendedor") ? supabase.from("movimientos_revendedor").select("*").order("fecha", { ascending: false }) : vacio,
+      pedir("plataformas") ? supabase.from("plataformas").select("*").order("orden", { ascending: true }).order("creado_en", { ascending: true }) : vacio,
+      pedir("ajustes_sistema") ? supabase.from("ajustes_sistema").select("*") : vacio,
+      pedir("notificaciones_sistema") ? supabase.from("notificaciones_sistema").select("*").order("creado_en", { ascending: false }).limit(80) : vacio,
+      pedir("sub_admins") ? supabase.from("sub_admins").select("*").order("creado_en", { ascending: true }) : vacio
     ]);
 
+    // Una recarga completa más nueva ya trae estos datos
     if (miSecuencia !== secuenciaRecargaRef.current) return;
 
     // Si la base no responde, avisar en vez de mostrar todo en cero
@@ -287,29 +297,49 @@ export default function MossCRM() {
   useEffect(() => {
     if (!haySesion) return;
 
+    // Cambios en tiempo real: se juntan y se recarga SOLO la tabla que cambió.
+    // Antes cada cambio descargaba las 11 tablas completas en cada dispositivo abierto.
     let temporizador = null;
-    const programarRecarga = (espera = 600) => {
+    let tablasPendientes = new Set();
+    let primerCambio = 0;
+    const programarRecargaTablas = (tabla) => {
+      tablasPendientes.add(tabla === "perfiles_matriz" ? "matrices_stock" : tabla);
+      if (!primerCambio) primerCambio = Date.now();
       clearTimeout(temporizador);
-      temporizador = setTimeout(() => recargarTodo(), espera);
+      temporizador = setTimeout(() => {
+        const tablas = [...tablasPendientes];
+        const desde = primerCambio;
+        tablasPendientes = new Set();
+        primerCambio = 0;
+        // Si después del cambio ya se hizo una recarga completa (p. ej. tras guardar), no repetir
+        if (ultimaRecargaCompletaRef.current >= desde) return;
+        recargarTodo(tablas);
+      }, 1200);
     };
 
     // eslint-disable-next-line react-hooks/set-state-in-effect -- carga inicial de datos al iniciar sesión (asíncrona)
     recargarTodo();
 
-    // Tiempo real de Supabase: varios cambios seguidos se agrupan en una sola recarga
+    let estuvoDesconectado = false;
     const canalRealtime = supabase
       .channel("moss-realtime-sync")
-      .on("postgres_changes", { event: "*", schema: "public" }, () => programarRecarga())
-      .subscribe();
+      .on("postgres_changes", { event: "*", schema: "public" }, (payload) =>
+        programarRecargaTablas(payload.table)
+      )
+      .subscribe((estado) => {
+        if (estado === "CHANNEL_ERROR" || estado === "TIMED_OUT" || estado === "CLOSED") {
+          estuvoDesconectado = true;
+        } else if (estado === "SUBSCRIBED" && estuvoDesconectado) {
+          // Al reconectar se trae todo una vez por si se perdió algún cambio
+          estuvoDesconectado = false;
+          recargarTodo();
+        }
+      });
 
-    // Respaldo por si el tiempo real se corta: cada 30 s y solo con la pestaña visible
-    // (antes: las 11 tablas completas cada 6 s, también en segundo plano).
-    const intervaloRespaldo = setInterval(() => {
-      if (document.visibilityState === "visible") recargarTodo();
-    }, 30000);
-
+    // Al volver a la app: recarga completa solo si pasaron más de 3 minutos
     const alVolver = () => {
-      if (document.visibilityState === "visible") programarRecarga(150);
+      if (document.visibilityState !== "visible") return;
+      if (Date.now() - ultimaRecargaCompletaRef.current > 180000) recargarTodo();
     };
     window.addEventListener("focus", alVolver);
     document.addEventListener("visibilitychange", alVolver);
@@ -317,7 +347,6 @@ export default function MossCRM() {
     return () => {
       clearTimeout(temporizador);
       supabase.removeChannel(canalRealtime);
-      clearInterval(intervaloRespaldo);
       window.removeEventListener("focus", alVolver);
       document.removeEventListener("visibilitychange", alVolver);
     };
