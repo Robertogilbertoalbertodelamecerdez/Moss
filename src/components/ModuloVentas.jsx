@@ -1,6 +1,7 @@
 "use client";
 import React, { useState, useEffect } from "react";
 import { matrizVigente,
+  diasHastaFecha,
   supabase,
   PLATAFORMAS,
   formatearFechaDMA,
@@ -8,6 +9,7 @@ import { matrizVigente,
   sumarDiasBoliviaISO
 } from "@/config";
 import { extraerDatosProveedor } from "@/utils/extractorProveedor";
+import { listarCuentasReventa } from "@/utils/reventa";
 import { generarMensajeEntrega, enviarWhatsappDirecto } from "@/utils/mensajesMoss";
 import {
   ShoppingBag,
@@ -105,6 +107,11 @@ export default function ModuloVentas({
   const [tipoCuenta, setTipoCuenta] = useState("1 Dispositivo");
   const [origen, setOrigen] = useState("stock");
   const [matrizSeleccionadaId, setMatrizSeleccionadaId] = useState("");
+
+  // Origen "revendida": cuenta y perfil elegidos a mano (aunque estén ocupados o vencidos)
+  const [cuentaReventaKey, setCuentaReventaKey] = useState("");
+  const [perfilReventaKey, setPerfilReventaKey] = useState("");
+  const [quitarOcupanteReventa, setQuitarOcupanteReventa] = useState(false);
 
   const [proveedorSeleccionadoId, setProveedorSeleccionadoId] = useState("");
   const [nuevoProvNombre, setNuevoProvNombre] = useState("");
@@ -350,6 +357,12 @@ export default function ModuloVentas({
     notificar("Proveedor guardado y compartido");
   };
 
+  const limpiarReventa = () => {
+    setCuentaReventaKey("");
+    setPerfilReventaKey("");
+    setQuitarOcupanteReventa(false);
+  };
+
   const seleccionarPlataforma = (nombrePlat, libresPlat = null) => {
     setPlataforma(nombrePlat);
     const cupos = libresPlat !== null ? libresPlat : contarCuposLibresPlataforma(nombrePlat);
@@ -364,6 +377,12 @@ export default function ModuloVentas({
       setTipoCuenta("Por Invitación");
     } else if (tipoCuenta === "Por Invitación") {
       setTipoCuenta("1 Dispositivo");
+    }
+    limpiarReventa();
+    // Si ya estabas revendiendo, cambiar de plataforma no te saca de Revender
+    if (modalVentaAbierto && origen === "revendida") {
+      if (tipoCuenta === "Cuenta Completa") setTipoCuenta("1 Dispositivo");
+      return;
     }
     setOrigen(cupos > 0 ? "stock" : "proveedor");
   };
@@ -421,6 +440,26 @@ export default function ModuloVentas({
 
   const obtenerSiguientePerfilLibre = (matriz) => obtenerPerfilesLibresDeMatriz(matriz)[0] || null;
 
+  const cuentasReventa =
+    modalVentaAbierto && origen === "revendida"
+      ? listarCuentasReventa({
+          matrices,
+          suscripciones,
+          esDePlataforma: (nombre) => coincidePlataforma(nombre, plataforma)
+        })
+      : [];
+  const cuentaReventa = cuentasReventa.find((c) => c.key === cuentaReventaKey) || null;
+  const perfilReventa = cuentaReventa?.perfiles.find((p) => p.key === perfilReventaKey) || null;
+
+  const elegirPerfilReventa = (key) => {
+    setPerfilReventaKey(key);
+    const perfil = cuentaReventa?.perfiles.find((p) => p.key === key);
+    // Solo se propone dar de baja al cliente anterior si ya se le venció el plan
+    setQuitarOcupanteReventa(
+      Boolean(perfil?.ocupantes.length) && perfil.ocupantes.every((s) => diasHastaFecha(s.fecha_corte) < 0)
+    );
+  };
+
   const esModoInvitacionActual =
     tipoCuenta === "Por Invitación" || configPlatActual.pidePass === false;
   const esSpotifyActual = plataforma.toLowerCase().includes("spotify");
@@ -439,6 +478,7 @@ export default function ModuloVentas({
     let notasFinales = notasCuenta.trim();
     let linkInvFinal = spotifyLinkInvitacion.trim();
     let dirFinal = spotifyCalleDireccion.trim();
+    let subsADarDeBaja = [];
 
     if (origen === "stock") {
       const matrizObj =
@@ -489,6 +529,31 @@ export default function ModuloVentas({
       provNombreFinal = matrizObj.nombre_proveedor || null;
       provTelFinal = matrizObj.telefono_proveedor || null;
       if (!notasFinales && matrizObj.notas) notasFinales = matrizObj.notas;
+    } else if (origen === "revendida") {
+      if (!cuentaReventa || !perfilReventa) {
+        notificar("Selecciona la cuenta y el perfil que vas a revender", "error");
+        return null;
+      }
+      if (tipoCuenta === "Cuenta Completa") {
+        notificar("Revender es por perfil: elige 1 Disp. o Invitación", "error");
+        return null;
+      }
+      correoFinal = cuentaReventa.correo;
+      passFinal = cuentaReventa.password;
+      perfilFinal = perfilReventa.nombre;
+      pinFinal = perfilReventa.pin;
+      if (esSpotifyActual) {
+        linkInvFinal = String(passFinal).startsWith("http") ? passFinal : "";
+        dirFinal = pinFinal;
+      }
+      perfilIdUsado = perfilReventa.perfilId;
+      matrizIdUsada = cuentaReventa.matrizId;
+      propietarioMatrizUsada = cuentaReventa.propietario;
+      provIdFinal = cuentaReventa.proveedorId;
+      provNombreFinal = cuentaReventa.proveedorNombre;
+      provTelFinal = cuentaReventa.proveedorTelefono;
+      if (!notasFinales) notasFinales = cuentaReventa.notas;
+      if (quitarOcupanteReventa) subsADarDeBaja = perfilReventa.ocupantes.map((s) => s.id);
     } else {
       if (!provCorreo.trim() && !spotifyLinkInvitacion.trim()) {
         notificar("Ingresa el Correo del cliente o el Link de invitación", "error");
@@ -540,6 +605,7 @@ export default function ModuloVentas({
       matrizIdUsada,
       propietarioMatrizUsada,
       perfilIdUsado,
+      subsADarDeBaja,
       provIdFinal,
       provNombreFinal,
       provTelFinal,
@@ -575,6 +641,7 @@ export default function ModuloVentas({
     setNotasCuenta("");
     setCostoProveedor("");
     setMatrizSeleccionadaId("");
+    limpiarReventa();
   };
 
   const agregarCuentaAlCombo = () => {
@@ -594,7 +661,9 @@ export default function ModuloVentas({
     let itemsParaGuardar = [...carritoCombo];
     const hayDatosEnFormularioActual =
       precioVenta !== "" &&
-      (origen === "stock" || provCorreo.trim() !== "" || spotifyLinkInvitacion.trim() !== "");
+      (origen === "stock" ||
+        (origen === "revendida" && cuentaReventaKey !== "") ||
+        provCorreo.trim() !== "" || spotifyLinkInvitacion.trim() !== "");
 
     if (itemsParaGuardar.length === 0 || hayDatosEnFormularioActual) {
       const itemActual = armarItemActualFormulario();
@@ -624,7 +693,7 @@ export default function ModuloVentas({
 
         const sacoDeStockDeMateus =
           adminKeyActual !== "admin" &&
-          item.origen === "stock" &&
+          (item.origen === "stock" || item.origen === "revendida") &&
           item.propietarioMatrizUsada === "admin";
 
         const eligioProveedorMossMateus =
@@ -685,6 +754,22 @@ export default function ModuloVentas({
 
         if (errSub) throw errSub;
 
+        if (item.origen === "revendida") {
+          if (item.subsADarDeBaja.length > 0) {
+            const { error: errBaja } = await supabase
+              .from("suscripciones")
+              .update({ estado: "Revendida", perfil_id: null })
+              .in("id", item.subsADarDeBaja);
+            if (errBaja) throw errBaja;
+          }
+          if (item.perfilIdUsado) {
+            await supabase
+              .from("perfiles_matriz")
+              .update({ ocupado: true, caido: false })
+              .eq("id", item.perfilIdUsado);
+          }
+        }
+
         if (item.origen === "stock" && item.matrizIdUsada) {
           if (item.tipoCuenta === "Cuenta Completa") {
             await supabase
@@ -704,7 +789,7 @@ export default function ModuloVentas({
           tipo: "Ingreso Venta",
           monto: Math.abs(Number(item.precioVenta)),
           afecta_ganancia_neta: true,
-          descripcion: `Venta ${item.plataforma} (${item.diasTotales}d) a ${nombreCliente.trim()}`,
+          descripcion: `${item.origen === "revendida" ? "Reventa" : "Venta"} ${item.plataforma} (${item.diasTotales}d) a ${nombreCliente.trim()}`,
           referencia_id: nuevaSub.id
         }]);
 
@@ -1075,7 +1160,7 @@ export default function ModuloVentas({
 
               <div className="sm:col-span-3">
                 <label className="text-xs text-gray-400">Origen</label>
-                <div className="grid grid-cols-2 gap-1 mt-1">
+                <div className="grid grid-cols-3 sm:grid-cols-1 gap-1 mt-1">
                   <button
                     type="button"
                     onClick={() => setOrigen("stock")}
@@ -1094,11 +1179,127 @@ export default function ModuloVentas({
                   >
                     Proveedor
                   </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setOrigen("revendida");
+                      if (tipoCuenta === "Cuenta Completa") setTipoCuenta("1 Dispositivo");
+                    }}
+                    className={`py-2.5 px-1 rounded-xl font-bold text-xs border cursor-pointer ${
+                      origen === "revendida" ? "bg-purple-500 text-white border-purple-400" : "bg-well text-purple-300 border-purple-500/40"
+                    }`}
+                  >
+                    ♻️ Revender
+                  </button>
                 </div>
               </div>
             </div>
 
-            {origen === "stock" ? (
+            {origen === "revendida" ? (
+              <div className="bg-well border border-purple-500/40 rounded-xl p-3.5 space-y-3">
+                {cuentasReventa.length === 0 ? (
+                  <p className="text-xs text-orange-400">No tienes cuentas de {plataforma} para revender.</p>
+                ) : (
+                  <>
+                    <div>
+                      <label className="text-xs text-purple-300 font-semibold">
+                        1. Selecciona la cuenta ({cuentasReventa.length}):
+                      </label>
+                      <select
+                        value={cuentaReventaKey}
+                        onChange={(e) => {
+                          limpiarReventa();
+                          setCuentaReventaKey(e.target.value);
+                        }}
+                        className="w-full mt-1 bg-well border border-purple-500/40 outline-none rounded-xl p-2.5 text-white text-xs font-bold"
+                      >
+                        <option value="">-- Elige una cuenta --</option>
+                        {[
+                          { tipo: "matriz", titulo: "📦 Matrices" },
+                          { tipo: "proveedor", titulo: "🚚 Cuentas de proveedor" }
+                        ].map((g) => {
+                          const lista = cuentasReventa.filter((c) => c.tipo === g.tipo);
+                          if (lista.length === 0) return null;
+                          return (
+                            <optgroup key={g.tipo} label={g.titulo}>
+                              {lista.map((c) => (
+                                <option key={c.key} value={c.key}>
+                                  {c.correo}
+                                  {c.proveedorNombre ? ` · ${c.proveedorNombre}` : ""}
+                                  {c.fechaCorte
+                                    ? ` | ${diasHastaFecha(c.fechaCorte) < 0 ? "⚠️ Venció" : "Vence"}: ${formatearFechaDMA(c.fechaCorte)}`
+                                    : ""}
+                                  {c.caida ? " | ⚠️ Caída" : ""}
+                                </option>
+                              ))}
+                            </optgroup>
+                          );
+                        })}
+                      </select>
+                    </div>
+
+                    {cuentaReventa && (
+                      <div>
+                        <label className="text-xs text-purple-300 font-semibold">2. Selecciona el perfil:</label>
+                        <select
+                          value={perfilReventaKey}
+                          onChange={(e) => elegirPerfilReventa(e.target.value)}
+                          className="w-full mt-1 bg-well border border-purple-500/40 outline-none rounded-xl p-2.5 text-white text-xs font-bold"
+                        >
+                          <option value="">-- Elige un perfil --</option>
+                          {cuentaReventa.perfiles.map((p) => {
+                            const enCarrito = carritoCombo.some(
+                              (i) =>
+                                i.origen === "revendida" &&
+                                i.correoFinal === cuentaReventa.correo &&
+                                i.perfilFinal === p.nombre &&
+                                i.pinFinal === p.pin
+                            );
+                            return (
+                              <option
+                                key={p.key}
+                                value={p.key}
+                                disabled={enCarrito || (p.perfilId && perfilesEnCarritoIds.includes(p.perfilId))}
+                              >
+                                {p.nombre}
+                                {p.ocupantes.length > 0
+                                  ? ` · ${p.ocupantes
+                                      .map((s) => `${s.nombre_cliente_final || s.nombre_cliente} (${formatearFechaDMA(s.fecha_corte)})`)
+                                      .join(", ")}`
+                                  : p.ocupado
+                                  ? " · Ocupado"
+                                  : " · Libre"}
+                                {p.caido ? " ⚠️ Caído" : ""}
+                              </option>
+                            );
+                          })}
+                        </select>
+                      </div>
+                    )}
+
+                    {perfilReventa?.ocupantes.length > 0 && (
+                      <label className="flex items-start gap-2.5 p-3 rounded-xl bg-purple-950/30 border border-purple-500/30 cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={quitarOcupanteReventa}
+                          onChange={(e) => setQuitarOcupanteReventa(e.target.checked)}
+                          className="mt-0.5 accent-[#66FF00]"
+                        />
+                        <span className="text-xs text-gray-200 leading-relaxed">
+                          {perfilReventa.ocupantes.map((s) => s.nombre_cliente_final || s.nombre_cliente).join(", ")} ya no
+                          usa este perfil
+                          <span className="block text-[11px] text-gray-400">
+                            {quitarOcupanteReventa
+                              ? "Su cuenta pasará a Revendida y dejará de estar activa."
+                              : "Su cuenta sigue activa: los dos compartirán el perfil."}
+                          </span>
+                        </span>
+                      </label>
+                    )}
+                  </>
+                )}
+              </div>
+            ) : origen === "stock" ? (
               <div className="bg-well border border-edge-soft rounded-xl p-3.5 space-y-3">
                 <label className="text-xs text-accent font-semibold">
                   Selecciona Matriz Disponible ({matricesDisponibles.length}):
