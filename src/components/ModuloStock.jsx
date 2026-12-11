@@ -67,6 +67,17 @@ const sumarDiasISO = (baseISO, dias) => {
   return d.toISOString().split("T")[0];
 };
 
+const diferenciaDiasEntreFechasISO = (fechaA, fechaB) => {
+  const a = extraerFechaLocalISO(fechaA);
+  const b = extraerFechaLocalISO(fechaB);
+  if (!a || !b || !/^\d{4}-\d{2}-\d{2}$/.test(a) || !/^\d{4}-\d{2}-\d{2}$/.test(b)) {
+    return 0;
+  }
+  const [aa, ma, da] = a.split("-").map(Number);
+  const [ab, mb, db] = b.split("-").map(Number);
+  return Math.round((Date.UTC(aa, ma - 1, da) - Date.UTC(ab, mb - 1, db)) / (1000 * 60 * 60 * 24));
+};
+
 const STORAGE_HISTORIAL_RENOV = "moss_historial_renovaciones_matrices_v1";
 
 export default function ModuloStock({
@@ -85,7 +96,6 @@ export default function ModuloStock({
   const [modalNuevoProv, setModalNuevoProv] = useState(false);
   const [matrizEditar, setMatrizEditar] = useState(null);
 
-  // Modal emergente de Calendario de 30 Días (solo se abre al tocar el botón Calendario)
   const [modalCalendarioAbierto, setModalCalendarioAbierto] = useState(false);
 
   const [matricesExpandidas, setMatricesExpandidas] = useState({});
@@ -118,15 +128,16 @@ export default function ModuloStock({
   const [busquedaStock, setBusquedaStock] = useState("");
   const [filtroPlatStock, setFiltroPlatStock] = useState("Todas");
 
+  // Modal Revender perfil de una matriz
   const [modalRevenderAbierto, setModalRevenderAbierto] = useState(false);
   const [matrizRevenderSelId, setMatrizRevenderSelId] = useState("");
   const [perfilRevenderSelId, setPerfilRevenderSelId] = useState("");
   const [clienteNuevoRevender, setClienteNuevoRevender] = useState("");
   const [telNuevoRevender, setTelNuevoRevender] = useState("");
   const [precioRevenderInput, setPrecioRevenderInput] = useState("");
-  const [diasRevenderInput, setDiasRevenderInput] = useState(30);
   const [guardandoRevender, setGuardandoRevender] = useState(false);
 
+  // Modal vender cupo / Spotify Invitación desde Stock
   const [ventaMatrizModal, setVentaMatrizModal] = useState(null);
   const [clienteVentaMat, setClienteVentaMat] = useState("");
   const [telVentaMat, setTelVentaMat] = useState("");
@@ -156,7 +167,10 @@ export default function ModuloStock({
   const [matrizCambioPass, setMatrizCambioPass] = useState(null);
   const [nuevaPass, setNuevaPass] = useState("");
 
+  // Reemplazo por caída de matriz (incluye opción 'revendida')
   const [matrizReemplazarCompleta, setMatrizReemplazarCompleta] = useState(null);
+  const [tipoReempMatriz, setTipoReempMatriz] = useState("nueva"); // 'nueva' | 'revendida'
+  const [matrizRevendidaOrigenId, setMatrizRevendidaOrigenId] = useState("");
   const [nuevoCorreoMatrizReemp, setNuevoCorreoMatrizReemp] = useState("");
   const [nuevaPassMatrizReemp, setNuevaPassMatrizReemp] = useState("");
   const [textoCrudoMatrizReemp, setTextoCrudoMatrizReemp] = useState("");
@@ -166,8 +180,9 @@ export default function ModuloStock({
   const [pinPerfilEdit, setPinPerfilEdit] = useState("");
   const [passMatrizEnPerfilEdit, setPassMatrizEnPerfilEdit] = useState("");
 
+  // Reemplazo por caída desde la personita (incluye 'stock', 'revendida' y 'proveedor')
   const [modoReemplazoEnPersonita, setModoReemplazoEnPersonita] = useState(false);
-  const [origenReempPersonita, setOrigenReempPersonita] = useState("stock");
+  const [origenReempPersonita, setOrigenReempPersonita] = useState("stock"); // 'stock' | 'revendida' | 'proveedor'
   const [matrizDestinoReempId, setMatrizDestinoReempId] = useState("");
   const [correoProvReempPersonita, setCorreoProvReempPersonita] = useState("");
   const [passProvReempPersonita, setPassProvReempPersonita] = useState("");
@@ -351,16 +366,15 @@ export default function ModuloStock({
     return { costoMatriz, recuperado, balance, cantVendidos: ventasDeEstaMatriz.length };
   };
 
-  const abrirModalRevenderGeneral = () => {
+  const abrirModalRevenderGeneral = (perfilInicial = null, matrizInicial = null) => {
     const disponibles = matrices.filter((m) => !m.en_papelera && calcularDiasRestantes(m.fecha_corte_matriz) >= 0);
-    const primeraMat = disponibles[0];
-    const primerPerfil = primeraMat?.perfiles_matriz?.[0];
+    const primeraMat = matrizInicial || disponibles[0];
+    const primerPerfil = perfilInicial || primeraMat?.perfiles_matriz?.[0];
     setMatrizRevenderSelId(primeraMat?.id || "");
     setPerfilRevenderSelId(primerPerfil?.id || "");
     setClienteNuevoRevender("");
     setTelNuevoRevender("");
     setPrecioRevenderInput("20");
-    setDiasRevenderInput(30);
     setModalRevenderAbierto(true);
   };
 
@@ -378,6 +392,30 @@ export default function ModuloStock({
     );
   }, [suscripciones, perfilRevenderSelId]);
 
+  // Matrices de la misma plataforma ordenadas por cercanía a la fecha de vencimiento del cliente
+  const matricesOrdenadasPorCercaniaCliente = useMemo(() => {
+    const basePlat = matrizRevenderActiva?.plataforma || "";
+    const fechaRefCliente =
+      extraerFechaLocalISO(subAnteriorEnPerfilRevender?.fecha_corte) || obtenerHoyBoliviaISO();
+
+    const candidatas = matrices.filter(
+      (m) =>
+        !m.en_papelera &&
+        calcularDiasRestantes(m.fecha_corte_matriz) >= 0 &&
+        (!basePlat || String(m.plataforma || "").toLowerCase() === String(basePlat).toLowerCase())
+    );
+
+    return [...candidatas].sort((a, b) => {
+      const diffA = Math.abs(
+        diferenciaDiasEntreFechasISO(a.fecha_corte_matriz, fechaRefCliente)
+      );
+      const diffB = Math.abs(
+        diferenciaDiasEntreFechasISO(b.fecha_corte_matriz, fechaRefCliente)
+      );
+      return diffA - diffB;
+    });
+  }, [matrices, matrizRevenderActiva, subAnteriorEnPerfilRevender]);
+
   const confirmarRevenderPerfilSeleccionado = async (e) => {
     e.preventDefault();
     if (!matrizRevenderActiva || !perfilRevenderSelId) {
@@ -394,11 +432,24 @@ export default function ModuloStock({
 
     setGuardandoRevender(true);
     try {
-      const diasTot = Math.max(1, Number(diasRevenderInput || 30));
-      const mesesTot = Math.max(1, Math.round(diasTot / 30));
-      const montoCob = Number(precioRevenderInput || 0);
       const hoyStr = obtenerHoyBoliviaISO();
-      const fechaCorteStr = sumarDiasISO(hoyStr, diasTot);
+      const montoCob = Number(precioRevenderInput || 0);
+
+      // Conserva la fecha de vencimiento existente del cliente sin modificarla
+      const fechaCorteConservada =
+        extraerFechaLocalISO(subAnteriorEnPerfilRevender?.fecha_corte) ||
+        extraerFechaLocalISO(matrizRevenderActiva.fecha_corte_matriz) ||
+        sumarDiasISO(hoyStr, 30);
+
+      const diasConservados = Math.max(
+        1,
+        subAnteriorEnPerfilRevender?.dias_totales ||
+          Math.max(1, calcularDiasRestantes(fechaCorteConservada))
+      );
+      const mesesConservados = Math.max(
+        1,
+        subAnteriorEnPerfilRevender?.meses_contratados || Math.round(diasConservados / 30)
+      );
 
       if (subAnteriorEnPerfilRevender) {
         await supabase
@@ -435,10 +486,10 @@ export default function ModuloStock({
             costo_proveedor: 0,
             precio_venta: montoCob,
             pagado_al_admin: true,
-            meses_contratados: mesesTot,
-            dias_totales: diasTot,
+            meses_contratados: mesesConservados,
+            dias_totales: diasConservados,
             fecha_venta: hoyStr,
-            fecha_corte: fechaCorteStr,
+            fecha_corte: fechaCorteConservada,
             estado: "Activa"
           }
         ])
@@ -471,9 +522,9 @@ export default function ModuloStock({
             passFinal: matrizRevenderActiva.password,
             perfilFinal: slot.nombre_perfil,
             pinFinal: slot.pin,
-            meses: mesesTot,
-            diasTotales: diasTot,
-            fechaCorte: fechaCorteStr,
+            meses: mesesConservados,
+            diasTotales: diasConservados,
+            fechaCorte: fechaCorteConservada,
             precioVenta: montoCob
           }
         ],
@@ -486,7 +537,7 @@ export default function ModuloStock({
       setModalRevenderAbierto(false);
       setMensajeReemplazoListo(msg);
       await recargarTodo();
-      notificar(`¡${slot.nombre_perfil} revendido a ${clienteNuevoRevender.trim()}!`);
+      notificar(`¡${slot.nombre_perfil} revendido manteniendo corte ${formatearFechaDMA(fechaCorteConservada)}!`);
     } catch (err) {
       notificar("Error al revender: " + err.message, "error");
     } finally {
@@ -690,11 +741,27 @@ export default function ModuloStock({
   };
 
   const abrirModalPersonita = (perfil, matriz, subOcupante) => {
+    const candidatasReemp = matrices.filter(
+      (m) =>
+        !m.en_papelera &&
+        m.id !== matriz.id &&
+        String(m.plataforma || "").toLowerCase() === String(matriz.plataforma || "").toLowerCase() &&
+        (m.perfiles_matriz || []).some((p) => !p.ocupado && !p.caido)
+    );
+    const refFecha = extraerFechaLocalISO(subOcupante?.fecha_corte) || obtenerHoyBoliviaISO();
+    const ordenadaReemp = [...candidatasReemp].sort(
+      (a, b) =>
+        Math.abs(diferenciaDiasEntreFechasISO(a.fecha_corte_matriz, refFecha)) -
+        Math.abs(diferenciaDiasEntreFechasISO(b.fecha_corte_matriz, refFecha))
+    );
+
     setPerfilModal({ perfil, matriz, subOcupante });
     setNombrePerfilEdit(perfil.nombre_perfil || "");
     setPinPerfilEdit(perfil.pin || "");
     setPassMatrizEnPerfilEdit(matriz.password || "");
     setModoReemplazoEnPersonita(false);
+    setOrigenReempPersonita("stock");
+    setMatrizDestinoReempId(ordenadaReemp[0]?.id || "");
     setCorreoProvReempPersonita("");
     setPassProvReempPersonita("");
     setPerfilProvReempPersonita(perfil.nombre_perfil || "1 Dispositivo");
@@ -744,6 +811,7 @@ export default function ModuloStock({
     notificar("📝 Notas / Código 2FA guardados");
   };
 
+  // Reemplazo por caída desde la personita (soporta Otra Matriz Stock, Revendida y Proveedor sin cambiar fecha del cliente)
   const ejecutarReemplazoDesdePersonita = async () => {
     if (!perfilModal?.subOcupante) return;
     const sub = perfilModal.subOcupante;
@@ -758,7 +826,7 @@ export default function ModuloStock({
       precio_venta: sub.precio_venta
     };
 
-    if (origenReempPersonita === "stock") {
+    if (origenReempPersonita === "stock" || origenReempPersonita === "revendida") {
       const mat = matrices.find((m) => m.id === matrizDestinoReempId);
       if (!mat) return notificar("Selecciona la matriz de destino", "error");
       const libres = (mat.perfiles_matriz || [])
@@ -767,12 +835,18 @@ export default function ModuloStock({
       const slot = libres[0];
       if (!slot) return notificar("Esa matriz no tiene perfiles libres", "error");
 
-      await supabase.from("perfiles_matriz").update({ ocupado: false, caido: true }).eq("id", perfilModal.perfil.id);
-      await supabase.from("perfiles_matriz").update({ ocupado: true, caido: false }).eq("id", slot.id);
+      await supabase
+        .from("perfiles_matriz")
+        .update({ ocupado: false, caido: true })
+        .eq("id", perfilModal.perfil.id);
+      await supabase
+        .from("perfiles_matriz")
+        .update({ ocupado: true, caido: false })
+        .eq("id", slot.id);
 
       nuevosDatos = {
         ...nuevosDatos,
-        origen: "stock",
+        origen: origenReempPersonita === "revendida" ? "revendida" : "stock",
         matriz_id: mat.id,
         perfil_id: slot.id,
         correo_cuenta: mat.correo,
@@ -782,7 +856,10 @@ export default function ModuloStock({
       };
     } else {
       if (!correoProvReempPersonita.trim()) return notificar("Escribe el correo de reemplazo", "error");
-      await supabase.from("perfiles_matriz").update({ ocupado: false, caido: true }).eq("id", perfilModal.perfil.id);
+      await supabase
+        .from("perfiles_matriz")
+        .update({ ocupado: false, caido: true })
+        .eq("id", perfilModal.perfil.id);
 
       nuevosDatos = {
         ...nuevosDatos,
@@ -830,12 +907,51 @@ export default function ModuloStock({
     setPerfilModal(null);
     setMensajeReemplazoListo(msg);
     await recargarTodo();
-    notificar("¡Cliente reemplazado!");
+    notificar("¡Cliente reemplazado conservando su fecha de vencimiento!");
   };
 
+  // Reemplazo de matriz completa por caída (soporta nueva cuenta o matriz revendida sin modificar fecha de clientes)
   const ejecutarReemplazoMatrizCompleta = async (e) => {
     e.preventDefault();
-    if (!matrizReemplazarCompleta || !nuevoCorreoMatrizReemp.trim()) {
+    if (!matrizReemplazarCompleta) return;
+
+    if (tipoReempMatriz === "revendida") {
+      const matRev = matrices.find((m) => m.id === matrizRevendidaOrigenId);
+      if (!matRev) return notificar("Selecciona la matriz revendida de reemplazo", "error");
+
+      await supabase
+        .from("matrices_stock")
+        .update({
+          correo: matRev.correo,
+          password: matRev.password || "",
+          estado: "Activa"
+        })
+        .eq("id", matrizReemplazarCompleta.id);
+
+      await supabase
+        .from("perfiles_matriz")
+        .update({ caido: false })
+        .eq("matriz_id", matrizReemplazarCompleta.id);
+
+      await supabase
+        .from("suscripciones")
+        .update({
+          correo_cuenta: matRev.correo,
+          password_cuenta: matRev.password || "",
+          origen: "revendida",
+          fue_reemplazada: true,
+          estado: "Activa"
+        })
+        .eq("matriz_id", matrizReemplazarCompleta.id)
+        .in("estado", ["Activa", "Caida"]);
+
+      setMatrizReemplazarCompleta(null);
+      await recargarTodo();
+      notificar("¡Matriz reemplazada con cuenta revendida sin alterar vencimientos!");
+      return;
+    }
+
+    if (!nuevoCorreoMatrizReemp.trim()) {
       return notificar("Ingresa el nuevo correo para la matriz", "error");
     }
 
@@ -863,7 +979,7 @@ export default function ModuloStock({
 
     setMatrizReemplazarCompleta(null);
     await recargarTodo();
-    notificar("¡Matriz reemplazada!");
+    notificar("¡Matriz reemplazada sin alterar vencimientos!");
   };
 
   const guardarEdicionPerfilModal = async (e) => {
@@ -1142,7 +1258,6 @@ export default function ModuloStock({
     notificar(`Matriz renovada +${diasSumar} días (Nuevo corte: ${formatearFechaDMA(nuevaCorteStr)})`);
   };
 
-  // Renueva UNA sola matriz desde el modal del calendario
   const renovarUnaMatrizDesdeCalendario = async (m) => {
     const hoyRenov = obtenerHoyBoliviaISO();
     const fechaAnterior = extraerFechaLocalISO(m.fecha_corte_matriz) || hoyRenov;
@@ -1441,7 +1556,6 @@ export default function ModuloStock({
             </button>
           ))}
 
-          {/* BOTÓN CALENDARIO (ABRE EL MODAL DE 30 DÍAS PARA RENOVAR UNA POR UNA) */}
           <button
             type="button"
             onClick={() => setModalCalendarioAbierto(true)}
@@ -1594,7 +1708,7 @@ export default function ModuloStock({
         <div className="flex flex-wrap gap-2">
           <button
             type="button"
-            onClick={abrirModalRevenderGeneral}
+            onClick={() => abrirModalRevenderGeneral()}
             className="px-4 py-3 bg-purple-600 hover:bg-purple-500 text-white font-black text-xs rounded-2xl flex items-center gap-1.5 cursor-pointer"
           >
             <Share2 className="w-4 h-4" /> Revender Perfil
@@ -2090,7 +2204,7 @@ export default function ModuloStock({
         ))}
       </div>
 
-      {/* MODAL CALENDARIO DE 30 DÍAS (RENOVAR UNA POR UNA SIN RENOVAR TODAS POR ERROR) */}
+      {/* MODAL CALENDARIO DE 30 DÍAS */}
       {modalCalendarioAbierto && (
         <div className="fixed inset-0 bg-black/85 flex items-center justify-center p-4 z-50 overflow-y-auto">
           <div className="bg-[#111A10] border-2 border-[#66FF00] rounded-3xl p-6 max-w-2xl w-full space-y-4 max-h-[90vh] overflow-y-auto">
@@ -2312,7 +2426,7 @@ export default function ModuloStock({
         </div>
       )}
 
-      {/* MODAL REVENDER */}
+      {/* MODAL REVENDER (ORDENADO POR CERCANÍA A FECHA DEL CLIENTE E INDICA SI DA MÁS O MENOS DÍAS SIN MODIFICAR VENCIMIENTO) */}
       {modalRevenderAbierto && (
         <div className="fixed inset-0 bg-black/85 flex items-center justify-center p-4 z-50 overflow-y-auto">
           <form
@@ -2330,7 +2444,7 @@ export default function ModuloStock({
 
             <div>
               <label className="text-xs text-[#66FF00] font-bold">
-                1. Selecciona Matriz (Vencimiento al lado)
+                1. Selecciona Matriz (Más cercana al vencimiento del cliente primero)
               </label>
               <select
                 value={matrizRevenderSelId}
@@ -2342,14 +2456,49 @@ export default function ModuloStock({
                 }}
                 className="w-full mt-1 bg-[#070B06] border border-[#66FF00] rounded-xl p-2 text-xs text-white font-bold"
               >
-                {matrices
-                  .filter((m) => !m.en_papelera && calcularDiasRestantes(m.fecha_corte_matriz) >= 0)
-                  .map((m) => (
+                {matricesOrdenadasPorCercaniaCliente.map((m) => {
+                  const fechaRefCli =
+                    extraerFechaLocalISO(subAnteriorEnPerfilRevender?.fecha_corte) ||
+                    obtenerHoyBoliviaISO();
+                  const deltaDias = diferenciaDiasEntreFechasISO(
+                    m.fecha_corte_matriz,
+                    fechaRefCli
+                  );
+                  const etiquetaDelta =
+                    deltaDias > 0
+                      ? `+${deltaDias}d más respecto al cliente`
+                      : deltaDias < 0
+                      ? `${deltaDias}d menos respecto al cliente`
+                      : "Misma fecha del cliente";
+
+                  return (
                     <option key={m.id} value={m.id}>
-                      {m.plataforma} — {m.correo} | Vence: {formatearFechaDMA(m.fecha_corte_matriz)}
+                      {m.plataforma} — {m.correo} | Vence: {formatearFechaDMA(m.fecha_corte_matriz)} ({etiquetaDelta})
                     </option>
-                  ))}
+                  );
+                })}
               </select>
+
+              {matrizRevenderActiva && (
+                <p className="text-[11px] text-cyan-300 font-bold mt-1">
+                  {(() => {
+                    const fechaRefCli =
+                      extraerFechaLocalISO(subAnteriorEnPerfilRevender?.fecha_corte) ||
+                      obtenerHoyBoliviaISO();
+                    const deltaDias = diferenciaDiasEntreFechasISO(
+                      matrizRevenderActiva.fecha_corte_matriz,
+                      fechaRefCli
+                    );
+                    if (deltaDias > 0) {
+                      return `Matriz vence ${formatearFechaDMA(matrizRevenderActiva.fecha_corte_matriz)}: da +${deltaDias} días más que el corte del cliente.`;
+                    }
+                    if (deltaDias < 0) {
+                      return `Matriz vence ${formatearFechaDMA(matrizRevenderActiva.fecha_corte_matriz)}: da ${deltaDias} días menos que el corte del cliente.`;
+                    }
+                    return `Matriz vence ${formatearFechaDMA(matrizRevenderActiva.fecha_corte_matriz)}: misma fecha que el cliente.`;
+                  })()}
+                </p>
+              )}
             </div>
 
             <div>
@@ -2379,7 +2528,7 @@ export default function ModuloStock({
               </select>
               {subAnteriorEnPerfilRevender && (
                 <p className="text-[11px] text-amber-300 font-bold mt-1">
-                  📅 Cliente actual en este perfil: {subAnteriorEnPerfilRevender.nombre_cliente} — Vence el{" "}
+                  📅 Fecha del cliente (se conserva sin modificar):{" "}
                   <b>{formatearFechaDMA(subAnteriorEnPerfilRevender.fecha_corte)}</b>
                 </p>
               )}
@@ -2404,7 +2553,7 @@ export default function ModuloStock({
                   className="w-full mt-1 bg-[#070B06] border border-[#2A4226] rounded-xl p-2 text-xs text-white"
                 />
               </div>
-              <div>
+              <div className="sm:col-span-2">
                 <label className="text-xs text-[#66FF00] font-bold">Precio Venta (Bs)</label>
                 <input
                   type="number"
@@ -2412,16 +2561,6 @@ export default function ModuloStock({
                   value={precioRevenderInput}
                   onChange={(e) => setPrecioRevenderInput(e.target.value)}
                   className="w-full mt-1 bg-[#070B06] border border-[#66FF00] rounded-xl p-2 text-xs text-white font-bold"
-                />
-              </div>
-              <div>
-                <label className="text-xs text-gray-400">Días</label>
-                <input
-                  type="number"
-                  min="1"
-                  value={diasRevenderInput}
-                  onChange={(e) => setDiasRevenderInput(e.target.value)}
-                  className="w-full mt-1 bg-[#070B06] border border-[#2A4226] rounded-xl p-2 text-xs text-white font-bold"
                 />
               </div>
             </div>
@@ -2603,6 +2742,7 @@ export default function ModuloStock({
                 onClick={() => {
                   const target = matrizMenuModal;
                   setMatrizMenuModal(null);
+                  setTipoReempMatriz("nueva");
                   setMatrizReemplazarCompleta(target);
                   setNuevoCorreoMatrizReemp(target.correo);
                   setNuevaPassMatrizReemp(target.password);
@@ -2620,6 +2760,15 @@ export default function ModuloStock({
                 onClick={() => {
                   const target = matrizMenuModal;
                   setMatrizMenuModal(null);
+                  setTipoReempMatriz("nueva");
+                  const revCandidata = matrices.find(
+                    (m) =>
+                      !m.en_papelera &&
+                      m.id !== target.id &&
+                      String(m.plataforma || "").toLowerCase() ===
+                        String(target.plataforma || "").toLowerCase()
+                  );
+                  setMatrizRevendidaOrigenId(revCandidata?.id || "");
                   setMatrizReemplazarCompleta(target);
                   setNuevoCorreoMatrizReemp(target.correo);
                   setNuevaPassMatrizReemp(target.password);
@@ -2721,204 +2870,7 @@ export default function ModuloStock({
         </div>
       )}
 
-      {matrizRenovarModal && (
-        <div className="fixed inset-0 bg-black/85 flex items-center justify-center p-4 z-50">
-          <form
-            onSubmit={confirmarRenovarMatrizModal}
-            className="bg-[#111A10] border-2 border-[#66FF00] rounded-3xl p-6 max-w-sm w-full space-y-4"
-          >
-            <div className="flex justify-between items-center">
-              <h3 className="font-black text-[#66FF00] text-base">
-                🔄 Renovar Matriz ({matrizRenovarModal.plataforma})
-              </h3>
-              <button type="button" onClick={() => setMatrizRenovarModal(null)} className="text-gray-400">
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-            <div>
-              <label className="text-xs text-gray-400">Días a sumar</label>
-              <input
-                type="number"
-                min="1"
-                value={diasRenovarMatriz}
-                onChange={(e) => setDiasRenovarMatriz(e.target.value)}
-                className="w-full mt-1 bg-[#070B06] border border-[#2A4226] rounded-xl p-2 text-xs text-white font-bold"
-              />
-            </div>
-            <div>
-              <label className="text-xs text-orange-300">Costo de Renovación (Bs)</label>
-              <input
-                type="number"
-                step="0.01"
-                value={costoRenovarMatriz}
-                onChange={(e) => setCostoRenovarMatriz(e.target.value)}
-                className="w-full mt-1 bg-[#070B06] border border-orange-500/60 rounded-xl p-2 text-xs text-white font-bold"
-              />
-            </div>
-            <div className="flex gap-2">
-              <button type="button" onClick={() => setMatrizRenovarModal(null)} className="flex-1 py-2 bg-gray-800 rounded-xl text-xs font-bold">
-                Cancelar
-              </button>
-              <button type="submit" className="flex-1 py-2 bg-[#66FF00] text-black rounded-xl text-xs font-black cursor-pointer">
-                Confirmar Renovación
-              </button>
-            </div>
-          </form>
-        </div>
-      )}
-
-      {matrizHistorialModal && (
-        <div className="fixed inset-0 bg-black/85 flex items-center justify-center p-4 z-50">
-          <div className="bg-[#111A10] border-2 border-cyan-400 rounded-3xl p-6 max-w-lg w-full space-y-4">
-            <div className="flex justify-between items-center border-b border-[#233820] pb-2">
-              <h3 className="font-black text-cyan-300 text-base">
-                📜 Historial de la Matriz ({recortarLinkVisual(matrizHistorialModal.correo)})
-              </h3>
-              <button onClick={() => setMatrizHistorialModal(null)} className="text-gray-400">
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-            <div className="space-y-2 max-h-72 overflow-y-auto text-xs">
-              {(revocadosLocalesMatriz[matrizHistorialModal.id] || []).length === 0 ? (
-                <p className="text-gray-500 text-center py-6">
-                  Aún no hay perfiles revocados enviados al historial de esta matriz.
-                </p>
-              ) : (
-                (revocadosLocalesMatriz[matrizHistorialModal.id] || []).map((item, i) => (
-                  <div key={i} className="bg-[#070B06] border border-[#1E331A] rounded-xl p-3 flex justify-between items-center">
-                    <div>
-                      <p className="font-bold text-white">
-                        {item.cliente} ({item.telefono}) · {item.perfil}
-                      </p>
-                      <p className="text-[11px] text-gray-400 font-mono">{item.correo}</p>
-                    </div>
-                    <span className="px-2 py-0.5 rounded bg-red-950 text-red-300 font-bold text-[10px]">
-                      Revocado · {item.fecha}
-                    </span>
-                  </div>
-                ))
-              )}
-            </div>
-          </div>
-        </div>
-      )}
-
-      {matrizCambioPass && (
-        <div className="fixed inset-0 bg-black/85 flex items-center justify-center p-4 z-50 overflow-y-auto">
-          <div className="bg-[#111A10] border-2 border-purple-500 rounded-3xl p-5 max-w-md w-full space-y-4 max-h-[90vh] overflow-y-auto">
-            <div className="flex justify-between items-center">
-              <h3 className="font-bold text-purple-300">Cambiar Contraseña y Copiar por Perfil</h3>
-              <button onClick={() => setMatrizCambioPass(null)} className="text-gray-400">
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-            <div className="flex gap-2">
-              <input
-                type="text"
-                value={nuevaPass}
-                onChange={(e) => setNuevaPass(e.target.value)}
-                className="flex-1 bg-[#070B06] border border-purple-500 rounded-xl p-2 text-white text-xs font-mono"
-              />
-              <button
-                onClick={guardarNuevaPassMatriz}
-                className="px-4 py-2 bg-[#66FF00] text-black font-extrabold rounded-xl text-xs cursor-pointer"
-              >
-                Guardar Clave
-              </button>
-            </div>
-
-            <div className="space-y-2 max-h-64 overflow-y-auto pt-2 border-t border-[#1E331A]">
-              {(matrizCambioPass.perfiles_matriz || [])
-                .sort((a, b) => a.numero_slot - b.numero_slot)
-                .map((pf) => {
-                  const subC = suscripciones.find(
-                    (s) => s.perfil_id === pf.id && !s.en_papelera && s.estado === "Activa"
-                  );
-                  return (
-                    <div
-                      key={pf.id}
-                      className="flex justify-between items-center bg-[#070B06] p-2.5 rounded-xl text-xs gap-2"
-                    >
-                      <div className="min-w-0">
-                        <p className="font-bold text-white truncate">
-                          {pf.nombre_perfil} {subC ? `· ${subC.nombre_cliente}` : ""}
-                        </p>
-                        <p className="text-[11px] text-purple-300 font-mono truncate">
-                          Clave: {nuevaPass || matrizCambioPass.password}
-                        </p>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          navigator.clipboard.writeText(nuevaPass || matrizCambioPass.password || "");
-                          notificar(`🔑 Clave copiada para ${pf.nombre_perfil}`);
-                        }}
-                        className="px-3 py-1.5 bg-purple-600 hover:bg-purple-500 text-white rounded-lg text-[11px] font-black flex items-center gap-1 shrink-0 cursor-pointer"
-                      >
-                        <Copy className="w-3.5 h-3.5" /> Copiar Clave
-                      </button>
-                    </div>
-                  );
-                })}
-            </div>
-          </div>
-        </div>
-      )}
-
-      {matrizNotasModal && (
-        <div className="fixed inset-0 bg-black/85 flex items-center justify-center p-4 z-50">
-          <div className="bg-[#111A10] border-2 border-cyan-400 rounded-3xl p-6 max-w-md w-full space-y-4">
-            <div className="flex justify-between items-center border-b border-[#233820] pb-2">
-              <div>
-                <h3 className="font-black text-cyan-300 text-base flex items-center gap-2">
-                  <FileText className="w-5 h-5" /> Notas & Código 2FA ({matrizNotasModal.plataforma})
-                </h3>
-                <p className="text-[11px] text-gray-400 font-mono">{recortarLinkVisual(matrizNotasModal.correo)}</p>
-              </div>
-              <button onClick={() => setMatrizNotasModal(null)} className="text-gray-400 hover:text-white">
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-
-            <textarea
-              rows={5}
-              value={textoNotasEditModal}
-              onChange={(e) => setTextoNotasEditModal(e.target.value)}
-              className="w-full bg-[#070B06] border border-cyan-500/60 rounded-2xl p-3 text-xs text-white font-mono"
-            />
-
-            <div className="grid grid-cols-2 gap-2">
-              <button
-                type="button"
-                onClick={() => {
-                  navigator.clipboard.writeText(textoNotasEditModal || "");
-                  notificar("¡Notas / Código 2FA copiado!");
-                }}
-                className="py-2.5 bg-cyan-400 hover:bg-cyan-300 text-black font-black rounded-xl text-xs flex items-center justify-center gap-1.5 cursor-pointer"
-              >
-                <Copy className="w-4 h-4" /> Copiar Nota / 2FA
-              </button>
-
-              <button
-                type="button"
-                onClick={() => window.open("https://2fa.live", "_blank", "noopener,noreferrer")}
-                className="py-2.5 bg-[#1A2B18] text-[#66FF00] border border-[#66FF00]/60 font-extrabold rounded-xl text-xs flex items-center justify-center gap-1.5 cursor-pointer"
-              >
-                <ExternalLink className="w-4 h-4" /> Abrir 2fa.live
-              </button>
-            </div>
-
-            <button
-              type="button"
-              onClick={guardarNotasRapidasMatriz}
-              className="w-full py-2.5 bg-[#66FF00] text-black font-black rounded-xl text-xs cursor-pointer"
-            >
-              Guardar Cambios en la Nota
-            </button>
-          </div>
-        </div>
-      )}
-
+      {/* MODAL REEMPLAZAR MATRIZ COMPLETA (INCLUYE OPCIÓN REVENDIDA) */}
       {matrizReemplazarCompleta && (
         <div className="fixed inset-0 bg-black/85 flex items-center justify-center p-4 z-50">
           <form
@@ -2927,38 +2879,95 @@ export default function ModuloStock({
           >
             <div className="flex justify-between items-center">
               <h3 className="font-black text-amber-400 text-base">
-                🔄 Reemplazar / Soporte Matriz {matrizReemplazarCompleta.plataforma}
+                🔄 Reemplazar Matriz {matrizReemplazarCompleta.plataforma}
               </h3>
               <button type="button" onClick={() => setMatrizReemplazarCompleta(null)} className="text-gray-400">
                 <X className="w-5 h-5" />
               </button>
             </div>
-            <textarea
-              rows={2}
-              placeholder="Pegar mensaje del proveedor para autocompletar..."
-              value={textoCrudoMatrizReemp}
-              onChange={(e) => {
-                setTextoCrudoMatrizReemp(e.target.value);
-                const ext = extraerDatosProveedor(e.target.value);
-                if (ext.correo) setNuevoCorreoMatrizReemp(ext.correo);
-                if (ext.password) setNuevaPassMatrizReemp(ext.password);
-              }}
-              className="w-full bg-[#070B06] border border-[#233820] rounded-xl p-2 text-xs text-white"
-            />
-            <input
-              type="text"
-              placeholder="Nuevo Correo de la Matriz *"
-              value={nuevoCorreoMatrizReemp}
-              onChange={(e) => setNuevoCorreoMatrizReemp(e.target.value)}
-              className="w-full bg-[#070B06] border border-amber-400 rounded-xl p-2.5 text-xs text-white"
-            />
-            <input
-              type="text"
-              placeholder="Nueva Contraseña *"
-              value={nuevaPassMatrizReemp}
-              onChange={(e) => setNuevaPassMatrizReemp(e.target.value)}
-              className="w-full bg-[#070B06] border border-amber-400 rounded-xl p-2.5 text-xs text-white"
-            />
+
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                onClick={() => setTipoReempMatriz("nueva")}
+                className={`py-2 rounded-xl text-xs font-black border cursor-pointer ${
+                  tipoReempMatriz === "nueva"
+                    ? "bg-amber-400 text-black border-amber-300"
+                    : "bg-[#070B06] text-gray-300 border-[#2A4226]"
+                }`}
+              >
+                Cuenta Nueva
+              </button>
+              <button
+                type="button"
+                onClick={() => setTipoReempMatriz("revendida")}
+                className={`py-2 rounded-xl text-xs font-black border cursor-pointer ${
+                  tipoReempMatriz === "revendida"
+                    ? "bg-purple-500 text-white border-purple-300"
+                    : "bg-[#070B06] text-gray-300 border-[#2A4226]"
+                }`}
+              >
+                Revendida
+              </button>
+            </div>
+
+            {tipoReempMatriz === "revendida" ? (
+              <div className="space-y-2">
+                <label className="text-xs text-purple-300 font-bold">
+                  Selecciona Matriz Revendida (mantiene vencimiento de clientes):
+                </label>
+                <select
+                  value={matrizRevendidaOrigenId}
+                  onChange={(e) => setMatrizRevendidaOrigenId(e.target.value)}
+                  className="w-full bg-[#070B06] border border-purple-400 rounded-xl p-2.5 text-xs text-white font-bold"
+                >
+                  <option value="">-- Seleccionar Matriz Revendida --</option>
+                  {matrices
+                    .filter(
+                      (m) =>
+                        !m.en_papelera &&
+                        m.id !== matrizReemplazarCompleta.id &&
+                        String(m.plataforma || "").toLowerCase() ===
+                          String(matrizReemplazarCompleta.plataforma || "").toLowerCase()
+                    )
+                    .map((m) => (
+                      <option key={m.id} value={m.id}>
+                        {m.correo} · Vence: {formatearFechaDMA(m.fecha_corte_matriz)}
+                      </option>
+                    ))}
+                </select>
+              </div>
+            ) : (
+              <>
+                <textarea
+                  rows={2}
+                  placeholder="Pegar mensaje del proveedor para autocompletar..."
+                  value={textoCrudoMatrizReemp}
+                  onChange={(e) => {
+                    setTextoCrudoMatrizReemp(e.target.value);
+                    const ext = extraerDatosProveedor(e.target.value);
+                    if (ext.correo) setNuevoCorreoMatrizReemp(ext.correo);
+                    if (ext.password) setNuevaPassMatrizReemp(ext.password);
+                  }}
+                  className="w-full bg-[#070B06] border border-[#233820] rounded-xl p-2 text-xs text-white"
+                />
+                <input
+                  type="text"
+                  placeholder="Nuevo Correo de la Matriz *"
+                  value={nuevoCorreoMatrizReemp}
+                  onChange={(e) => setNuevoCorreoMatrizReemp(e.target.value)}
+                  className="w-full bg-[#070B06] border border-amber-400 rounded-xl p-2.5 text-xs text-white"
+                />
+                <input
+                  type="text"
+                  placeholder="Nueva Contraseña *"
+                  value={nuevaPassMatrizReemp}
+                  onChange={(e) => setNuevaPassMatrizReemp(e.target.value)}
+                  className="w-full bg-[#070B06] border border-amber-400 rounded-xl p-2.5 text-xs text-white"
+                />
+              </>
+            )}
+
             <div className="flex gap-2">
               <button type="button" onClick={() => setMatrizReemplazarCompleta(null)} className="flex-1 py-2.5 bg-gray-800 rounded-xl text-xs font-bold">
                 Cancelar
@@ -2971,6 +2980,7 @@ export default function ModuloStock({
         </div>
       )}
 
+      {/* MODAL PERSONITA (INCLUYE OPCIÓN REVENDIDA EN REEMPLAZO POR CAÍDA) */}
       {perfilModal && (
         <div className="fixed inset-0 bg-black/85 flex items-center justify-center p-4 z-50 overflow-y-auto">
           <div className="bg-[#111A10] border-2 border-[#66FF00] rounded-3xl p-6 max-w-md w-full space-y-4">
@@ -3030,32 +3040,43 @@ export default function ModuloStock({
 
             {modoReemplazoEnPersonita && perfilModal.subOcupante ? (
               <div className="bg-[#0B120A] border-2 border-amber-400 rounded-2xl p-3.5 space-y-3">
-                <div className="grid grid-cols-2 gap-2">
+                <div className="grid grid-cols-3 gap-1.5">
                   <button
                     type="button"
                     onClick={() => setOrigenReempPersonita("stock")}
-                    className={`py-2 rounded-xl text-xs font-extrabold border cursor-pointer ${
+                    className={`py-2 px-1 rounded-xl text-[11px] font-extrabold border cursor-pointer ${
                       origenReempPersonita === "stock"
                         ? "bg-[#66FF00] text-black border-[#66FF00]"
                         : "bg-[#070B06] text-gray-300 border-[#2A4226]"
                     }`}
                   >
-                    Otra Matriz (Stock)
+                    Otra Matriz
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setOrigenReempPersonita("revendida")}
+                    className={`py-2 px-1 rounded-xl text-[11px] font-extrabold border cursor-pointer ${
+                      origenReempPersonita === "revendida"
+                        ? "bg-purple-500 text-white border-purple-300"
+                        : "bg-[#070B06] text-gray-300 border-[#2A4226]"
+                    }`}
+                  >
+                    Revendida
                   </button>
                   <button
                     type="button"
                     onClick={() => setOrigenReempPersonita("proveedor")}
-                    className={`py-2 rounded-xl text-xs font-extrabold border cursor-pointer ${
+                    className={`py-2 px-1 rounded-xl text-[11px] font-extrabold border cursor-pointer ${
                       origenReempPersonita === "proveedor"
                         ? "bg-amber-400 text-black border-amber-400"
                         : "bg-[#070B06] text-gray-300 border-[#2A4226]"
                     }`}
                   >
-                    Proveedor (A Mano)
+                    Proveedor
                   </button>
                 </div>
 
-                {origenReempPersonita === "stock" ? (
+                {origenReempPersonita === "stock" || origenReempPersonita === "revendida" ? (
                   <select
                     value={matrizDestinoReempId}
                     onChange={(e) => setMatrizDestinoReempId(e.target.value)}
@@ -3067,11 +3088,12 @@ export default function ModuloStock({
                         (m) =>
                           !m.en_papelera &&
                           m.estado === "Activa" &&
+                          m.id !== perfilModal.matriz.id &&
                           (m.perfiles_matriz || []).some((p) => !p.ocupado && !p.caido)
                       )
                       .map((m) => (
                         <option key={m.id} value={m.id}>
-                          {m.plataforma} — {m.correo}
+                          {m.plataforma} — {m.correo} (Vence: {formatearFechaDMA(m.fecha_corte_matriz)})
                         </option>
                       ))}
                   </select>
@@ -3204,6 +3226,228 @@ export default function ModuloStock({
                   <Send className="w-3.5 h-3.5" /> Enviar Clave WhatsApp
                 </button>
               </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* MODAL CALENDARIO DE 30 DÍAS */}
+      {modalCalendarioAbierto && (
+        <div className="fixed inset-0 bg-black/85 flex items-center justify-center p-4 z-50 overflow-y-auto">
+          <div className="bg-[#111A10] border-2 border-[#66FF00] rounded-3xl p-6 max-w-2xl w-full space-y-4 max-h-[90vh] overflow-y-auto">
+            <div className="flex justify-between items-center border-b border-[#233820] pb-3">
+              <div>
+                <h3 className="font-black text-[#66FF00] text-base flex items-center gap-2">
+                  <Calendar className="w-5 h-5" /> Calendario de 30 Días de Matrices
+                </h3>
+                <p className="text-[11px] text-gray-400">
+                  Toca un día para ver qué matrices vencen y renovar una por una.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setModalCalendarioAbierto(false)}
+                className="text-gray-400 hover:text-white cursor-pointer"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <div className="grid grid-cols-3 sm:grid-cols-6 gap-2 max-h-56 overflow-y-auto pr-1">
+              {calendario30Dias.map((diaItem) => {
+                const cant = diaItem.matrices.length;
+                const seleccionado = filtroFechaCalendario === diaItem.fecha;
+                const urgente = cant > 0 && diaItem.diasRestantes <= 3;
+
+                return (
+                  <button
+                    key={diaItem.fecha}
+                    type="button"
+                    onClick={() =>
+                      setFiltroFechaCalendario(seleccionado ? "" : diaItem.fecha)
+                    }
+                    className={`rounded-xl border p-2 text-left text-[11px] transition cursor-pointer ${
+                      seleccionado
+                        ? "bg-[#172C14] border-2 border-[#66FF00]"
+                        : urgente
+                        ? "bg-orange-950/35 border-orange-400/80"
+                        : cant > 0
+                        ? "bg-[#0D180C] border-[#2E4C29]"
+                        : "bg-[#070B06] border-[#162414] opacity-70"
+                    }`}
+                  >
+                    <div className="flex items-center justify-between">
+                      <span className="text-[10px] font-black text-gray-400">D{diaItem.diaNum}</span>
+                      <span className="font-mono font-bold text-white text-[10px]">
+                        {formatearFechaDMA(diaItem.fecha).slice(0, 5)}
+                      </span>
+                    </div>
+                    <p className={`text-[10px] font-bold mt-0.5 ${cant > 0 ? "text-amber-300" : "text-gray-600"}`}>
+                      {cant > 0 ? `${cant} mat.` : "0 mat."}
+                    </p>
+                    <p className={`text-[11px] font-black ${cant > 0 ? "text-[#66FF00]" : "text-gray-600"}`}>
+                      Bs {diaItem.totalRenovar.toFixed(0)}
+                    </p>
+                  </button>
+                );
+              })}
+            </div>
+
+            {diaSeleccionadoCalendarioObj && (
+              <div className="bg-[#070B06] border border-[#66FF00]/50 rounded-2xl p-4 space-y-2.5 text-xs">
+                <div className="flex items-center justify-between">
+                  <h4 className="font-black text-white">
+                    Matrices del {formatearFechaDMA(diaSeleccionadoCalendarioObj.fecha)} (Total día: Bs {diaSeleccionadoCalendarioObj.totalRenovar.toFixed(2)})
+                  </h4>
+                  <button
+                    type="button"
+                    onClick={() => setFiltroFechaCalendario("")}
+                    className="text-[11px] text-gray-400 hover:text-white cursor-pointer"
+                  >
+                    Cerrar día
+                  </button>
+                </div>
+
+                {diaSeleccionadoCalendarioObj.matrices.length === 0 ? (
+                  <p className="text-gray-500 text-center py-3">
+                    No hay matrices que venzan este día.
+                  </p>
+                ) : (
+                  <div className="space-y-2 max-h-56 overflow-y-auto pr-1">
+                    {diaSeleccionadoCalendarioObj.matrices.map((m) => (
+                      <div
+                        key={m.id}
+                        className="bg-[#111A10] border border-[#1E331A] rounded-xl p-2.5 flex flex-wrap justify-between items-center gap-2"
+                      >
+                        <div className="min-w-0">
+                          <span className="px-2 py-0.5 rounded bg-[#66FF00]/20 text-[#66FF00] font-bold text-[10px]">
+                            {m.plataforma}
+                          </span>
+                          <p className="font-mono font-bold text-white mt-0.5 truncate">{m.correo}</p>
+                        </div>
+
+                        <div className="flex items-center gap-2">
+                          <span className="font-black text-orange-300">
+                            Bs {Number(m.costo_total || 0).toFixed(2)}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => renovarUnaMatrizDesdeCalendario(m)}
+                            className="px-3 py-1.5 bg-[#66FF00] hover:bg-[#52cc00] text-black font-black rounded-xl text-[11px] cursor-pointer"
+                          >
+                            Renovar esta
+                          </button>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* MODAL HISTORIAL DE RENOVACIONES */}
+      {modalHistorialRenovGeneral && (
+        <div className="fixed inset-0 bg-black/85 flex items-center justify-center p-4 z-50 overflow-y-auto">
+          <div className="bg-[#111A10] border-2 border-cyan-400 rounded-3xl p-6 max-w-2xl w-full space-y-4 max-h-[90vh] overflow-y-auto">
+            <div className="flex justify-between items-center border-b border-[#233820] pb-3">
+              <div>
+                <h3 className="font-black text-cyan-300 text-base flex items-center gap-2">
+                  <RefreshCw className="w-5 h-5" /> Historial de Renovaciones de Matrices
+                </h3>
+                <p className="text-[11px] text-gray-400">
+                  Consulta qué correos renovaste, cuál era su fecha de vencimiento anterior y anula cualquier renovación hecha por error.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setModalHistorialRenovGeneral(false)}
+                className="text-gray-400 hover:text-white cursor-pointer"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <div className="flex gap-2">
+              <button
+                type="button"
+                onClick={() => setFiltroSoloHoyHistRenov(true)}
+                className={`px-3.5 py-1.5 rounded-xl text-xs font-extrabold border cursor-pointer ${
+                  filtroSoloHoyHistRenov
+                    ? "bg-cyan-400 text-black border-cyan-300"
+                    : "bg-[#070B06] text-gray-300 border-[#2A4226]"
+                }`}
+              >
+                Renovadas Hoy ({renovacionesHoyCount})
+              </button>
+              <button
+                type="button"
+                onClick={() => setFiltroSoloHoyHistRenov(false)}
+                className={`px-3.5 py-1.5 rounded-xl text-xs font-extrabold border cursor-pointer ${
+                  !filtroSoloHoyHistRenov
+                    ? "bg-cyan-400 text-black border-cyan-300"
+                    : "bg-[#070B06] text-gray-300 border-[#2A4226]"
+                }`}
+              >
+                Todas ({historialRenovacionesMatrices.length})
+              </button>
+            </div>
+
+            <div className="space-y-2.5 max-h-96 overflow-y-auto pr-1 text-xs">
+              {historialRenovFiltrado.length === 0 ? (
+                <p className="text-gray-500 text-center py-8">
+                  No hay renovaciones registradas en este filtro.
+                </p>
+              ) : (
+                historialRenovFiltrado.map((item) => (
+                  <div
+                    key={item.id}
+                    className={`p-3.5 rounded-2xl border flex flex-wrap justify-between items-center gap-3 ${
+                      item.anulada
+                        ? "bg-gray-900/60 border-gray-700 opacity-60"
+                        : "bg-[#070B06] border-cyan-500/40"
+                    }`}
+                  >
+                    <div className="space-y-1 min-w-0">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span className="px-2 py-0.5 rounded bg-[#66FF00]/20 text-[#66FF00] font-bold text-[10px]">
+                          {item.plataforma}
+                        </span>
+                        <span className="text-gray-400 font-mono text-[11px]">
+                          Renovado: {formatearFechaDMA(item.fechaRenovacion)} {item.hora ? `(${item.hora})` : ""}
+                        </span>
+                        {item.anulada && (
+                          <span className="px-2 py-0.5 rounded bg-red-950 text-red-300 font-bold text-[10px]">
+                            Anulada
+                          </span>
+                        )}
+                      </div>
+
+                      <p className="font-mono font-black text-white text-sm break-all">
+                        {item.correo}
+                      </p>
+
+                      <p className="text-[11px] text-gray-300">
+                        Vencía antes: <b className="text-amber-300">{formatearFechaDMA(item.fechaAnterior)}</b> 👉{" "}
+                        Nueva fecha: <b className="text-[#66FF00]">{formatearFechaDMA(item.nuevaCorte)}</b> ·{" "}
+                        Costo: <b className="text-orange-300">Bs {Number(item.costo || 0).toFixed(2)}</b>
+                      </p>
+                    </div>
+
+                    {!item.anulada && (
+                      <button
+                        type="button"
+                        onClick={() => anularRenovacionDesdeHistorial(item)}
+                        className="px-3.5 py-2 bg-amber-400 hover:bg-amber-300 text-black font-black rounded-xl text-xs shrink-0 cursor-pointer"
+                      >
+                        ↩️ Anular Renovación
+                      </button>
+                    )}
+                  </div>
+                ))
+              )}
             </div>
           </div>
         </div>
