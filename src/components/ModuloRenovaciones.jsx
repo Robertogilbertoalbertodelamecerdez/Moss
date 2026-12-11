@@ -130,6 +130,11 @@ export default function ModuloRenovaciones({
     notificar("Perfil liberado. Ya solo quedará en el Directorio.");
   };
 
+
+  // Cuenta conseguida de un proveedor (no de una matriz propia) y no es un Fíe
+  const esCuentaDeProveedor = (s) =>
+    Boolean(s) && !s.matriz_id && s.origen !== "stock" && s.origen !== "revendida" && s.pagado_al_admin !== false;
+
   const abrirModalRenovar = (sub) => {
     const matricesLibresMismaPlat = matrices.filter(
       (m) =>
@@ -149,7 +154,7 @@ export default function ModuloRenovaciones({
     setProvPass("");
     setProvPerfil(sub.nombre_perfil || "1 Dispositivo");
     setProvPin("");
-    setCostoProv("0");
+    setCostoProv(esCuentaDeProveedor(sub) ? String(sub.costo_proveedor ?? "0") : "0");
   };
 
   const confirmarRenovacion = async (e) => {
@@ -195,6 +200,8 @@ export default function ModuloRenovaciones({
         nombre_perfil: slot.nombre_perfil,
         pin_perfil: slot.pin
       };
+    } else if (origenRenovacion === "misma" && esCuentaDeProveedor(subRenovar)) {
+      datosUpdate = { ...datosUpdate, costo_proveedor: Number(costoProv || 0) };
     } else if (origenRenovacion === "proveedor") {
       if (!provCorreo.trim()) return notificar("Ingresa el correo de la cuenta del proveedor", "error");
       if (subRenovar.perfil_id) {
@@ -227,6 +234,21 @@ export default function ModuloRenovaciones({
         referencia_id: subRenovar.id
       }
     ]);
+
+    // Lo que pagaste al proveedor por esta renovación sale del banco
+    const costoPagado = Number(datosUpdate.costo_proveedor || 0);
+    if (costoPagado > 0) {
+      await supabase.from("movimientos_yolo").insert([
+        {
+          admin_propietario: subRenovar.admin_propietario || "admin",
+          tipo: "Costo Proveedor",
+          monto: -Math.abs(costoPagado),
+          afecta_ganancia_neta: true,
+          descripcion: `Pago a proveedor ${datosUpdate.nombre_proveedor || subRenovar.nombre_proveedor || "Externo"} por renovación ${subRenovar.plataforma} - ${subRenovar.nombre_cliente}`,
+          referencia_id: subRenovar.id
+        }
+      ]);
+    }
 
     setSubRenovar(null);
     await recargarTodo();
@@ -612,15 +634,27 @@ export default function ModuloRenovaciones({
                     onChange={(e) => setProvPerfil(e.target.value)}
                     className="bg-panel border border-edge rounded-lg p-2 text-xs text-white"
                   />
-                  <input
-                    type="number"
-                    step="0.01"
-                    placeholder="Costo Proveedor (Bs)"
-                    value={costoProv}
-                    onChange={(e) => setCostoProv(e.target.value)}
-                    className="bg-panel border border-orange-500/60 rounded-lg p-2 text-xs text-white"
-                  />
                 </div>
+              </div>
+            )}
+
+            {(origenRenovacion === "proveedor" ||
+              (origenRenovacion === "misma" && esCuentaDeProveedor(subRenovar))) && (
+              <div>
+                <label className="text-xs text-orange-300 font-bold">
+                  Costo de la renovación al proveedor (Bs)
+                  {subRenovar.nombre_proveedor && origenRenovacion === "misma"
+                    ? ` · ${subRenovar.nombre_proveedor}`
+                    : ""}
+                </label>
+                <input
+                  type="number"
+                  step="0.01"
+                  min="0"
+                  value={costoProv}
+                  onChange={(e) => setCostoProv(e.target.value)}
+                  className="w-full mt-1 bg-well border border-orange-500/60 focus:border-orange-400 outline-none rounded-xl p-2 text-white font-bold text-xs"
+                />
               </div>
             )}
 

@@ -178,6 +178,11 @@ export default function ModuloDirectorio({
     notificar("📝 Notas / Código 2FA guardados");
   };
 
+
+  // Cuenta conseguida de un proveedor (no de una matriz propia) y no es un Fíe
+  const esCuentaDeProveedor = (s) =>
+    Boolean(s) && !s.matriz_id && s.origen !== "stock" && s.origen !== "revendida" && s.pagado_al_admin !== false;
+
   const abrirModalRenovarCuenta = (s) => {
     const matricesLibres = matrices.filter(
       (m) =>
@@ -196,7 +201,7 @@ export default function ModuloDirectorio({
     setCorreoRenovarProv("");
     setPassRenovarProv("");
     setPerfilRenovarProv(s.nombre_perfil || "1 Dispositivo");
-    setCostoRenovarProv("0");
+    setCostoRenovarProv(esCuentaDeProveedor(s) ? String(s.costo_proveedor ?? "0") : "0");
   };
 
   const confirmarRenovarCuentaDirectorio = async (e) => {
@@ -260,6 +265,8 @@ export default function ModuloDirectorio({
         nombre_perfil: slot.nombre_perfil,
         pin_perfil: slot.pin
       };
+    } else if (origenRenovarDir === "misma" && esCuentaDeProveedor(subRenovarDir)) {
+      datosUpdate = { ...datosUpdate, costo_proveedor: Number(costoRenovarProv || 0) };
     } else if (origenRenovarDir === "proveedor") {
       if (!correoRenovarProv.trim()) return notificar("Ingresa el correo del proveedor", "error");
       if (subRenovarDir.perfil_id) {
@@ -292,6 +299,21 @@ export default function ModuloDirectorio({
         referencia_id: subRenovarDir.id
       }
     ]);
+
+    // Lo que pagaste al proveedor por esta renovación sale del banco
+    const costoPagado = Number(datosUpdate.costo_proveedor || 0);
+    if (costoPagado > 0) {
+      await supabase.from("movimientos_yolo").insert([
+        {
+          admin_propietario: subRenovarDir.admin_propietario || "admin",
+          tipo: "Costo Proveedor",
+          monto: -Math.abs(costoPagado),
+          afecta_ganancia_neta: true,
+          descripcion: `Pago a proveedor ${datosUpdate.nombre_proveedor || subRenovarDir.nombre_proveedor || "Externo"} por renovación ${subRenovarDir.plataforma} - ${subRenovarDir.nombre_cliente}`,
+          referencia_id: subRenovarDir.id
+        }
+      ]);
+    }
 
     setSubRenovarDir(null);
     await recargarTodo();
@@ -1959,8 +1981,27 @@ export default function ModuloDirectorio({
                   <input type="text" placeholder="Nuevo Correo *" value={correoRenovarProv} onChange={(e) => setCorreoRenovarProv(e.target.value)} className="bg-panel border border-amber-400 rounded-lg p-2 text-xs text-white" />
                   <input type="text" placeholder="Nueva Clave" value={passRenovarProv} onChange={(e) => setPassRenovarProv(e.target.value)} className="bg-panel border border-amber-400 rounded-lg p-2 text-xs text-white" />
                   <input type="text" placeholder="Perfil" value={perfilRenovarProv} onChange={(e) => setPerfilRenovarProv(e.target.value)} className="bg-panel border border-edge rounded-lg p-2 text-xs text-white" />
-                  <input type="number" step="0.01" placeholder="Costo Prov (Bs)" value={costoRenovarProv} onChange={(e) => setCostoRenovarProv(e.target.value)} className="bg-panel border border-orange-500/60 rounded-lg p-2 text-xs text-white" />
                 </div>
+              </div>
+            )}
+
+            {(origenRenovarDir === "proveedor" ||
+              (origenRenovarDir === "misma" && esCuentaDeProveedor(subRenovarDir))) && (
+              <div>
+                <label className="text-xs text-orange-300 font-bold">
+                  Costo de la renovación al proveedor (Bs)
+                  {subRenovarDir.nombre_proveedor && origenRenovarDir === "misma"
+                    ? ` · ${subRenovarDir.nombre_proveedor}`
+                    : ""}
+                </label>
+                <input
+                  type="number"
+                  step="0.01"
+                  min="0"
+                  value={costoRenovarProv}
+                  onChange={(e) => setCostoRenovarProv(e.target.value)}
+                  className="w-full mt-1 bg-well border border-orange-500/60 focus:border-orange-400 outline-none rounded-xl p-2 text-white font-bold text-xs"
+                />
               </div>
             )}
 
