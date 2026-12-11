@@ -1,6 +1,7 @@
 import { createClient } from "@supabase/supabase-js";
 import crypto from "node:crypto";
 import { credencialesAdmin } from "@/lib/server/credencialesAdmin";
+import { SUPABASE_URL as URL_CONFIG, SUPABASE_ANON_KEY as ANON_CONFIG } from "@/config";
 
 /**
  * Login MOSS en el servidor.
@@ -12,8 +13,9 @@ import { credencialesAdmin } from "@/lib/server/credencialesAdmin";
  *   las reglas RLS (ver supabase/seguridad_rls.sql) protegen la base de datos.
  */
 
-const SUPABASE_URL = process.env.NEXT_PUBLIC_SUPABASE_URL;
-const ANON_KEY = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+// Mismos valores que usa la app (con respaldo si Vercel no define las variables)
+const SUPABASE_URL = URL_CONFIG;
+const ANON_KEY = ANON_CONFIG;
 const SECRET_KEY = process.env.SUPABASE_SECRET_KEY || process.env.SUPABASE_SERVICE_ROLE_KEY;
 
 const intentos = new Map(); // límite simple de intentos por IP (por instancia)
@@ -123,20 +125,40 @@ export async function POST(request) {
     return Response.json({ ok: false, error: "Usuario o PIN incorrecto" }, { status: 401 });
   }
 
+  try {
+    return await verificarYResponder(ip, u, p);
+  } catch (err) {
+    console.error("[login] Error del servidor:", err?.message || err);
+    return Response.json(
+      { ok: false, error: `Error del servidor al verificar: ${err?.message || "desconocido"}` },
+      { status: 500 }
+    );
+  }
+}
+
+// Lee sub-admins o revendedores; si la llave secreta falla, reintenta con la pública
+async function leerUsuarios(tabla) {
+  const columnas = "id, nombre, usuario, telefono, pin, activo";
+  const opciones = { auth: { persistSession: false, autoRefreshToken: false } };
+  if (SECRET_KEY) {
+    const { data, error } = await createClient(SUPABASE_URL, SECRET_KEY, opciones).from(tabla).select(columnas);
+    if (!error) return data || [];
+    console.error(`[login] Lectura de ${tabla} con llave secreta falló:`, error.message);
+  }
+  const { data, error } = await createClient(SUPABASE_URL, ANON_KEY, opciones).from(tabla).select(columnas);
+  if (error) throw new Error(`No se pudo leer ${tabla}: ${error.message}`);
+  return data || [];
+}
+
+async function verificarYResponder(ip, u, p) {
   let sesion = null;
   const cred = credencialesAdmin();
 
   if (iguales(u, cred.usuario.toLowerCase()) && iguales(p, cred.pin)) {
     sesion = { rol: "admin", adminKey: "admin", nombre: cred.nombre };
   } else {
-    const db = createClient(SUPABASE_URL, SECRET_KEY || ANON_KEY, {
-      auth: { persistSession: false, autoRefreshToken: false }
-    });
-
-    const { data: subAdmins } = await db
-      .from("sub_admins")
-      .select("id, nombre, usuario, telefono, pin, activo");
-    const sa = (subAdmins || []).find(
+    const subAdmins = await leerUsuarios("sub_admins");
+    const sa = subAdmins.find(
       (x) => x.activo !== false && coincideUsuario(x, u) && iguales(String(x.pin || "1234").trim(), p)
     );
 
@@ -149,10 +171,8 @@ export async function POST(request) {
         telefono: sa.telefono
       };
     } else {
-      const { data: revendedores } = await db
-        .from("revendedores")
-        .select("id, nombre, usuario, telefono, pin, activo");
-      const rev = (revendedores || []).find(
+      const revendedores = await leerUsuarios("revendedores");
+      const rev = revendedores.find(
         (x) => x.activo !== false && coincideUsuario(x, u) && iguales(String(x.pin || "1234").trim(), p)
       );
       if (rev) {
