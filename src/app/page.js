@@ -10,6 +10,7 @@ import { limpiarMontoConSigno, diasHastaFecha,
   extraerFechaLocalISO
 } from "@/config";
 import dynamic from "next/dynamic";
+import Image from "next/image";
 import PaletaComandos from "@/components/PaletaComandos";
 
 // Cada sección se descarga solo cuando se abre (la app inicial carga mucho más rápido)
@@ -896,9 +897,14 @@ export default function MossCRM() {
             onSubmit={handleLogin}
             className="bg-panel/80 backdrop-blur-xl border border-edge rounded-2xl p-8 max-w-sm w-full text-center space-y-6 shadow-2xl shadow-black/40 animate-modal"
           >
-            <div className="w-14 h-14 mx-auto rounded-2xl flex items-center justify-center bg-accent shadow-glow">
-              <span className="text-2xl font-black text-black">M</span>
-            </div>
+            <Image
+              src="/logo-moss.webp"
+              alt="MOSS"
+              width={128}
+              height={128}
+              priority
+              className="w-32 h-32 mx-auto rounded-2xl ring-1 ring-accent/30 shadow-glow"
+            />
             <div>
               <h1 className="text-2xl font-bold tracking-[0.2em] text-white">MOSS</h1>
               <p className="text-xs text-gray-400 font-medium mt-1.5">
@@ -941,9 +947,14 @@ export default function MossCRM() {
           <header className="border-b border-edge-soft bg-ink/80 sticky top-0 z-40 backdrop-blur-xl">
             <div className="max-w-5xl mx-auto px-4 py-3.5 flex justify-between items-center">
               <div className="flex items-center gap-3">
-                <div className="w-9 h-9 rounded-xl flex items-center justify-center bg-accent shadow-glow">
-                  <span className="text-lg font-bold text-black">M</span>
-                </div>
+                <Image
+                  src="/logo-moss.webp"
+                  alt="MOSS"
+                  width={40}
+                  height={40}
+                  priority
+                  className="w-10 h-10 rounded-xl ring-1 ring-accent/30 shadow-glow"
+                />
                 <div>
                   <h1 className="font-bold text-base text-white">
                     MOSS · Panel de {revendedorLogueadoObj?.nombre || sesionActual.nombre}
@@ -986,9 +997,14 @@ export default function MossCRM() {
           <header className="border-b border-edge-soft bg-ink/80 sticky top-0 z-40 backdrop-blur-xl">
             <div className="max-w-6xl mx-auto px-4 py-3.5 flex justify-between items-center">
               <div className="flex items-center gap-3">
-                <div className="w-9 h-9 rounded-xl flex items-center justify-center bg-accent shadow-glow">
-                  <span className="text-lg font-bold text-black">M</span>
-                </div>
+                <Image
+                  src="/logo-moss.webp"
+                  alt="MOSS"
+                  width={40}
+                  height={40}
+                  priority
+                  className="w-10 h-10 rounded-xl ring-1 ring-accent/30 shadow-glow"
+                />
                 <div>
                   <div className="flex items-center gap-2">
                     <h1 className="font-bold tracking-[0.18em] text-base leading-none text-white">MOSS</h1>
