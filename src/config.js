@@ -132,6 +132,9 @@ export const diasHastaFecha = (fechaCorte, hoyISO = obtenerFechaBoliviaISO()) =>
   return Math.round((Date.UTC(ac, mc - 1, dc) - Date.UTC(ah, mh - 1, dh)) / (1000 * 60 * 60 * 24));
 };
 
+// Matriz que todavía no vence (sin fecha cuenta como vigente)
+export const matrizVigente = (m) => Boolean(m) && diasHastaFecha(m.fecha_corte_matriz) >= 0;
+
 // Limpia un monto escrito a mano conservando el signo (+ / -).
 export const limpiarMontoConSigno = (val) => {
   let v = String(val).replace(/,/g, ".").replace(/[^0-9.\-+]/g, "");

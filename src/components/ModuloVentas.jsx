@@ -1,6 +1,6 @@
 "use client";
 import React, { useState, useEffect } from "react";
-import {
+import { matrizVigente,
   supabase,
   PLATAFORMAS,
   formatearFechaDMA,
@@ -67,7 +67,8 @@ const coincidePlataforma = (platMatriz = "", platElegida = "") => {
 const matrizEstaActivaParaVenta = (m) => {
   if (!m || m.en_papelera) return false;
   const est = String(m.estado || "Activa").trim().toLowerCase();
-  return est === "activa" || est === "disponible" || est === "";
+  // Una matriz vencida ya no ofrece cupos aunque tenga perfiles libres
+  return (est === "activa" || est === "disponible" || est === "") && matrizVigente(m);
 };
 
 export default function ModuloVentas({

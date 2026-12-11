@@ -1,6 +1,6 @@
 "use client";
 import React, { useState } from "react";
-import { diasHastaFecha,
+import { matrizVigente, diasHastaFecha,
   supabase,
   formatearFechaDMA,
   obtenerFechaBoliviaISO,
@@ -143,7 +143,8 @@ export default function ModuloRenovaciones({
         !m.en_papelera &&
         m.estado === "Activa" &&
         m.plataforma === sub.plataforma &&
-        (m.perfiles_matriz || []).some((p) => !p.ocupado && !p.caido)
+        matrizVigente(m) &&
+(m.perfiles_matriz || []).some((p) => !p.ocupado && !p.caido)
     );
     setSubRenovar(sub);
     setPrecioRenovacion(sub.precio_venta);
@@ -581,7 +582,8 @@ export default function ModuloRenovaciones({
                       (m) =>
                         !m.en_papelera &&
                         m.estado === "Activa" &&
-                        (m.perfiles_matriz || []).some((p) => !p.ocupado && !p.caido)
+                        matrizVigente(m) &&
+(m.perfiles_matriz || []).some((p) => !p.ocupado && !p.caido)
                     )
                     .map((m) => {
                       const libres = (m.perfiles_matriz || []).filter((p) => !p.ocupado && !p.caido);

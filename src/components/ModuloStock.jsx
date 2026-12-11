@@ -1,6 +1,6 @@
 "use client";
 import React, { useState, useEffect, useMemo } from "react";
-import { diasHastaFecha, supabase, PLATAFORMAS, formatearFechaDMA, extraerFechaLocalISO } from "@/config";
+import { matrizVigente, diasHastaFecha, supabase, PLATAFORMAS, formatearFechaDMA, extraerFechaLocalISO } from "@/config";
 import { extraerDatosProveedor } from "@/utils/extractorProveedor";
 import {
   generarMensajeCambioCredencial,
@@ -740,7 +740,8 @@ export default function ModuloStock({
         !m.en_papelera &&
         m.id !== matriz.id &&
         String(m.plataforma || "").toLowerCase() === String(matriz.plataforma || "").toLowerCase() &&
-        (m.perfiles_matriz || []).some((p) => !p.ocupado && !p.caido)
+        matrizVigente(m) &&
+(m.perfiles_matriz || []).some((p) => !p.ocupado && !p.caido)
     );
     const refFecha = extraerFechaLocalISO(subOcupante?.fecha_corte) || obtenerHoyBoliviaISO();
     const ordenadaReemp = [...candidatasReemp].sort(
@@ -3220,7 +3221,8 @@ export default function ModuloStock({
                           !m.en_papelera &&
                           m.estado === "Activa" &&
                           m.id !== perfilModal.matriz.id &&
-                          (m.perfiles_matriz || []).some((p) => !p.ocupado && !p.caido)
+                          matrizVigente(m) &&
+(m.perfiles_matriz || []).some((p) => !p.ocupado && !p.caido)
                       )
                       .map((m) => (
                         <option key={m.id} value={m.id}>

@@ -1,6 +1,6 @@
 "use client";
 import React, { useState, useMemo } from "react";
-import { diasHastaFecha,
+import { matrizVigente, diasHastaFecha,
   supabase,
   PLATAFORMAS,
   formatearFechaDMA,
@@ -189,7 +189,8 @@ export default function ModuloDirectorio({
         !m.en_papelera &&
         m.estado === "Activa" &&
         m.plataforma === s.plataforma &&
-        (m.perfiles_matriz || []).some((p) => !p.ocupado && !p.caido)
+        matrizVigente(m) &&
+(m.perfiles_matriz || []).some((p) => !p.ocupado && !p.caido)
     );
     setSubRenovarDir(s);
     setMesesRenovarDir(1);
@@ -387,7 +388,8 @@ export default function ModuloDirectorio({
         return (
           m.estado === "Activa" &&
           m.id !== subReemplazo.matriz_id &&
-          (m.perfiles_matriz || []).some((p) => !p.ocupado && !p.caido)
+          matrizVigente(m) &&
+(m.perfiles_matriz || []).some((p) => !p.ocupado && !p.caido)
         );
       }
       return true;
@@ -414,7 +416,8 @@ export default function ModuloDirectorio({
           m.estado === "Activa" &&
           m.id !== s.matriz_id &&
           String(m.plataforma || "").toLowerCase() === String(s.plataforma || "").toLowerCase() &&
-          (m.perfiles_matriz || []).some((p) => !p.ocupado && !p.caido)
+          matrizVigente(m) &&
+(m.perfiles_matriz || []).some((p) => !p.ocupado && !p.caido)
       )
       .sort(
         (a, b) =>
@@ -491,7 +494,8 @@ export default function ModuloDirectorio({
       if (subReemplazo.perfil_id) {
         await supabase
           .from("perfiles_matriz")
-          .update({ ocupado: false, caido: estabaCaida ? true : false })
+          // Si estaba caída queda marcada; si no, se respeta la marca que ya tenía el perfil
+          .update(estabaCaida ? { ocupado: false, caido: true } : { ocupado: false })
           .eq("id", subReemplazo.perfil_id);
       }
       await supabase
@@ -518,7 +522,8 @@ export default function ModuloDirectorio({
       if (subReemplazo.perfil_id) {
         await supabase
           .from("perfiles_matriz")
-          .update({ ocupado: false, caido: estabaCaida ? true : false })
+          // Si estaba caída queda marcada; si no, se respeta la marca que ya tenía el perfil
+          .update(estabaCaida ? { ocupado: false, caido: true } : { ocupado: false })
           .eq("id", subReemplazo.perfil_id);
       }
 
@@ -948,7 +953,8 @@ export default function ModuloDirectorio({
       if (subEditar.perfil_id) {
         await supabase
           .from("perfiles_matriz")
-          .update({ ocupado: false, caido: estabaCaida ? true : false })
+          // Si estaba caída queda marcada; si no, se respeta la marca que ya tenía el perfil
+          .update(estabaCaida ? { ocupado: false, caido: true } : { ocupado: false })
           .eq("id", subEditar.perfil_id);
       }
       await supabase.from("perfiles_matriz").update({ ocupado: true, caido: false }).eq("id", slot.id);
@@ -1689,7 +1695,8 @@ export default function ModuloDirectorio({
                         m.id !== subReemplazo.matriz_id &&
                         String(m.plataforma || "").toLowerCase() ===
                           String(subReemplazo.plataforma || "").toLowerCase() &&
-                        (m.perfiles_matriz || []).some((p) => !p.ocupado && !p.caido)
+                        matrizVigente(m) &&
+(m.perfiles_matriz || []).some((p) => !p.ocupado && !p.caido)
                     )
                     .sort(
                       (a, b) =>
@@ -1968,7 +1975,8 @@ export default function ModuloDirectorio({
                     (m) =>
                       !m.en_papelera &&
                       m.estado === "Activa" &&
-                      (m.perfiles_matriz || []).some((p) => !p.ocupado && !p.caido)
+                      matrizVigente(m) &&
+(m.perfiles_matriz || []).some((p) => !p.ocupado && !p.caido)
                   )
                   .map((m) => (
                     <option key={m.id} value={m.id}>
