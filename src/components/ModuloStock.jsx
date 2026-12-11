@@ -52,6 +52,21 @@ const recortarLinkVisual = (texto = "") => {
   return s.length > 36 ? s.slice(0, 33) + "..." : s;
 };
 
+const obtenerHoyBoliviaISO = () => {
+  return new Intl.DateTimeFormat("en-CA", {
+    timeZone: "America/La_Paz",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit"
+  }).format(new Date());
+};
+
+const sumarDiasISO = (baseISO, dias) => {
+  const d = new Date(`${baseISO}T12:00:00`);
+  d.setDate(d.getDate() + Number(dias || 0));
+  return d.toISOString().split("T")[0];
+};
+
 export default function ModuloStock({
   esSuperAdmin = true,
   adminKeyActual = "admin",
@@ -70,7 +85,6 @@ export default function ModuloStock({
 
   const [matricesExpandidas, setMatricesExpandidas] = useState({});
   const [matricesHabilitadasRev, setMatricesHabilitadasRev] = useState({});
-  // Perfiles/clientes que fueron liberados por no renovar pero siguen en "Por revocar" hasta cambiar contraseña
   const [porRevocarPorMatriz, setPorRevocarPorMatriz] = useState({});
   const [filtroFechaCalendario, setFiltroFechaCalendario] = useState("");
 
@@ -86,6 +100,7 @@ export default function ModuloStock({
   const [textoNotasEditModal, setTextoNotasEditModal] = useState("");
 
   const [vistaPropietarioStock, setVistaPropietarioStock] = useState(adminKeyActual);
+  // 'activas' | 'por_vencer' | 'historial_vencidas' | 'papelera'
   const [estadoVistaMatriz, setEstadoVistaMatriz] = useState("activas");
   const [confirmarEliminarMatrizId, setConfirmarEliminarMatrizId] = useState(null);
   const [confirmarBorrarPerfilId, setConfirmarBorrarPerfilId] = useState(null);
@@ -152,7 +167,7 @@ export default function ModuloStock({
   const [mensajeReemplazoListo, setMensajeReemplazoListo] = useState(null);
 
   useEffect(() => {
-    setFechaCompra(new Date().toISOString().split("T")[0]);
+    setFechaCompra(obtenerHoyBoliviaISO());
     try {
       const saved = JSON.parse(localStorage.getItem("moss_mat_rev_habilitadas") || "{}");
       if (saved && typeof saved === "object") setMatricesHabilitadasRev(saved);
@@ -187,13 +202,7 @@ export default function ModuloStock({
     if (!fechaCorte) return 999;
     const limpia = extraerFechaLocalISO(fechaCorte);
     if (!limpia || !/^\d{4}-\d{2}-\d{2}$/.test(limpia)) return 999;
-    const hoy = new Date();
-    const hoyStr = new Intl.DateTimeFormat("en-CA", {
-      timeZone: "America/La_Paz",
-      year: "numeric",
-      month: "2-digit",
-      day: "2-digit"
-    }).format(hoy);
+    const hoyStr = obtenerHoyBoliviaISO();
     const [ah, mh, dh] = hoyStr.split("-").map(Number);
     const [ac, mc, dc] = limpia.split("-").map(Number);
     return Math.round((Date.UTC(ac, mc - 1, dc) - Date.UTC(ah, mh - 1, dh)) / (1000 * 60 * 60 * 24));
@@ -207,7 +216,6 @@ export default function ModuloStock({
     return !esPlataformaNoRenovableDefecto(nombrePlat);
   };
 
-  // Libera el cupo y coloca al usuario en "Por revocar" hasta que se cambie la contraseña de la matriz
   const marcarNoRenuevaYLiberarCupo = async (perfil, matriz, subOcup) => {
     if (!perfil) return;
     await supabase.from("perfiles_matriz").update({ ocupado: false, caido: false }).eq("id", perfil.id);
@@ -323,7 +331,7 @@ export default function ModuloStock({
   };
 
   const abrirModalRevenderGeneral = () => {
-    const disponibles = matrices.filter((m) => !m.en_papelera);
+    const disponibles = matrices.filter((m) => !m.en_papelera && calcularDiasRestantes(m.fecha_corte_matriz) >= 0);
     const primeraMat = disponibles[0];
     const primerPerfil = primeraMat?.perfiles_matriz?.[0];
     setMatrizRevenderSelId(primeraMat?.id || "");
@@ -368,17 +376,8 @@ export default function ModuloStock({
       const diasTot = Math.max(1, Number(diasRevenderInput || 30));
       const mesesTot = Math.max(1, Math.round(diasTot / 30));
       const montoCob = Number(precioRevenderInput || 0);
-
-      const hoyStr = new Intl.DateTimeFormat("en-CA", {
-        timeZone: "America/La_Paz",
-        year: "numeric",
-        month: "2-digit",
-        day: "2-digit"
-      }).format(new Date());
-
-      const fCorteObj = new Date(hoyStr + "T12:00:00");
-      fCorteObj.setDate(fCorteObj.getDate() + diasTot);
-      const fechaCorteStr = fCorteObj.toISOString().split("T")[0];
+      const hoyStr = obtenerHoyBoliviaISO();
+      const fechaCorteStr = sumarDiasISO(hoyStr, diasTot);
 
       if (subAnteriorEnPerfilRevender) {
         await supabase
@@ -510,17 +509,8 @@ export default function ModuloStock({
       const diasTot = Math.max(1, Number(diasVentaMat || 30));
       const mesesTot = Math.max(1, Math.round(diasTot / 30));
       const montoCob = Number(precioVentaMat || 0);
-
-      const fechaVentaStr = new Intl.DateTimeFormat("en-CA", {
-        timeZone: "America/La_Paz",
-        year: "numeric",
-        month: "2-digit",
-        day: "2-digit"
-      }).format(new Date());
-
-      const fCorteObj = new Date(fechaVentaStr + "T12:00:00");
-      fCorteObj.setDate(fCorteObj.getDate() + diasTot);
-      const fechaCorteStr = fCorteObj.toISOString().split("T")[0];
+      const fechaVentaStr = obtenerHoyBoliviaISO();
+      const fechaCorteStr = sumarDiasISO(fechaVentaStr, diasTot);
 
       const linkMat =
         (String(ventaMatrizModal.password || "").startsWith("http")
@@ -936,10 +926,8 @@ export default function ModuloStock({
     if (!correo || costoTotal === "") return notificar("Completa correo y costo", "error");
     setCargando(true);
     try {
-      const fechaBaseStr = fechaCompra || new Date().toISOString().split("T")[0];
-      const fechaBase = new Date(fechaBaseStr + "T12:00:00");
-      fechaBase.setDate(fechaBase.getDate() + Number(diasDuracion));
-      const fechaCorte = fechaBase.toISOString().split("T")[0];
+      const fechaBaseStr = fechaCompra || obtenerHoyBoliviaISO();
+      const fechaCorte = sumarDiasISO(fechaBaseStr, Number(diasDuracion));
       const provObj = proveedores.find((p) => p.id === (proveedorId || proveedores[0]?.id));
 
       const notasFinalesMatriz = esSpotifyMatriz
@@ -1052,7 +1040,6 @@ export default function ModuloStock({
     notificar("Matriz, proveedor y notas actualizados");
   };
 
-  // Al cambiar contraseña se limpian los pendientes "Por revocar" de esa matriz
   const guardarNuevaPassMatriz = async () => {
     if (!nuevaPass.trim() || !matrizCambioPass) return;
     await supabase.from("matrices_stock").update({ password: nuevaPass.trim() }).eq("id", matrizCambioPass.id);
@@ -1077,10 +1064,8 @@ export default function ModuloStock({
     e.preventDefault();
     if (!matrizRenovarModal) return;
     const diasSumar = Math.max(1, Number(diasRenovarMatriz || 30));
-    const baseStr = extraerFechaLocalISO(matrizRenovarModal.fecha_corte_matriz) || new Date().toISOString().split("T")[0];
-    const d = new Date(baseStr + "T12:00:00");
-    d.setDate(d.getDate() + diasSumar);
-    const nuevaCorteStr = d.toISOString().split("T")[0];
+    const baseStr = extraerFechaLocalISO(matrizRenovarModal.fecha_corte_matriz) || obtenerHoyBoliviaISO();
+    const nuevaCorteStr = sumarDiasISO(baseStr, diasSumar);
     const costoVal =
       costoRenovarMatriz !== "" ? Number(costoRenovarMatriz) : Number(matrizRenovarModal.costo_total || 0);
 
@@ -1107,13 +1092,10 @@ export default function ModuloStock({
     notificar(`Matriz renovada +${diasSumar} días (Nuevo corte: ${formatearFechaDMA(nuevaCorteStr)})`);
   };
 
-  // Renueva todas las matrices de una fecha específica del calendario de una sola vez
-  const renovarTodasLasMatricesDelDia = async (grupoDia) => {
-    for (const m of grupoDia.matrices) {
-      const baseStr = extraerFechaLocalISO(m.fecha_corte_matriz) || new Date().toISOString().split("T")[0];
-      const d = new Date(baseStr + "T12:00:00");
-      d.setDate(d.getDate() + 30);
-      const nuevaCorteStr = d.toISOString().split("T")[0];
+  const renovarTodasLasMatricesDelDia = async (diaGrupo) => {
+    for (const m of diaGrupo.matrices) {
+      const baseStr = extraerFechaLocalISO(m.fecha_corte_matriz) || obtenerHoyBoliviaISO();
+      const nuevaCorteStr = sumarDiasISO(baseStr, 30);
       await supabase
         .from("matrices_stock")
         .update({ fecha_corte_matriz: nuevaCorteStr, estado: "Activa" })
@@ -1126,7 +1108,7 @@ export default function ModuloStock({
             tipo: "Costo Matriz",
             monto: -Math.abs(Number(m.costo_total)),
             afecta_ganancia_neta: true,
-            descripcion: `Renovación día ${formatearFechaDMA(grupoDia.fecha)} - ${m.plataforma} (${m.correo})`,
+            descripcion: `Renovación día ${formatearFechaDMA(diaGrupo.fecha)} - ${m.plataforma} (${m.correo})`,
             referencia_id: m.id
           }
         ]);
@@ -1134,7 +1116,7 @@ export default function ModuloStock({
     }
     await recargarTodo();
     notificar(
-      `✓ Renovadas ${grupoDia.matrices.length} matriz(ces) del ${formatearFechaDMA(grupoDia.fecha)} por Bs ${grupoDia.totalRenovar.toFixed(2)}`
+      `✓ Renovadas ${diaGrupo.matrices.length} matriz(ces) del ${formatearFechaDMA(diaGrupo.fecha)} por Bs ${diaGrupo.totalRenovar.toFixed(2)}`
     );
   };
 
@@ -1156,34 +1138,41 @@ export default function ModuloStock({
 
   const sinPapelera = matricesDelPropietario.filter((m) => !m.en_papelera);
 
-  // Calendario de matrices agrupado por fecha de corte + cuánto cuesta renovar ese día
-  const calendarioVencimientos = useMemo(() => {
-    const mapa = {};
-    sinPapelera.forEach((m) => {
-      const f = extraerFechaLocalISO(m.fecha_corte_matriz) || "sin-fecha";
-      if (!mapa[f]) {
-        mapa[f] = { fecha: f, matrices: [], totalRenovar: 0 };
-      }
-      mapa[f].matrices.push(m);
-      mapa[f].totalRenovar += Number(m.costo_total || 0);
-    });
-    return Object.values(mapa).sort((a, b) => a.fecha.localeCompare(b.fecha));
-  }, [sinPapelera]);
-
+  // Vencidas quedan ocultas y se abren solo desde "Historial Vencidas"
   const matricesVencidasLista = sinPapelera.filter((m) => calcularDiasRestantes(m.fecha_corte_matriz) < 0);
-  const matricesPorVencerLista = sinPapelera
-    .filter((m) => {
-      const d = calcularDiasRestantes(m.fecha_corte_matriz);
-      return d >= 0 && d <= 3;
-    })
-    .sort((a, b) => calcularDiasRestantes(a.fecha_corte_matriz) - calcularDiasRestantes(b.fecha_corte_matriz));
   const matricesNoVencidasLista = sinPapelera.filter((m) => calcularDiasRestantes(m.fecha_corte_matriz) >= 0);
+
+  // Calendario de 30 días (Día 0 = Hoy hasta Día 29 = 30 días)
+  const calendario30Dias = useMemo(() => {
+    const hoyStr = obtenerHoyBoliviaISO();
+    const diasArr = [];
+    for (let i = 0; i < 30; i++) {
+      const fISO = sumarDiasISO(hoyStr, i);
+      const matsDia = matricesNoVencidasLista.filter(
+        (m) => extraerFechaLocalISO(m.fecha_corte_matriz) === fISO
+      );
+      const totalRenovar = matsDia.reduce((acc, m) => acc + Number(m.costo_total || 0), 0);
+      diasArr.push({
+        diaNum: i + 1,
+        diasRestantes: i,
+        fecha: fISO,
+        matrices: matsDia,
+        totalRenovar
+      });
+    }
+    return diasArr;
+  }, [matricesNoVencidasLista]);
+
+  const matricesPorVencerLista = matricesNoVencidasLista
+    .filter((m) => calcularDiasRestantes(m.fecha_corte_matriz) <= 3)
+    .sort((a, b) => calcularDiasRestantes(a.fecha_corte_matriz) - calcularDiasRestantes(b.fecha_corte_matriz));
+
   const cantidadEnPapelera = matricesDelPropietario.filter((m) => m.en_papelera).length;
 
   const matricesActivas =
     estadoVistaMatriz === "papelera"
       ? matricesDelPropietario.filter((m) => m.en_papelera)
-      : estadoVistaMatriz === "vencidas"
+      : estadoVistaMatriz === "historial_vencidas"
       ? matricesVencidasLista
       : estadoVistaMatriz === "por_vencer"
       ? matricesPorVencerLista
@@ -1192,7 +1181,7 @@ export default function ModuloStock({
   const resumenGlobalMatrices = useMemo(() => {
     let inversionTotal = 0;
     let recuperadoTotal = 0;
-    sinPapelera.forEach((m) => {
+    matricesNoVencidasLista.forEach((m) => {
       const b = calcularBalanceMatriz(m);
       inversionTotal += b.costoMatriz;
       recuperadoTotal += b.recuperado;
@@ -1202,11 +1191,11 @@ export default function ModuloStock({
       recuperadoTotal,
       gananciaNetaMatrices: recuperadoTotal - inversionTotal
     };
-  }, [sinPapelera, suscripciones]);
+  }, [matricesNoVencidasLista, suscripciones]);
 
   const matricesFiltradas = useMemo(() => {
     const lista = matricesActivas.filter((m) => {
-      if (filtroFechaCalendario) {
+      if (filtroFechaCalendario && estadoVistaMatriz !== "historial_vencidas" && estadoVistaMatriz !== "papelera") {
         const fMat = extraerFechaLocalISO(m.fecha_corte_matriz);
         if (fMat !== filtroFechaCalendario) return false;
       }
@@ -1240,7 +1229,7 @@ export default function ModuloStock({
 
       return dA - dB;
     });
-  }, [matricesActivas, filtroFechaCalendario, filtroPlatStock, busquedaStock, suscripciones]);
+  }, [matricesActivas, filtroFechaCalendario, estadoVistaMatriz, filtroPlatStock, busquedaStock, suscripciones]);
 
   const gruposPorCategoria = useMemo(() => {
     const mapa = {};
@@ -1284,12 +1273,12 @@ export default function ModuloStock({
               setEstadoVistaMatriz("activas");
             }}
             className={`px-3.5 py-1.5 rounded-xl text-xs font-extrabold border cursor-pointer ${
-              vistaPropietarioStock === "admin" && estadoVistaMatriz !== "papelera" && estadoVistaMatriz !== "vencidas"
+              vistaPropietarioStock === "admin" && estadoVistaMatriz !== "papelera" && estadoVistaMatriz !== "historial_vencidas"
                 ? "bg-[#66FF00] text-black border-[#66FF00]"
                 : "bg-[#070B06] text-gray-300 border-[#2A4226]"
             }`}
           >
-            📦 Matrices de Mateus ({matrices.filter((m) => !m.en_papelera && (m.admin_propietario || "admin") === "admin").length})
+            📦 Matrices de Mateus ({matrices.filter((m) => !m.en_papelera && calcularDiasRestantes(m.fecha_corte_matriz) >= 0 && (m.admin_propietario || "admin") === "admin").length})
           </button>
 
           {subAdmins.map((sa) => (
@@ -1301,12 +1290,12 @@ export default function ModuloStock({
                 setEstadoVistaMatriz("activas");
               }}
               className={`px-3.5 py-1.5 rounded-xl text-xs font-extrabold border cursor-pointer ${
-                vistaPropietarioStock === sa.id && estadoVistaMatriz !== "papelera" && estadoVistaMatriz !== "vencidas"
+                vistaPropietarioStock === sa.id && estadoVistaMatriz !== "papelera" && estadoVistaMatriz !== "historial_vencidas"
                   ? "bg-amber-400 text-black border-amber-400"
                   : "bg-[#070B06] text-amber-300 border-amber-500/40"
               }`}
             >
-              🤝 Matrices de {sa.nombre} ({matrices.filter((m) => !m.en_papelera && m.admin_propietario === sa.id).length})
+              🤝 Matrices de {sa.nombre} ({matrices.filter((m) => !m.en_papelera && calcularDiasRestantes(m.fecha_corte_matriz) >= 0 && m.admin_propietario === sa.id).length})
             </button>
           ))}
 
@@ -1322,16 +1311,21 @@ export default function ModuloStock({
             ⏳ Por vencer ≤ 3d ({matricesPorVencerLista.length})
           </button>
 
+          {/* HISTORIAL DE VENCIDAS (OCULTA LAS VENCIDAS DE LA VISTA PRINCIPAL Y DEL CALENDARIO DE 30 DÍAS) */}
           <button
             type="button"
-            onClick={() => setEstadoVistaMatriz(estadoVistaMatriz === "vencidas" ? "activas" : "vencidas")}
+            onClick={() =>
+              setEstadoVistaMatriz(
+                estadoVistaMatriz === "historial_vencidas" ? "activas" : "historial_vencidas"
+              )
+            }
             className={`px-3.5 py-1.5 rounded-xl text-xs font-extrabold border flex items-center gap-1.5 cursor-pointer ${
-              estadoVistaMatriz === "vencidas"
-                ? "bg-orange-500 text-black border-orange-300"
-                : "bg-[#070B06] text-orange-300 border-orange-500/50"
+              estadoVistaMatriz === "historial_vencidas"
+                ? "bg-amber-400 text-black border-amber-300"
+                : "bg-[#070B06] text-gray-300 border-[#2A4226]"
             }`}
           >
-            ⚠️ Vencidas ({matricesVencidasLista.length})
+            <History className="w-3.5 h-3.5" /> 📜 Historial Vencidas ({matricesVencidasLista.length})
           </button>
 
           <button
@@ -1348,12 +1342,12 @@ export default function ModuloStock({
         </div>
       </div>
 
-      {/* CALENDARIO DE VENCIMIENTOS DE MATRICES + CUÁNTO SALE RENOVAR ESE DÍA */}
-      {calendarioVencimientos.length > 0 && (
+      {/* CALENDARIO DE 30 DÍAS (PRÓXIMOS 30 DÍAS DESDE HOY + COSTO A RENOVAR ESE DÍA) */}
+      {estadoVistaMatriz !== "historial_vencidas" && estadoVistaMatriz !== "papelera" && (
         <div className="bg-[#111A10] border border-[#233820] rounded-2xl p-4 space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h3 className="text-xs font-black uppercase text-[#66FF00] flex items-center gap-1.5">
-              <Calendar className="w-4 h-4" /> Calendario de Vencimientos de Matrices (Costo a Renovar por Día)
+              <Calendar className="w-4 h-4" /> Calendario de 30 Días — Vencimientos y Costo a Renovar por Día
             </h3>
             {filtroFechaCalendario && (
               <button
@@ -1366,48 +1360,56 @@ export default function ModuloStock({
             )}
           </div>
 
-          <div className="flex gap-2.5 overflow-x-auto pb-1">
-            {calendarioVencimientos.map((diaGrupo) => {
-              const seleccionado = filtroFechaCalendario === diaGrupo.fecha;
-              const diasD = calcularDiasRestantes(diaGrupo.fecha);
+          <div className="grid grid-cols-2 sm:grid-cols-5 md:grid-cols-6 lg:grid-cols-10 gap-2 max-h-72 overflow-y-auto pr-1">
+            {calendario30Dias.map((diaItem) => {
+              const cant = diaItem.matrices.length;
+              const seleccionado = filtroFechaCalendario === diaItem.fecha;
+              const urgente = cant > 0 && diaItem.diasRestantes <= 3;
+
               return (
                 <div
-                  key={diaGrupo.fecha}
-                  className={`min-w-[200px] rounded-2xl border p-3 space-y-2 shrink-0 ${
+                  key={diaItem.fecha}
+                  className={`rounded-xl border p-2 flex flex-col justify-between gap-1.5 text-[11px] transition ${
                     seleccionado
                       ? "bg-[#172C14] border-2 border-[#66FF00]"
-                      : diasD <= 3
-                      ? "bg-orange-950/25 border-orange-400/70"
-                      : "bg-[#070B06] border-[#1E331A]"
+                      : urgente
+                      ? "bg-orange-950/35 border-orange-400/80"
+                      : cant > 0
+                      ? "bg-[#0D180C] border-[#2E4C29]"
+                      : "bg-[#070B06] border-[#162414] opacity-75"
                   }`}
                 >
                   <div
                     onClick={() =>
-                      setFiltroFechaCalendario(seleccionado ? "" : diaGrupo.fecha)
+                      cant > 0 && setFiltroFechaCalendario(seleccionado ? "" : diaItem.fecha)
                     }
-                    className="cursor-pointer space-y-0.5"
+                    className={cant > 0 ? "cursor-pointer space-y-0.5" : "space-y-0.5"}
                   >
-                    <p className="text-xs font-black text-white font-mono">
-                      {diaGrupo.fecha === "sin-fecha" ? "Sin fecha" : formatearFechaDMA(diaGrupo.fecha)}
-                    </p>
-                    <p className="text-[11px] text-gray-400">
-                      {diaGrupo.matrices.length} matriz(ces) ·{" "}
-                      <span className={diasD < 0 ? "text-red-400 font-bold" : diasD <= 3 ? "text-orange-300 font-bold" : "text-gray-400"}>
-                        {diasD < 0 ? `Vencida (${Math.abs(diasD)}d)` : diasD === 0 ? "Hoy" : `En ${diasD}d`}
+                    <div className="flex items-center justify-between">
+                      <span className="text-[10px] font-black text-gray-400">D{diaItem.diaNum}</span>
+                      <span className="font-mono font-bold text-white text-[10px]">
+                        {formatearFechaDMA(diaItem.fecha).slice(0, 5)}
                       </span>
+                    </div>
+
+                    <p className={`text-[10px] font-bold ${cant > 0 ? "text-amber-300" : "text-gray-600"}`}>
+                      {cant > 0 ? `${cant} mat.` : "0 mat."}
                     </p>
-                    <p className="text-xs font-black text-[#66FF00]">
-                      Renovar todo ese día: Bs {diaGrupo.totalRenovar.toFixed(2)}
+
+                    <p className={`text-[11px] font-black ${cant > 0 ? "text-[#66FF00]" : "text-gray-600"}`}>
+                      Bs {diaItem.totalRenovar.toFixed(0)}
                     </p>
                   </div>
 
-                  <button
-                    type="button"
-                    onClick={() => renovarTodasLasMatricesDelDia(diaGrupo)}
-                    className="w-full py-1.5 bg-[#66FF00] hover:bg-[#52cc00] text-black font-black rounded-xl text-[11px] cursor-pointer"
-                  >
-                    Renovar Día (Bs {diaGrupo.totalRenovar.toFixed(0)})
-                  </button>
+                  {cant > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => renovarTodasLasMatricesDelDia(diaItem)}
+                      className="w-full py-1 bg-[#66FF00] hover:bg-[#52cc00] text-black font-black rounded-lg text-[10px] cursor-pointer"
+                    >
+                      Renovar
+                    </button>
+                  )}
                 </div>
               );
             })}
@@ -1452,14 +1454,16 @@ export default function ModuloStock({
             <Layers className="w-5 h-5 text-[#66FF00]" />{" "}
             {estadoVistaMatriz === "papelera"
               ? `Papelera de Matrices (${matricesActivas.length})`
-              : estadoVistaMatriz === "vencidas"
-              ? `Matrices Vencidas (${matricesActivas.length})`
+              : estadoVistaMatriz === "historial_vencidas"
+              ? `Historial de Matrices Vencidas (${matricesActivas.length})`
               : estadoVistaMatriz === "por_vencer"
               ? `Matrices por Vencer ≤ 3d (${matricesActivas.length})`
               : `Matrices por Categoría (${matricesActivas.length})`}
           </h2>
           <p className="text-xs text-gray-300">
-            Organizadas por categoría; las que vencen en 3 días o menos alumbran en naranja y van arriba.
+            {estadoVistaMatriz === "historial_vencidas"
+              ? "Matrices vencidas archivadas aquí para no estorbar en el calendario de 30 días."
+              : "Organizadas por categoría; las que vencen en 3 días o menos alumbran en naranja y van arriba."}
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
@@ -1640,7 +1644,7 @@ export default function ModuloStock({
                     {!matriz.en_papelera && (
                       <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-[#1E331A]">
                         <div className="flex flex-wrap items-center gap-1.5">
-                          {libres > 0 && (
+                          {libres > 0 && !matrizYaVencio && (
                             <button
                               type="button"
                               onClick={() => abrirModalVenderDesdeMatriz(matriz)}
@@ -1673,7 +1677,6 @@ export default function ModuloStock({
                       </div>
                     )}
 
-                    {/* SECCIÓN POR REVOCAR HASTA CAMBIAR CONTRASEÑA */}
                     {!matriz.en_papelera && expandida && pendientesPorRevocarEstaMatriz.length > 0 && (
                       <div className="bg-rose-950/45 border border-rose-500/70 rounded-2xl p-3 space-y-2 text-xs">
                         <div className="flex items-center justify-between gap-2">
@@ -1993,7 +1996,7 @@ export default function ModuloStock({
                 className="w-full mt-1 bg-[#070B06] border border-[#66FF00] rounded-xl p-2 text-xs text-white font-bold"
               >
                 {matrices
-                  .filter((m) => !m.en_papelera)
+                  .filter((m) => !m.en_papelera && calcularDiasRestantes(m.fecha_corte_matriz) >= 0)
                   .map((m) => (
                     <option key={m.id} value={m.id}>
                       {m.plataforma} — {m.correo} | Vence: {formatearFechaDMA(m.fecha_corte_matriz)}
