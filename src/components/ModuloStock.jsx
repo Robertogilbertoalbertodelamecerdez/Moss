@@ -2094,7 +2094,8 @@ export default function ModuloStock({
                                           </button>
                                         )}
 
-                                        {(p.caido || matriz.estado === "Caida" || diasPerfil < 0) && (
+                                        {/* Reemplazo solo si se cayó y aún le queda tiempo de suscripción */}
+                                        {subOcup && diasPerfil > 0 && (p.caido || matriz.estado === "Caida" || subOcup.estado === "Caida") && (
                                           <button
                                             type="button"
                                             onClick={() => {
@@ -3058,8 +3059,8 @@ export default function ModuloStock({
                   )}
                   {(perfilModal.perfil.caido ||
                     perfilModal.matriz.estado === "Caida" ||
-                    perfilModal.subOcupante.estado === "Caida" ||
-                    calcularDiasRestantes(perfilModal.subOcupante.fecha_corte) < 0) && (
+                    perfilModal.subOcupante.estado === "Caida") &&
+                    calcularDiasRestantes(perfilModal.subOcupante.fecha_corte) > 0 && (
                     <button
                       type="button"
                       onClick={() => setModoReemplazoEnPersonita(!modoReemplazoEnPersonita)}

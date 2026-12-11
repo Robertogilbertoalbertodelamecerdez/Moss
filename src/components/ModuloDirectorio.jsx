@@ -1165,7 +1165,8 @@ export default function ModuloDirectorio({
             Number(s.precio_venta || 0) - Number(s.costo_proveedor || 0);
 
           const menuAbierto = menuTresPuntosId === s.id;
-          const puedeDarReemplazo = s.estado === "Caida" || dias < 0;
+          // Reemplazo solo para cuentas caídas que aún no cumplen su tiempo
+          const puedeDarReemplazo = s.estado === "Caida" && dias > 0;
           const puedeRenovarEsta = esRenovablePlat(s.plataforma) && s.estado === "Activa";
 
           return (
