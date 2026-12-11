@@ -1,8 +1,7 @@
 "use client";
-import React, { useState, useEffect, useCallback } from "react";
-import {
+import React, { useState, useEffect, useCallback, useRef } from "react";
+import { limpiarMontoConSigno, diasHastaFecha,
   supabase,
-  AUTH_CONFIG,
   PLATAFORMAS,
   formatearFechaDMA,
   obtenerFechaBoliviaISO,
@@ -42,20 +41,12 @@ import {
   ShieldCheck
 } from "lucide-react";
 
-const limpiarMontoConSigno = (val) => {
-  let v = String(val).replace(/,/g, ".").replace(/[^0-9.\-+]/g, "");
-  const signo = v.startsWith("-") ? "-" : v.startsWith("+") ? "+" : "";
-  v = v.replace(/[\-+]/g, "");
-  const partes = v.split(".");
-  if (partes.length > 2) v = partes[0] + "." + partes.slice(1).join("");
-  return signo + v;
-};
-
 export default function MossCRM() {
   const [montado, setMontado] = useState(false);
   const [sesionActual, setSesionActual] = useState(null);
   const [userInput, setUserInput] = useState("");
   const [pinInput, setPinInput] = useState("");
+  const [entrando, setEntrando] = useState(false);
   const [toast, setToast] = useState(null);
 
   const [modalNotificaciones, setModalNotificaciones] = useState(false);
@@ -105,8 +96,14 @@ export default function MossCRM() {
     }
   }, []);
 
+  // Momento del último error de base de datos: evita que un "✓ Guardado"
+  // tape el aviso de que en realidad la escritura falló.
+  const ultimoErrorDbRef = useRef(0);
+  const [guardandoCount, setGuardandoCount] = useState(0);
+
   const notificar = useCallback(
     (texto, tipo = "exito", guardarEnConsola = false) => {
+      if (tipo !== "error" && Date.now() - ultimoErrorDbRef.current < 2500) return;
       const id = Date.now();
       setToast({ id, texto, tipo });
       if (tipo === "error" && guardarEnConsola) {
@@ -119,7 +116,12 @@ export default function MossCRM() {
     [registrarErrorSistema, sesionActual]
   );
 
+  // Número de la recarga más reciente: si llegan respuestas fuera de orden,
+  // solo se aplica la última (evita que datos viejos pisen a los nuevos).
+  const secuenciaRecargaRef = useRef(0);
+
   const recargarTodo = useCallback(async () => {
+    const miSecuencia = ++secuenciaRecargaRef.current;
     const [mRes, sRes, cRes, pRes, revRes, yRes, movRevRes, platRes, ajuRes, notRes, subAdmRes] = await Promise.all([
       supabase.from("matrices_stock").select("*, perfiles_matriz(*)").order("creado_en", { ascending: false }),
       supabase.from("suscripciones").select("*").order("creado_en", { ascending: false }),
@@ -133,6 +135,8 @@ export default function MossCRM() {
       supabase.from("notificaciones_sistema").select("*").order("creado_en", { ascending: false }).limit(80),
       supabase.from("sub_admins").select("*").order("creado_en", { ascending: true })
     ]);
+
+    if (miSecuencia !== secuenciaRecargaRef.current) return;
 
     if (mRes.data) setMatrices(mRes.data);
     if (sRes.data) setSuscripciones(sRes.data);
@@ -170,7 +174,9 @@ export default function MossCRM() {
     }
   }, []);
 
+  // Restaurar sesión guardada al abrir la app
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- se lee localStorage solo en el navegador (evita desajuste con el render del servidor)
     setMontado(true);
     const guardada = localStorage.getItem("moss_sesion_v3");
     if (guardada) {
@@ -180,28 +186,123 @@ export default function MossCRM() {
         localStorage.removeItem("moss_sesion_v3");
       }
     }
+  }, []);
+
+  // Avisos globales de escritura: indicador "Guardando…" y errores reales de Supabase
+  useEffect(() => {
+    const alGuardar = (e) => setGuardandoCount((n) => Math.max(0, n + e.detail));
+    const alErrorDb = (e) => {
+      ultimoErrorDbRef.current = Date.now();
+      const id = Date.now();
+      setToast({ id, texto: `No se guardó: ${e.detail}`, tipo: "error" });
+      setTimeout(() => setToast((actual) => (actual?.id === id ? null : actual)), 6000);
+    };
+    window.addEventListener("moss-guardando", alGuardar);
+    window.addEventListener("moss-error-db", alErrorDb);
+    return () => {
+      window.removeEventListener("moss-guardando", alGuardar);
+      window.removeEventListener("moss-error-db", alErrorDb);
+    };
+  }, []);
+
+  // Mientras se guarda, se bloquean los botones para evitar dobles clics
+  // (ventas o abonos registrados dos veces).
+  useEffect(() => {
+    if (guardandoCount > 0) {
+      document.body.setAttribute("data-guardando", "true");
+      // Seguro: si una escritura se cuelga, no dejar la app bloqueada
+      const t = setTimeout(() => setGuardandoCount(0), 15000);
+      return () => clearTimeout(t);
+    }
+    document.body.removeAttribute("data-guardando");
+  }, [guardandoCount]);
+
+  // Datos en vivo: solo con sesión iniciada (antes se descargaba toda la base
+  // incluso en la pantalla de login).
+  const haySesion = Boolean(sesionActual);
+
+  // Si el modo seguro está activo y esta sesión es antigua (sin sesión de
+  // Supabase), se pide iniciar sesión de nuevo en vez de mostrar el panel vacío.
+  useEffect(() => {
+    if (!haySesion) return;
+    let cancelado = false;
+    (async () => {
+      try {
+        const [{ data }, estado] = await Promise.all([
+          supabase.auth.getSession(),
+          fetch("/api/login").then((r) => r.json())
+        ]);
+        if (!cancelado && estado?.seguro && !data?.session) {
+          localStorage.removeItem("moss_sesion_v3");
+          setSesionActual(null);
+        }
+      } catch {
+        /* sin conexión: se mantiene la sesión */
+      }
+    })();
+    return () => {
+      cancelado = true;
+    };
+  }, [haySesion]);
+
+  useEffect(() => {
+    if (!haySesion) return;
+
+    let temporizador = null;
+    const programarRecarga = (espera = 600) => {
+      clearTimeout(temporizador);
+      temporizador = setTimeout(() => recargarTodo(), espera);
+    };
+
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- carga inicial de datos al iniciar sesión (asíncrona)
     recargarTodo();
 
+    // Tiempo real de Supabase: varios cambios seguidos se agrupan en una sola recarga
     const canalRealtime = supabase
       .channel("moss-realtime-sync")
-      .on("postgres_changes", { event: "*", schema: "public" }, () => {
-        recargarTodo();
-      })
+      .on("postgres_changes", { event: "*", schema: "public" }, () => programarRecarga())
       .subscribe();
 
-    const intervaloVivo = setInterval(() => {
-      recargarTodo();
-    }, 6000);
+    // Respaldo por si el tiempo real se corta: cada 30 s y solo con la pestaña visible
+    // (antes: las 11 tablas completas cada 6 s, también en segundo plano).
+    const intervaloRespaldo = setInterval(() => {
+      if (document.visibilityState === "visible") recargarTodo();
+    }, 30000);
 
-    const alVolverALaVentana = () => recargarTodo();
-    window.addEventListener("focus", alVolverALaVentana);
+    const alVolver = () => {
+      if (document.visibilityState === "visible") programarRecarga(150);
+    };
+    window.addEventListener("focus", alVolver);
+    document.addEventListener("visibilitychange", alVolver);
 
     return () => {
+      clearTimeout(temporizador);
       supabase.removeChannel(canalRealtime);
-      clearInterval(intervaloVivo);
-      window.removeEventListener("focus", alVolverALaVentana);
+      clearInterval(intervaloRespaldo);
+      window.removeEventListener("focus", alVolver);
+      document.removeEventListener("visibilitychange", alVolver);
     };
-  }, [recargarTodo]);
+  }, [haySesion, recargarTodo]);
+
+  const cerrarSesion = useCallback(async () => {
+    localStorage.removeItem("moss_sesion_v3");
+    setSesionActual(null);
+    // Limpiar datos de la memoria del navegador al salir
+    setMatrices([]);
+    setSuscripciones([]);
+    setClientes([]);
+    setProveedores([]);
+    setRevendedores([]);
+    setMovimientosYolo([]);
+    setMovimientosRevendedor([]);
+    setNotificaciones([]);
+    setSubAdmins([]);
+    try {
+      await supabase.auth.signOut();
+    } catch {
+      /* sin sesión de Supabase */
+    }
+  }, []);
 
   if (!montado) return null;
 
@@ -219,58 +320,46 @@ export default function MossCRM() {
 
   const handleLogin = async (e) => {
     e.preventDefault();
-    const u = userInput.trim().toLowerCase();
-    const p = pinInput.trim();
+    if (entrando) return;
+    setEntrando(true);
+    try {
+      // La verificación del usuario y PIN ocurre en el servidor (/api/login)
+      const res = await fetch("/api/login", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ usuario: userInput, pin: pinInput })
+      });
+      const resultado = await res.json().catch(() => ({}));
 
-    if (u === AUTH_CONFIG.usuario.toLowerCase() && p === AUTH_CONFIG.pin) {
-      const nuevaSesion = { rol: "admin", adminKey: "admin", nombre: "Mateus" };
+      if (!res.ok || !resultado.ok) {
+        return notificar(
+          resultado.error || "Usuario o PIN incorrecto (Verifica tus datos)",
+          "error",
+          false
+        );
+      }
+
+      if (resultado.supabaseSession) {
+        await supabase.auth.setSession(resultado.supabaseSession);
+      }
+
+      const nuevaSesion = resultado.sesion;
       localStorage.setItem("moss_sesion_v3", JSON.stringify(nuevaSesion));
+      setPinInput("");
       setSesionActual(nuevaSesion);
-      await recargarTodo();
-      return notificar("¡Bienvenido a tu Panel Principal, Mateus!");
+
+      if (nuevaSesion.rol === "admin") {
+        notificar(`¡Bienvenido a tu Panel Principal, ${nuevaSesion.nombre}!`);
+      } else if (nuevaSesion.rol === "subadmin") {
+        notificar(`¡Bienvenido a tu Panel Admin, ${nuevaSesion.nombre}!`);
+      } else {
+        notificar(`¡Bienvenido, ${nuevaSesion.nombre}!`);
+      }
+    } catch {
+      notificar("Sin conexión: no se pudo verificar tu acceso", "error", false);
+    } finally {
+      setEntrando(false);
     }
-
-    const subAdmEncontrado = subAdmins.find(
-      (sa) =>
-        sa.activo !== false &&
-        ((sa.usuario || sa.nombre || "").trim().toLowerCase() === u || sa.telefono.trim() === u) &&
-        String(sa.pin || "1234").trim() === p
-    );
-
-    if (subAdmEncontrado) {
-      const nuevaSesion = {
-        rol: "subadmin",
-        subAdminId: subAdmEncontrado.id,
-        adminKey: subAdmEncontrado.id,
-        nombre: subAdmEncontrado.nombre,
-        telefono: subAdmEncontrado.telefono
-      };
-      localStorage.setItem("moss_sesion_v3", JSON.stringify(nuevaSesion));
-      setSesionActual(nuevaSesion);
-      await recargarTodo();
-      return notificar(`¡Bienvenido a tu Panel Admin, ${subAdmEncontrado.nombre}!`);
-    }
-
-    const revEncontrado = revendedores.find(
-      (r) =>
-        r.activo !== false &&
-        ((r.usuario || r.nombre || "").trim().toLowerCase() === u || r.telefono.trim() === u) &&
-        String(r.pin || "1234").trim() === p
-    );
-
-    if (revEncontrado) {
-      const nuevaSesion = {
-        rol: "revendedor",
-        revendedorId: revEncontrado.id,
-        nombre: revEncontrado.nombre
-      };
-      localStorage.setItem("moss_sesion_v3", JSON.stringify(nuevaSesion));
-      setSesionActual(nuevaSesion);
-      await recargarTodo();
-      return notificar(`¡Bienvenido, ${revEncontrado.nombre}!`);
-    }
-
-    notificar("Usuario o PIN incorrecto (Verifica tus datos)", "error", false);
   };
 
   // =========================================================================
@@ -595,14 +684,7 @@ export default function MossCRM() {
       ? "DE ESTE MES"
       : "HISTÓRICO";
 
-  const calcularDiasSafe = (fechaCorte) => {
-    if (!fechaCorte) return 999;
-    const limpia = extraerFechaLocalISO(fechaCorte);
-    if (!limpia || !/^\d{4}-\d{2}-\d{2}$/.test(limpia)) return 999;
-    const [ah, mh, dh] = hoyBolivia.split("-").map(Number);
-    const [ac, mc, dc] = limpia.split("-").map(Number);
-    return Math.round((Date.UTC(ac, mc - 1, dc) - Date.UTC(ah, mh - 1, dh)) / (1000 * 60 * 60 * 24));
-  };
+  const calcularDiasSafe = (fechaCorte) => diasHastaFecha(fechaCorte, hoyBolivia);
 
   const cantidadPorRenovar = misSuscripcionesPropias.filter((s) => {
     if (s.en_papelera) return false;
@@ -715,6 +797,12 @@ export default function MossCRM() {
         </div>
       )}
 
+      {guardandoCount > 0 && (
+        <div className="fixed bottom-4 right-4 z-[100] px-3 py-2 rounded-lg bg-panel/95 border border-accent/40 text-xs font-semibold text-accent flex items-center gap-2 shadow-glow backdrop-blur-xl">
+          <span className="w-2 h-2 rounded-full bg-accent animate-pulse" /> Guardando…
+        </div>
+      )}
+
       {!sesionActual ? (
         <div className="min-h-screen flex items-center justify-center p-4">
           <form
@@ -754,9 +842,10 @@ export default function MossCRM() {
             </div>
             <button
               type="submit"
-              className="w-full py-2.5 bg-accent hover:bg-accent-strong text-black text-sm font-bold tracking-wide rounded-lg shadow-glow transition cursor-pointer"
+              disabled={entrando}
+              className="w-full py-2.5 disabled:opacity-60 bg-accent hover:bg-accent-strong text-black text-sm font-bold tracking-wide rounded-lg shadow-glow transition cursor-pointer"
             >
-              ENTRAR AL SISTEMA
+              {entrando ? "VERIFICANDO..." : "ENTRAR AL SISTEMA"}
             </button>
           </form>
         </div>
@@ -776,10 +865,7 @@ export default function MossCRM() {
                 </div>
               </div>
               <button
-                onClick={() => {
-                  localStorage.removeItem("moss_sesion_v3");
-                  setSesionActual(null);
-                }}
+                onClick={cerrarSesion}
                 className="px-3 py-1.5 rounded-lg bg-panel hover:bg-raised border border-edge text-xs text-gray-300 flex items-center gap-1.5 cursor-pointer"
               >
                 <LogOut className="w-3.5 h-3.5" /> Salir
@@ -843,10 +929,7 @@ export default function MossCRM() {
                 </button>
 
                 <button
-                  onClick={() => {
-                    localStorage.removeItem("moss_sesion_v3");
-                    setSesionActual(null);
-                  }}
+                  onClick={cerrarSesion}
                   className="px-3 py-2 rounded-lg bg-panel hover:bg-red-950/60 hover:border-red-900 border border-edge flex items-center gap-1.5 text-xs text-gray-300 cursor-pointer"
                 >
                   <LogOut className="w-3.5 h-3.5" /> Salir
@@ -1017,83 +1100,50 @@ export default function MossCRM() {
               </div>
             )}
 
-            <div className="grid grid-cols-2 sm:grid-cols-6 gap-2 bg-panel/90 p-2 rounded-2xl border border-edge shadow-xl">
-              <button
-                onClick={() => setTabActiva("ventas")}
-                className={`py-3 rounded-xl text-xs font-semibold flex items-center justify-center gap-1.5 transition cursor-pointer ${
-                  tabActiva === "ventas"
-                    ? "bg-accent text-black shadow-glow"
-                    : "text-gray-300 hover:bg-raised"
-                }`}
-              >
-                <ShoppingCart className="w-4 h-4" /> Ventas
-              </button>
-
-              <button
-                onClick={() => setTabActiva("estadisticas")}
-                className={`py-3 rounded-xl text-xs font-semibold flex items-center justify-center gap-1.5 transition cursor-pointer ${
-                  tabActiva === "estadisticas"
-                    ? "bg-accent text-black shadow-glow"
-                    : "text-gray-300 hover:bg-raised"
-                }`}
-              >
-                <BarChart3 className="w-4 h-4" /> Estadísticas
-              </button>
-
-              <button
-                onClick={() => setTabActiva("stock")}
-                className={`py-3 rounded-xl text-xs font-semibold flex items-center justify-center gap-1.5 transition cursor-pointer ${
-                  tabActiva === "stock"
-                    ? "bg-accent text-black shadow-glow"
-                    : "text-gray-300 hover:bg-raised"
-                }`}
-              >
-                <Layers className="w-4 h-4" /> Stock ({matrices.filter((m) => !m.en_papelera).length})
-              </button>
-
-              <button
-                onClick={() => setTabActiva("renovaciones")}
-                className={`py-3 rounded-xl text-xs font-semibold flex items-center justify-center gap-1.5 transition cursor-pointer ${
-                  tabActiva === "renovaciones"
-                    ? "bg-accent text-black shadow-glow"
-                    : "text-gray-300 hover:bg-raised"
-                }`}
-              >
-                <BellRing className="w-4 h-4" /> Renovaciones
-                {cantidadPorRenovar > 0 && (
-                  <span className="px-1.5 py-0.5 text-[11px] font-bold rounded-full bg-orange-500 text-black">
-                    {cantidadPorRenovar}
-                  </span>
-                )}
-              </button>
-
-              <button
-                onClick={() => setTabActiva("directorio")}
-                className={`py-3 rounded-xl text-xs font-semibold flex items-center justify-center gap-1.5 transition cursor-pointer ${
-                  tabActiva === "directorio"
-                    ? "bg-accent text-black shadow-glow"
-                    : "text-gray-300 hover:bg-raised"
-                }`}
-              >
-                <FolderSearch className="w-4 h-4" /> Directorio
-                {cantidadCaidos > 0 && (
-                  <span className="px-1.5 py-0.5 text-[11px] font-bold rounded-full bg-red-600 text-white">
-                    {cantidadCaidos}
-                  </span>
-                )}
-              </button>
-
-              <button
-                onClick={() => setTabActiva("config")}
-                className={`py-3 rounded-xl text-xs font-semibold flex items-center justify-center gap-1.5 transition cursor-pointer ${
-                  tabActiva === "config"
-                    ? "bg-accent text-black shadow-glow"
-                    : "text-gray-300 hover:bg-raised"
-                }`}
-              >
-                <Settings className="w-4 h-4" /> Ajustes
-              </button>
-            </div>
+            <nav
+              aria-label="Secciones del panel"
+              className="grid grid-cols-2 sm:grid-cols-6 gap-2 bg-panel/90 p-2 rounded-2xl border border-edge shadow-xl"
+            >
+              {[
+                { id: "ventas", label: "Ventas", Icono: ShoppingCart },
+                { id: "estadisticas", label: "Estadísticas", Icono: BarChart3 },
+                {
+                  id: "stock",
+                  label: `Stock (${matrices.filter((m) => !m.en_papelera).length})`,
+                  Icono: Layers
+                },
+                {
+                  id: "renovaciones",
+                  label: "Renovaciones",
+                  Icono: BellRing,
+                  badge: cantidadPorRenovar,
+                  badgeClase: "bg-orange-500 text-black"
+                },
+                {
+                  id: "directorio",
+                  label: "Directorio",
+                  Icono: FolderSearch,
+                  badge: cantidadCaidos,
+                  badgeClase: "bg-red-600 text-white"
+                },
+                { id: "config", label: "Ajustes", Icono: Settings }
+              ].map(({ id, label, Icono, badge, badgeClase }) => (
+                <button
+                  key={id}
+                  type="button"
+                  onClick={() => setTabActiva(id)}
+                  aria-current={tabActiva === id ? "page" : undefined}
+                  className={`py-3 rounded-xl text-xs font-semibold flex items-center justify-center gap-1.5 transition cursor-pointer ${
+                    tabActiva === id ? "bg-accent text-black shadow-glow" : "text-gray-300 hover:bg-raised"
+                  }`}
+                >
+                  <Icono className="w-4 h-4" /> {label}
+                  {badge > 0 && (
+                    <span className={`px-1.5 py-0.5 text-[11px] font-bold rounded-full ${badgeClase}`}>{badge}</span>
+                  )}
+                </button>
+              ))}
+            </nav>
 
             {tabActiva === "ventas" && (
               <ModuloVentas

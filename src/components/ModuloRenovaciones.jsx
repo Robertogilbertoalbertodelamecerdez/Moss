@@ -1,6 +1,6 @@
 "use client";
 import React, { useState } from "react";
-import {
+import { diasHastaFecha,
   supabase,
   formatearFechaDMA,
   obtenerFechaBoliviaISO,
@@ -51,14 +51,7 @@ export default function ModuloRenovaciones({
 
   const hoyISO = obtenerFechaBoliviaISO();
 
-  const calcularDias = (fechaCorte) => {
-    if (!fechaCorte) return 999;
-    const limpia = extraerFechaLocalISO(fechaCorte);
-    if (!limpia || !/^\d{4}-\d{2}-\d{2}$/.test(limpia)) return 999;
-    const [ah, mh, dh] = hoyISO.split("-").map(Number);
-    const [ac, mc, dc] = limpia.split("-").map(Number);
-    return Math.round((Date.UTC(ac, mc - 1, dc) - Date.UTC(ah, mh - 1, dh)) / (1000 * 60 * 60 * 24));
-  };
+  const calcularDias = (fechaCorte) => diasHastaFecha(fechaCorte, hoyISO);
 
   const estaActiva = (estado) =>
     !estado || String(estado).trim().toLowerCase() === "activa";

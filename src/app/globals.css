@@ -100,6 +100,13 @@ button {
   transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, opacity 0.15s ease, transform 0.1s ease;
 }
 
+/* Mientras se guarda algo, los botones no aceptan otro clic (evita duplicados) */
+body[data-guardando] button,
+body[data-guardando] [role="button"] {
+  pointer-events: none;
+  cursor: progress;
+}
+
 button:active:not(:disabled) {
   transform: translateY(0.5px);
 }

@@ -134,6 +134,7 @@ export default function ModuloVentas({
   const [guardando, setGuardando] = useState(false);
 
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- fecha de hoy en Bolivia calculada en el navegador
     setFechaVenta(obtenerFechaBoliviaISO());
   }, []);
 
@@ -530,6 +531,7 @@ export default function ModuloVentas({
     const precioFijoMarcusDef = obtenerPrecioFijoMarcus(plataforma, meses);
 
     return {
+      // eslint-disable-next-line react-hooks/purity -- id temporal creado al agregar al carrito (evento), no durante el render
       tempId: Date.now() + Math.random(),
       plataforma,
       tipoCuenta: esModoInvitacionActual ? "Por Invitación" : tipoCuenta,
@@ -1102,7 +1104,7 @@ export default function ModuloVentas({
                 </label>
                 {matricesDisponibles.length === 0 ? (
                   <p className="text-xs text-orange-400 mt-1">
-                    No hay matrices libres en Stock para {plataforma}. Cambia al botón "Proveedor" arriba.
+                    No hay matrices libres en Stock para {plataforma}. Cambia al botón &quot;Proveedor&quot; arriba.
                   </p>
                 ) : (
                   <select

@@ -1,6 +1,6 @@
 "use client";
 import React, { useState, useEffect, useMemo } from "react";
-import { supabase, PLATAFORMAS, formatearFechaDMA, extraerFechaLocalISO } from "@/config";
+import { diasHastaFecha, supabase, PLATAFORMAS, formatearFechaDMA, extraerFechaLocalISO } from "@/config";
 import { extraerDatosProveedor } from "@/utils/extractorProveedor";
 import {
   generarMensajeCambioCredencial,
@@ -192,6 +192,7 @@ export default function ModuloStock({
   const [mensajeReemplazoListo, setMensajeReemplazoListo] = useState(null);
 
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- fecha de hoy y preferencias de localStorage, solo en el navegador
     setFechaCompra(obtenerHoyBoliviaISO());
     try {
       const saved = JSON.parse(localStorage.getItem("moss_mat_rev_habilitadas") || "{}");
@@ -234,15 +235,7 @@ export default function ModuloStock({
 
   const generarPinAleatorio = () => Math.floor(1000 + Math.random() * 9000).toString();
 
-  const calcularDiasRestantes = (fechaCorte) => {
-    if (!fechaCorte) return 999;
-    const limpia = extraerFechaLocalISO(fechaCorte);
-    if (!limpia || !/^\d{4}-\d{2}-\d{2}$/.test(limpia)) return 999;
-    const hoyStr = obtenerHoyBoliviaISO();
-    const [ah, mh, dh] = hoyStr.split("-").map(Number);
-    const [ac, mc, dc] = limpia.split("-").map(Number);
-    return Math.round((Date.UTC(ac, mc - 1, dc) - Date.UTC(ah, mh - 1, dh)) / (1000 * 60 * 60 * 24));
-  };
+  const calcularDiasRestantes = (fechaCorte) => diasHastaFecha(fechaCorte, obtenerHoyBoliviaISO());
 
   const esRenovablePlat = (nombrePlat) => {
     const cfg = plataformasList.find(
@@ -1289,6 +1282,7 @@ export default function ModuloStock({
     }
 
     const registro = {
+      // eslint-disable-next-line react-hooks/purity -- se ejecuta dentro de un botón (evento), no durante el render
       id: `ren_${Date.now()}_${m.id}`,
       fechaRenovacion: hoyRenov,
       hora: new Date().toLocaleTimeString("es-BO", { hour: "2-digit", minute: "2-digit" }),

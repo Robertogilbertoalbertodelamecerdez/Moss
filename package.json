@@ -11,14 +11,14 @@
   "dependencies": {
     "@supabase/supabase-js": "^2.118.0",
     "lucide-react": "^1.59.0",
-    "next": "16.4.2",
+    "next": "^16.5.1",
     "react": "19.3.0",
     "react-dom": "19.3.0"
   },
   "devDependencies": {
     "@tailwindcss/turbopack": "^4",
     "eslint": "^9",
-    "eslint-config-next": "16.4.2",
+    "eslint-config-next": "^16.5.1",
     "tailwindcss": "^4"
   }
 }

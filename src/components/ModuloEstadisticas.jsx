@@ -112,6 +112,7 @@ export default function ModuloEstadisticas({
     const p1 = localStorage.getItem("moss_pct_bono_1");
     const p2 = localStorage.getItem("moss_pct_bono_2");
     const p3 = localStorage.getItem("moss_pct_bono_3");
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- preferencias guardadas en localStorage, solo disponibles en el navegador
     if (gTop) setCantidadGanadoresTop(Number(gTop));
     if (p1) setPctTop1(Number(p1));
     if (p2) setPctTop2(Number(p2));

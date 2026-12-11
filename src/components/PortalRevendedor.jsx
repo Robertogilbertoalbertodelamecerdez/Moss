@@ -1,6 +1,6 @@
 "use client";
 import React, { useState, useMemo, useEffect } from "react";
-import {
+import { limpiarMontoConSigno, diasHastaFecha,
   supabase,
   PLATAFORMAS,
   formatearFechaDMA,
@@ -37,15 +37,6 @@ import {
   Check,
   XCircle
 } from "lucide-react";
-
-const limpiarMontoConSigno = (val) => {
-  let v = String(val).replace(/,/g, ".").replace(/[^0-9.\-+]/g, "");
-  const signo = v.startsWith("-") ? "-" : v.startsWith("+") ? "+" : "";
-  v = v.replace(/[\-+]/g, "");
-  const partes = v.split(".");
-  if (partes.length > 2) v = partes[0] + "." + partes.slice(1).join("");
-  return signo + v;
-};
 
 const normalizarPlat = (txt = "") =>
   String(txt || "")
@@ -184,6 +175,7 @@ export default function PortalRevendedor({
   const [mensajeModal, setMensajeModal] = useState(null);
 
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- sincroniza el nombre editable cuando cambia en la base
     setNombreBanca(revendedor?.nombre_billetera || "Mi Billetera");
   }, [revendedor?.nombre_billetera]);
 
@@ -421,14 +413,7 @@ export default function PortalRevendedor({
       ? puntosSVG[puntoActivoIdx]
       : puntosRealesSVG[puntosRealesSVG.length - 1] || null;
 
-  const calcularDias = (fechaCorte) => {
-    if (!fechaCorte) return 999;
-    const limpia = extraerFechaLocalISO(fechaCorte);
-    if (!limpia || !/^\d{4}-\d{2}-\d{2}$/.test(limpia)) return 999;
-    const [ah, mh, dh] = hoyISO.split("-").map(Number);
-    const [ac, mc, dc] = limpia.split("-").map(Number);
-    return Math.round((Date.UTC(ac, mc - 1, dc) - Date.UTC(ah, mh - 1, dh)) / (1000 * 60 * 60 * 24));
-  };
+  const calcularDias = (fechaCorte) => diasHastaFecha(fechaCorte, hoyISO);
 
   // Renovaciones para revendedor: solo Hoy (0) y 1 día (1), y que sean renovables
   const misRenovaciones = misVentas.filter((s) => {

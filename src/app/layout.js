@@ -30,6 +30,10 @@ export default function RootLayout({ children }) {
                 limpiarAtributosBasura();
                 const obs = new MutationObserver(limpiarAtributosBasura);
                 obs.observe(document.documentElement, { attributes: true, childList: true, subtree: true, attributeFilter: ['bis_skin_checked', 'bis_register'] });
+                // Solo hace falta mientras React hidrata la página: luego se apaga para no gastar recursos
+                window.addEventListener('load', function () {
+                  setTimeout(function () { limpiarAtributosBasura(); obs.disconnect(); }, 8000);
+                });
               })();
             `,
           }}
