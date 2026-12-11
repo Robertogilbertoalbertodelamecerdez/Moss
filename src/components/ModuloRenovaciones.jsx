@@ -7,6 +7,7 @@ import { matrizVigente, diasHastaFecha,
   sumarDiasBoliviaISO,
   extraerFechaLocalISO
 } from "@/config";
+import { liberarPerfil } from "@/utils/perfiles";
 import { extraerDatosProveedor } from "@/utils/extractorProveedor";
 import {
   generarMensajeRenovacionCorto,
@@ -123,13 +124,15 @@ export default function ModuloRenovaciones({
   };
 
   const ejecutarNoVaARenovar = async (sub) => {
-    if (sub.perfil_id) {
-      await supabase.from("perfiles_matriz").update({ ocupado: false }).eq("id", sub.perfil_id);
-    }
+    const quedoLibre = await liberarPerfil(sub.perfil_id, sub.id);
     await supabase.from("suscripciones").update({ estado: "No Renovo", perfil_id: null }).eq("id", sub.id);
     setConfirmandoNoRenuevaId(null);
     await recargarTodo();
-    notificar("Perfil liberado. Ya solo quedará en el Directorio.");
+    notificar(
+      sub.perfil_id && !quedoLibre
+        ? "Cliente dado de baja. El perfil sigue ocupado por otro cliente."
+        : "Perfil liberado. Ya solo quedará en el Directorio."
+    );
   };
 
 
@@ -187,7 +190,7 @@ export default function ModuloRenovaciones({
       const slot = libres[0];
       if (!slot) return notificar("Esa matriz no tiene perfiles libres", "error");
       if (subRenovar.perfil_id) {
-        await supabase.from("perfiles_matriz").update({ ocupado: false }).eq("id", subRenovar.perfil_id);
+        await liberarPerfil(subRenovar.perfil_id, subRenovar.id);
       }
       await supabase.from("perfiles_matriz").update({ ocupado: true }).eq("id", slot.id);
       datosUpdate = {
@@ -208,7 +211,7 @@ export default function ModuloRenovaciones({
     } else if (origenRenovacion === "proveedor") {
       if (!provCorreo.trim()) return notificar("Ingresa el correo de la cuenta del proveedor", "error");
       if (subRenovar.perfil_id) {
-        await supabase.from("perfiles_matriz").update({ ocupado: false }).eq("id", subRenovar.perfil_id);
+        await liberarPerfil(subRenovar.perfil_id, subRenovar.id);
       }
       const provObj = proveedores.find((p) => p.id === (provIdRenov || proveedores[0]?.id));
       datosUpdate = {

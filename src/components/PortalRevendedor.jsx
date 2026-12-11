@@ -1,5 +1,6 @@
 "use client";
 import React, { useState, useMemo, useEffect } from "react";
+import { liberarPerfil } from "@/utils/perfiles";
 import { limpiarMontoConSigno, diasHastaFecha,
   supabase,
   PLATAFORMAS,
@@ -431,7 +432,7 @@ export default function PortalRevendedor({
 
   const ejecutarNoVaARenovarRevendedor = async (sub) => {
     if (sub.perfil_id) {
-      await supabase.from("perfiles_matriz").update({ ocupado: false }).eq("id", sub.perfil_id);
+      await liberarPerfil(sub.perfil_id, sub.id);
     }
     await supabase.from("suscripciones").update({ estado: "No Renovo", perfil_id: null }).eq("id", sub.id);
     setConfirmarNoRenuevaRevId(null);

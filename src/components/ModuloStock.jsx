@@ -1,6 +1,7 @@
 "use client";
 import React, { useState, useEffect, useMemo } from "react";
 import { matrizVigente, diasHastaFecha, supabase, PLATAFORMAS, formatearFechaDMA, extraerFechaLocalISO } from "@/config";
+import { liberarPerfil, ocupantesDePerfil } from "@/utils/perfiles";
 import { extraerDatosProveedor } from "@/utils/extractorProveedor";
 import {
   generarMensajeCambioCredencial,
@@ -248,7 +249,7 @@ export default function ModuloStock({
 
   const marcarNoRenuevaYLiberarCupo = async (perfil, matriz, subOcup) => {
     if (!perfil) return;
-    await supabase.from("perfiles_matriz").update({ ocupado: false, caido: false }).eq("id", perfil.id);
+    const quedoLibre = await liberarPerfil(perfil.id, subOcup?.id, { caido: false });
     if (subOcup) {
       await supabase
         .from("suscripciones")
@@ -277,29 +278,43 @@ export default function ModuloStock({
       setPerfilModal(null);
     }
     await recargarTodo();
-    notificar(`Cupo liberado y marcado Por revocar hasta cambiar la contraseña de ${matriz.correo}`);
+    notificar(
+      quedoLibre
+        ? `Cupo liberado y marcado Por revocar hasta cambiar la contraseña de ${matriz.correo}`
+        : `${subOcup?.nombre_cliente || "Cliente"} dado de baja. ${perfil.nombre_perfil} sigue ocupado por otro cliente`
+    );
   };
 
   const liberarPorVencerHoyO1Dia = async (matriz) => {
     const perfiles = matriz.perfiles_matriz || [];
     let liberados = 0;
+    let compartidos = 0;
 
     for (const pf of perfiles) {
       if (!pf.ocupado) continue;
-      const subOcup = suscripciones.find(
-        (s) => s.perfil_id === pf.id && !s.en_papelera && s.estado === "Activa"
-      );
-      if (subOcup && calcularDiasRestantes(subOcup.fecha_corte) <= 1) {
-        await supabase.from("perfiles_matriz").update({ ocupado: false, caido: false }).eq("id", pf.id);
-        await supabase.from("suscripciones").update({ estado: "Vencida", perfil_id: null }).eq("id", subOcup.id);
-        liberados += 1;
+      const subsQueSalen = suscripciones
+        .filter(
+          (s) =>
+            s.perfil_id === pf.id &&
+            !s.en_papelera &&
+            s.estado === "Activa" &&
+            calcularDiasRestantes(s.fecha_corte) <= 1
+        )
+        .map((s) => s.id);
+      if (subsQueSalen.length > 0) {
+        const quedoLibre = await liberarPerfil(pf.id, subsQueSalen, { caido: false });
+        await supabase.from("suscripciones").update({ estado: "Vencida", perfil_id: null }).in("id", subsQueSalen);
+        if (quedoLibre) liberados += 1;
+        else compartidos += 1;
       }
     }
 
     await recargarTodo();
     notificar(
-      liberados > 0
-        ? `✨ Se liberaron ${liberados} perfil(es) de 0/1 día`
+      liberados + compartidos > 0
+        ? `✨ Se liberaron ${liberados} perfil(es) de 0/1 día${
+            compartidos > 0 ? `; ${compartidos} siguen ocupados por otro cliente` : ""
+          }`
         : "No hay perfiles en 0 o 1 día para liberar"
     );
   };
@@ -309,10 +324,11 @@ export default function ModuloStock({
     const movidosAlHistorial = [];
 
     for (const pf of perfiles) {
-      const subOcup = suscripciones.find(
-        (s) => s.perfil_id === pf.id && !s.en_papelera
+      const vencidas = suscripciones.filter(
+        (s) => s.perfil_id === pf.id && !s.en_papelera && calcularDiasRestantes(s.fecha_corte) < 0
       );
-      if (subOcup && calcularDiasRestantes(subOcup.fecha_corte) < 0) {
+      if (vencidas.length === 0) continue;
+      for (const subOcup of vencidas) {
         movidosAlHistorial.push({
           id: subOcup.id,
           cliente: subOcup.nombre_cliente,
@@ -321,9 +337,10 @@ export default function ModuloStock({
           perfil: pf.nombre_perfil,
           fecha: new Date().toLocaleDateString("es-BO")
         });
-        await supabase.from("perfiles_matriz").update({ ocupado: false, caido: false }).eq("id", pf.id);
-        await supabase.from("suscripciones").update({ estado: "Revocada", perfil_id: null }).eq("id", subOcup.id);
       }
+      const idsVencidas = vencidas.map((s) => s.id);
+      await liberarPerfil(pf.id, idsVencidas, { caido: false });
+      await supabase.from("suscripciones").update({ estado: "Revocada", perfil_id: null }).in("id", idsVencidas);
     }
 
     if (movidosAlHistorial.length > 0) {
@@ -830,10 +847,7 @@ export default function ModuloStock({
       const slot = libres[0];
       if (!slot) return notificar("Esa matriz no tiene perfiles libres", "error");
 
-      await supabase
-        .from("perfiles_matriz")
-        .update({ ocupado: false, caido: true })
-        .eq("id", perfilModal.perfil.id);
+      await liberarPerfil(perfilModal.perfil.id, perfilModal.subOcupante.id, { caido: true });
       await supabase
         .from("perfiles_matriz")
         .update({ ocupado: true, caido: false })
@@ -851,10 +865,7 @@ export default function ModuloStock({
       };
     } else {
       if (!correoProvReempPersonita.trim()) return notificar("Escribe el correo de reemplazo", "error");
-      await supabase
-        .from("perfiles_matriz")
-        .update({ ocupado: false, caido: true })
-        .eq("id", perfilModal.perfil.id);
+      await liberarPerfil(perfilModal.perfil.id, perfilModal.subOcupante.id, { caido: true });
 
       nuevosDatos = {
         ...nuevosDatos,
@@ -1501,13 +1512,20 @@ export default function ModuloStock({
         const matrizYaVencio = diasVida < 0;
         const cantPorLiberar01d = perfiles.filter((pf) => {
           if (!pf.ocupado) return false;
-          const subO = suscripciones.find((s) => s.perfil_id === pf.id && !s.en_papelera && s.estado === "Activa");
-          return subO && calcularDiasRestantes(subO.fecha_corte) <= 1;
+          return suscripciones.some(
+            (s) =>
+              s.perfil_id === pf.id &&
+              !s.en_papelera &&
+              s.estado === "Activa" &&
+              calcularDiasRestantes(s.fecha_corte) <= 1
+          );
         }).length;
-        const cantVencidosParaRevocar = perfiles.filter((pf) => {
-          const subO = suscripciones.find((s) => s.perfil_id === pf.id && !s.en_papelera);
-          return subO && calcularDiasRestantes(subO.fecha_corte) < 0;
-        }).length;
+        const cantVencidosParaRevocar = suscripciones.filter(
+          (s) =>
+            perfiles.some((pf) => pf.id === s.perfil_id) &&
+            !s.en_papelera &&
+            calcularDiasRestantes(s.fecha_corte) < 0
+        ).length;
         return { matrizYaVencio, cantPorLiberar01d, cantVencidosParaRevocar };
       })()
     : null;
@@ -1942,11 +1960,17 @@ export default function ModuloStock({
 
                     {!matriz.en_papelera && expandida && (
                       <div className="space-y-2 pt-2 border-t border-edge-soft animate-modal">
-                        {perfiles.map((p) => {
-                          const subOcup = suscripciones.find(
-                            (s) => s.perfil_id === p.id && !s.en_papelera && s.estado !== "Reembolsada"
-                          );
-                          const pidiendoBorrar = confirmarBorrarPerfilId === p.id;
+                        {perfiles.flatMap((p) => {
+                          // Una tarjeta por cliente: un perfil compartido sale una vez por cada uno
+                          const ocupantes = ocupantesDePerfil(suscripciones, p.id);
+                          return (ocupantes.length > 0 ? ocupantes : [null]).map((subOcup, idx) => ({
+                            p,
+                            subOcup,
+                            idx,
+                            totalOcupantes: ocupantes.length
+                          }));
+                        }).map(({ p, subOcup, idx, totalOcupantes }) => {
+                          const pidiendoBorrar = idx === 0 && confirmarBorrarPerfilId === p.id;
                           const diasPerfil = subOcup ? calcularDiasRestantes(subOcup.fecha_corte) : 999;
 
                           const esLiberableHoyO1dOVencido = subOcup && diasPerfil <= 1;
@@ -1983,7 +2007,7 @@ export default function ModuloStock({
 
                           return (
                             <div
-                              key={p.id}
+                              key={`${p.id}-${subOcup?.id || "libre"}`}
                               className={`p-3 rounded-2xl border flex flex-wrap justify-between items-center gap-2 text-xs ${
                                 p.caido || esLiberableHoyO1dOVencido
                                   ? "bg-rose-950/55 border border-rose-500"
@@ -1998,6 +2022,7 @@ export default function ModuloStock({
                                 <div className="w-full flex items-center justify-between gap-2">
                                   <span className="text-xs font-bold text-red-300">
                                     ¿Eliminar {p.nombre_perfil}?
+                                    {totalOcupantes > 1 ? ` Lo usan ${totalOcupantes} clientes.` : ""}
                                   </span>
                                   <div className="flex gap-1.5">
                                     <button
@@ -2037,6 +2062,12 @@ export default function ModuloStock({
                                       {esPorVencer2a3d && (
                                         <span className="px-2 py-0.5 rounded-full bg-amber-400 text-black font-bold text-[11px]">
                                           Por vencer ({diasPerfil}d)
+                                        </span>
+                                      )}
+
+                                      {totalOcupantes > 1 && (
+                                        <span className="px-2 py-0.5 rounded-full bg-cyan-500/15 text-cyan-300 border border-cyan-500/40 font-bold text-[11px]">
+                                          👥 Compartido {idx + 1}/{totalOcupantes}
                                         </span>
                                       )}
 
@@ -2111,14 +2142,16 @@ export default function ModuloStock({
                                       </>
                                     )}
 
-                                    <button
-                                      type="button"
-                                      onClick={() => setConfirmarBorrarPerfilId(p.id)}
-                                      className="p-1 text-gray-500 hover:text-red-400 cursor-pointer"
-                                      title="Eliminar perfil"
-                                    >
-                                      <Trash2 className="w-3.5 h-3.5" />
-                                    </button>
+                                    {idx === 0 && (
+                                      <button
+                                        type="button"
+                                        onClick={() => setConfirmarBorrarPerfilId(p.id)}
+                                        className="p-1 text-gray-500 hover:text-red-400 cursor-pointer"
+                                        title="Eliminar perfil"
+                                      >
+                                        <Trash2 className="w-3.5 h-3.5" />
+                                      </button>
+                                    )}
                                   </div>
                                 </>
                               )}
@@ -2551,14 +2584,12 @@ export default function ModuloStock({
                 {(matrizRevenderActiva?.perfiles_matriz || [])
                   .sort((a, b) => a.numero_slot - b.numero_slot)
                   .map((pf) => {
-                    const subP = suscripciones.find(
-                      (s) => s.perfil_id === pf.id && !s.en_papelera && s.estado !== "Reembolsada"
-                    );
+                    const subsP = ocupantesDePerfil(suscripciones, pf.id);
                     return (
                       <option key={pf.id} value={pf.id}>
                         {pf.nombre_perfil}{" "}
-                        {subP
-                          ? `· ${subP.nombre_cliente} (Vence: ${formatearFechaDMA(subP.fecha_corte)})`
+                        {subsP.length > 0
+                          ? `· ${subsP.map((s) => `${s.nombre_cliente} (Vence: ${formatearFechaDMA(s.fecha_corte)})`).join(" + ")}`
                           : "· Libre"}
                       </option>
                     );

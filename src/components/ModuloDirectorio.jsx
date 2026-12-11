@@ -9,6 +9,7 @@ import { matrizVigente, diasHastaFecha,
   extraerFechaLocalISO
 } from "@/config";
 import { extraerDatosProveedor } from "@/utils/extractorProveedor";
+import { liberarPerfil, liberarPerfilesDeMatriz, ocupantesDePerfil } from "@/utils/perfiles";
 import { generarMensajeEntrega, generarMensajeRenovado, enviarWhatsappDirecto } from "@/utils/mensajesMoss";
 import {
   Search,
@@ -249,7 +250,7 @@ export default function ModuloDirectorio({
       if (!slot) return notificar("Esa matriz no tiene perfiles libres", "error");
 
       if (subRenovarDir.perfil_id) {
-        await supabase.from("perfiles_matriz").update({ ocupado: false }).eq("id", subRenovarDir.perfil_id);
+        await liberarPerfil(subRenovarDir.perfil_id, subRenovarDir.id);
       }
       await supabase.from("perfiles_matriz").update({ ocupado: true }).eq("id", slot.id);
 
@@ -271,7 +272,7 @@ export default function ModuloDirectorio({
     } else if (origenRenovarDir === "proveedor") {
       if (!correoRenovarProv.trim()) return notificar("Ingresa el correo del proveedor", "error");
       if (subRenovarDir.perfil_id) {
-        await supabase.from("perfiles_matriz").update({ ocupado: false }).eq("id", subRenovarDir.perfil_id);
+        await liberarPerfil(subRenovarDir.perfil_id, subRenovarDir.id);
       }
       const provObj = proveedores.find((p) => p.id === (provRenovarDirId || proveedores[0]?.id));
       datosUpdate = {
@@ -492,11 +493,8 @@ export default function ModuloDirectorio({
       if (!slot) return notificar("Selecciona un perfil válido en esa matriz", "error");
 
       if (subReemplazo.perfil_id) {
-        await supabase
-          .from("perfiles_matriz")
-          // Si estaba caída queda marcada; si no, se respeta la marca que ya tenía el perfil
-          .update(estabaCaida ? { ocupado: false, caido: true } : { ocupado: false })
-          .eq("id", subReemplazo.perfil_id);
+        // Si estaba caída queda marcada; si no, se respeta la marca que ya tenía el perfil
+        await liberarPerfil(subReemplazo.perfil_id, subReemplazo.id, estabaCaida ? { caido: true } : {});
       }
       await supabase
         .from("perfiles_matriz")
@@ -520,11 +518,8 @@ export default function ModuloDirectorio({
       if (!correoReemp.trim()) return notificar("Ingresa el nuevo correo de reemplazo", "error");
 
       if (subReemplazo.perfil_id) {
-        await supabase
-          .from("perfiles_matriz")
-          // Si estaba caída queda marcada; si no, se respeta la marca que ya tenía el perfil
-          .update(estabaCaida ? { ocupado: false, caido: true } : { ocupado: false })
-          .eq("id", subReemplazo.perfil_id);
+        // Si estaba caída queda marcada; si no, se respeta la marca que ya tenía el perfil
+        await liberarPerfil(subReemplazo.perfil_id, subReemplazo.id, estabaCaida ? { caido: true } : {});
       }
 
       const provObj = proveedores.find((p) => p.id === (provReempId || proveedores[0]?.id));
@@ -654,10 +649,7 @@ export default function ModuloDirectorio({
         .eq("id", subRevenderDir.id);
 
       if (subRevenderDir.perfil_id && (!slotSel || slotSel.id !== subRevenderDir.perfil_id)) {
-        await supabase
-          .from("perfiles_matriz")
-          .update({ ocupado: false })
-          .eq("id", subRevenderDir.perfil_id);
+        await liberarPerfil(subRevenderDir.perfil_id, subRevenderDir.id);
       }
 
       if (slotSel) {
@@ -767,7 +759,7 @@ export default function ModuloDirectorio({
   const ejecutarReembolsoConfirmado = async () => {
     if (!subReembolso) return;
     if (subReembolso.perfil_id) {
-      await supabase.from("perfiles_matriz").update({ ocupado: false }).eq("id", subReembolso.perfil_id);
+      await liberarPerfil(subReembolso.perfil_id, subReembolso.id);
     }
     await supabase.from("suscripciones").update({ estado: "Reembolsada", perfil_id: null }).eq("id", subReembolso.id);
     await supabase.from("movimientos_yolo").insert([
@@ -951,11 +943,8 @@ export default function ModuloDirectorio({
       if (!slot) return notificar("Esa matriz no tiene cupos libres", "error");
 
       if (subEditar.perfil_id) {
-        await supabase
-          .from("perfiles_matriz")
-          // Si estaba caída queda marcada; si no, se respeta la marca que ya tenía el perfil
-          .update(estabaCaida ? { ocupado: false, caido: true } : { ocupado: false })
-          .eq("id", subEditar.perfil_id);
+        // Si estaba caída queda marcada; si no, se respeta la marca que ya tenía el perfil
+        await liberarPerfil(subEditar.perfil_id, subEditar.id, estabaCaida ? { caido: true } : {});
       }
       await supabase.from("perfiles_matriz").update({ ocupado: true, caido: false }).eq("id", slot.id);
 
@@ -1001,9 +990,9 @@ export default function ModuloDirectorio({
 
   const enviarAPapelera = async (s) => {
     if (s.tipo_cuenta === "Cuenta Completa" && s.matriz_id) {
-      await supabase.from("perfiles_matriz").update({ ocupado: false }).eq("matriz_id", s.matriz_id);
+      await liberarPerfilesDeMatriz(s.matriz_id, s.id);
     } else if (s.perfil_id) {
-      await supabase.from("perfiles_matriz").update({ ocupado: false }).eq("id", s.perfil_id);
+      await liberarPerfil(s.perfil_id, s.id);
     }
     await supabase.from("suscripciones").update({ en_papelera: true, perfil_id: null }).eq("id", s.id);
     await supabase.from("movimientos_yolo").delete().eq("referencia_id", s.id);
@@ -1561,14 +1550,12 @@ export default function ModuloDirectorio({
                       {(matrizRevenderDirActiva.perfiles_matriz || [])
                         .sort((a, b) => a.numero_slot - b.numero_slot)
                         .map((pf) => {
-                          const subP = suscripciones.find(
-                            (x) => x.perfil_id === pf.id && !x.en_papelera && x.estado !== "Reembolsada"
-                          );
+                          const subsP = ocupantesDePerfil(suscripciones, pf.id);
                           return (
                             <option key={pf.id} value={pf.id}>
                               {pf.nombre_perfil}{" "}
-                              {subP
-                                ? `· ${subP.nombre_cliente} (Vence: ${formatearFechaDMA(subP.fecha_corte)})`
+                              {subsP.length > 0
+                                ? `· ${subsP.map((x) => `${x.nombre_cliente} (Vence: ${formatearFechaDMA(x.fecha_corte)})`).join(" + ")}`
                                 : "· Libre"}
                             </option>
                           );
@@ -1809,17 +1796,12 @@ export default function ModuloDirectorio({
                       {(matrizReempActiva.perfiles_matriz || [])
                         .sort((a, b) => a.numero_slot - b.numero_slot)
                         .map((pf) => {
-                          const subP = suscripciones.find(
-                            (x) =>
-                              x.perfil_id === pf.id &&
-                              !x.en_papelera &&
-                              x.estado !== "Reembolsada"
-                          );
+                          const subsP = ocupantesDePerfil(suscripciones, pf.id);
                           return (
                             <option key={pf.id} value={pf.id}>
                               {pf.nombre_perfil}{" "}
-                              {subP
-                                ? `· ${subP.nombre_cliente} (Vence: ${formatearFechaDMA(subP.fecha_corte)})`
+                              {subsP.length > 0
+                                ? `· ${subsP.map((x) => `${x.nombre_cliente} (Vence: ${formatearFechaDMA(x.fecha_corte)})`).join(" + ")}`
                                 : "· Libre"}
                             </option>
                           );
