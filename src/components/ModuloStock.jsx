@@ -1518,9 +1518,9 @@ export default function ModuloStock({
 
   return (
     <div className="space-y-5">
-      <div className="bg-[#111A10] border border-[#233820] rounded-2xl p-3 flex flex-wrap items-center justify-between gap-2">
+      <div className="bg-panel border border-edge-soft rounded-2xl p-3 flex flex-wrap items-center justify-between gap-2">
         <span className="text-xs font-bold text-gray-300 flex items-center gap-1.5">
-          <ShieldCheck className="w-4 h-4 text-[#66FF00]" /> Apartado de Matrices:
+          <ShieldCheck className="w-4 h-4 text-accent" /> Apartado de Matrices:
         </span>
         <div className="flex flex-wrap gap-2">
           <button
@@ -1529,10 +1529,10 @@ export default function ModuloStock({
               setVistaPropietarioStock("admin");
               setEstadoVistaMatriz("activas");
             }}
-            className={`px-3.5 py-1.5 rounded-xl text-xs font-extrabold border cursor-pointer ${
+            className={`px-3.5 py-1.5 rounded-xl text-xs font-semibold border cursor-pointer ${
               vistaPropietarioStock === "admin" && estadoVistaMatriz !== "papelera" && estadoVistaMatriz !== "historial_vencidas"
-                ? "bg-[#66FF00] text-black border-[#66FF00]"
-                : "bg-[#070B06] text-gray-300 border-[#2A4226]"
+                ? "bg-accent text-black border-accent"
+                : "bg-well text-gray-300 border-edge"
             }`}
           >
             📦 Matrices de Mateus ({matrices.filter((m) => !m.en_papelera && calcularDiasRestantes(m.fecha_corte_matriz) >= 0 && (m.admin_propietario || "admin") === "admin").length})
@@ -1546,10 +1546,10 @@ export default function ModuloStock({
                 setVistaPropietarioStock(sa.id);
                 setEstadoVistaMatriz("activas");
               }}
-              className={`px-3.5 py-1.5 rounded-xl text-xs font-extrabold border cursor-pointer ${
+              className={`px-3.5 py-1.5 rounded-xl text-xs font-semibold border cursor-pointer ${
                 vistaPropietarioStock === sa.id && estadoVistaMatriz !== "papelera" && estadoVistaMatriz !== "historial_vencidas"
                   ? "bg-amber-400 text-black border-amber-400"
-                  : "bg-[#070B06] text-amber-300 border-amber-500/40"
+                  : "bg-well text-amber-300 border-amber-500/40"
               }`}
             >
               🤝 Matrices de {sa.nombre} ({matrices.filter((m) => !m.en_papelera && calcularDiasRestantes(m.fecha_corte_matriz) >= 0 && m.admin_propietario === sa.id).length})
@@ -1559,7 +1559,7 @@ export default function ModuloStock({
           <button
             type="button"
             onClick={() => setModalCalendarioAbierto(true)}
-            className="px-3.5 py-1.5 rounded-xl text-xs font-extrabold border bg-[#142412] hover:bg-[#66FF00] text-[#66FF00] hover:text-black border-[#66FF00]/60 flex items-center gap-1.5 cursor-pointer"
+            className="px-3.5 py-1.5 rounded-xl text-xs font-semibold border bg-raised hover:bg-accent text-accent hover:text-black border-accent/60 flex items-center gap-1.5 cursor-pointer"
           >
             <Calendar className="w-3.5 h-3.5" /> Calendario
           </button>
@@ -1567,10 +1567,10 @@ export default function ModuloStock({
           <button
             type="button"
             onClick={() => setEstadoVistaMatriz(estadoVistaMatriz === "por_vencer" ? "activas" : "por_vencer")}
-            className={`px-3.5 py-1.5 rounded-xl text-xs font-extrabold border flex items-center gap-1.5 cursor-pointer ${
+            className={`px-3.5 py-1.5 rounded-xl text-xs font-semibold border flex items-center gap-1.5 cursor-pointer ${
               estadoVistaMatriz === "por_vencer"
                 ? "bg-orange-400 text-black border-orange-300"
-                : "bg-[#070B06] text-orange-300 border-orange-500/40"
+                : "bg-well text-orange-300 border-orange-500/40"
             }`}
           >
             ⏳ Por vencer ≤ 3d ({matricesPorVencerLista.length})
@@ -1582,7 +1582,7 @@ export default function ModuloStock({
               setFiltroSoloHoyHistRenov(true);
               setModalHistorialRenovGeneral(true);
             }}
-            className="px-3.5 py-1.5 rounded-xl text-xs font-extrabold border bg-cyan-950/60 text-cyan-300 border-cyan-500/60 hover:bg-cyan-400 hover:text-black flex items-center gap-1.5 cursor-pointer"
+            className="px-3.5 py-1.5 rounded-xl text-xs font-semibold border bg-cyan-950/60 text-cyan-300 border-cyan-500/60 hover:bg-cyan-400 hover:text-black flex items-center gap-1.5 cursor-pointer"
           >
             <RefreshCw className="w-3.5 h-3.5" /> 📜 Historial Renovaciones (Hoy: {renovacionesHoyCount})
           </button>
@@ -1594,10 +1594,10 @@ export default function ModuloStock({
                 estadoVistaMatriz === "historial_vencidas" ? "activas" : "historial_vencidas"
               )
             }
-            className={`px-3.5 py-1.5 rounded-xl text-xs font-extrabold border flex items-center gap-1.5 cursor-pointer ${
+            className={`px-3.5 py-1.5 rounded-xl text-xs font-semibold border flex items-center gap-1.5 cursor-pointer ${
               estadoVistaMatriz === "historial_vencidas"
                 ? "bg-amber-400 text-black border-amber-300"
-                : "bg-[#070B06] text-gray-300 border-[#2A4226]"
+                : "bg-well text-gray-300 border-edge"
             }`}
           >
             <History className="w-3.5 h-3.5" /> 📜 Historial Vencidas ({matricesVencidasLista.length})
@@ -1606,10 +1606,10 @@ export default function ModuloStock({
           <button
             type="button"
             onClick={() => setEstadoVistaMatriz(estadoVistaMatriz === "papelera" ? "activas" : "papelera")}
-            className={`px-3.5 py-1.5 rounded-xl text-xs font-extrabold border flex items-center gap-1.5 cursor-pointer ${
+            className={`px-3.5 py-1.5 rounded-xl text-xs font-semibold border flex items-center gap-1.5 cursor-pointer ${
               estadoVistaMatriz === "papelera"
                 ? "bg-red-600 text-white border-red-400"
-                : "bg-[#070B06] text-gray-300 border-[#2A4226]"
+                : "bg-well text-gray-300 border-edge"
             }`}
           >
             <Trash2 className="w-3.5 h-3.5" /> 🗑️ Papelera ({cantidadEnPapelera})
@@ -1618,16 +1618,16 @@ export default function ModuloStock({
       </div>
 
       {ultimaRenovacionDeshacer && (
-        <div className="bg-amber-950/70 border-2 border-amber-400 rounded-2xl p-3.5 flex flex-wrap items-center justify-between gap-3">
+        <div className="bg-amber-950/70 border border-amber-400 rounded-2xl p-3.5 flex flex-wrap items-center justify-between gap-3">
           <div className="text-xs">
-            <span className="font-black text-amber-300">↩️ Última renovación registrada:</span>{" "}
+            <span className="font-bold text-amber-300">↩️ Última renovación registrada:</span>{" "}
             <span className="text-white font-bold">{ultimaRenovacionDeshacer.etiqueta}</span>
           </div>
           <div className="flex items-center gap-2">
             <button
               type="button"
               onClick={ejecutarDeshacerUltimaRenovacion}
-              className="px-4 py-2 bg-amber-400 hover:bg-amber-300 text-black font-black rounded-xl text-xs cursor-pointer"
+              className="px-4 py-2 bg-amber-400 hover:bg-amber-300 text-black font-bold rounded-xl text-xs cursor-pointer"
             >
               ↩️ Deshacer Renovación
             </button>
@@ -1644,14 +1644,14 @@ export default function ModuloStock({
       )}
 
       {filtroFechaCalendario && (
-        <div className="bg-[#142412] border border-[#66FF00]/60 rounded-2xl px-4 py-2.5 flex items-center justify-between text-xs">
+        <div className="bg-raised border border-accent/60 rounded-2xl px-4 py-2.5 flex items-center justify-between text-xs">
           <span className="text-gray-200">
-            Filtrando matrices que vencen el <b className="text-[#66FF00]">{formatearFechaDMA(filtroFechaCalendario)}</b>
+            Filtrando matrices que vencen el <b className="text-accent">{formatearFechaDMA(filtroFechaCalendario)}</b>
           </span>
           <button
             type="button"
             onClick={() => setFiltroFechaCalendario("")}
-            className="px-2.5 py-1 bg-[#070B06] text-[#66FF00] rounded-lg font-bold cursor-pointer"
+            className="px-2.5 py-1 bg-well text-accent rounded-lg font-bold cursor-pointer"
           >
             Quitar filtro ✕
           </button>
@@ -1659,27 +1659,27 @@ export default function ModuloStock({
       )}
 
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-        <div className="bg-[#111A10] border border-[#233820] rounded-2xl p-3.5">
-          <p className="text-[10px] text-gray-400 uppercase font-bold">Inversión Total en Matrices</p>
-          <p className="text-xl font-black text-orange-300 mt-0.5">
+        <div className="bg-panel border border-edge-soft rounded-2xl p-3.5">
+          <p className="text-[11px] text-gray-400 uppercase font-bold">Inversión Total en Matrices</p>
+          <p className="text-xl font-bold text-orange-300 mt-0.5">
             Bs {resumenGlobalMatrices.inversionTotal.toFixed(2)}
           </p>
         </div>
-        <div className="bg-[#111A10] border border-[#233820] rounded-2xl p-3.5">
-          <p className="text-[10px] text-gray-400 uppercase font-bold">Recuperado / Vendido en Matrices</p>
-          <p className="text-xl font-black text-white mt-0.5">
+        <div className="bg-panel border border-edge-soft rounded-2xl p-3.5">
+          <p className="text-[11px] text-gray-400 uppercase font-bold">Recuperado / Vendido en Matrices</p>
+          <p className="text-xl font-bold text-white mt-0.5">
             Bs {resumenGlobalMatrices.recuperadoTotal.toFixed(2)}
           </p>
         </div>
-        <div className="bg-[#111A10] border-2 border-[#66FF00]/60 rounded-2xl p-3.5">
-          <p className="text-[10px] text-[#66FF00] uppercase font-black">
+        <div className="bg-panel border border-accent/60 rounded-2xl p-3.5">
+          <p className="text-[11px] text-accent uppercase font-bold">
             {resumenGlobalMatrices.gananciaNetaMatrices >= 0
               ? "Ganancia Libre de Matrices"
               : "Falta por Recuperar Inversión"}
           </p>
           <p
-            className={`text-xl font-black mt-0.5 ${
-              resumenGlobalMatrices.gananciaNetaMatrices >= 0 ? "text-[#66FF00]" : "text-amber-300"
+            className={`text-xl font-bold mt-0.5 ${
+              resumenGlobalMatrices.gananciaNetaMatrices >= 0 ? "text-accent" : "text-amber-300"
             }`}
           >
             {resumenGlobalMatrices.gananciaNetaMatrices >= 0
@@ -1689,10 +1689,10 @@ export default function ModuloStock({
         </div>
       </div>
 
-      <div className="bg-gradient-to-r from-[#162914] to-[#0E180D] border border-[#66FF00]/40 rounded-3xl p-5 flex flex-wrap items-center justify-between gap-4">
+      <div className="bg-raised border border-accent/40 rounded-2xl p-5 flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h2 className="text-xl font-black text-white flex items-center gap-2">
-            <Layers className="w-5 h-5 text-[#66FF00]" />{" "}
+          <h2 className="text-xl font-bold text-white flex items-center gap-2">
+            <Layers className="w-5 h-5 text-accent" />{" "}
             {estadoVistaMatriz === "papelera"
               ? `Papelera de Matrices (${matricesActivas.length})`
               : estadoVistaMatriz === "historial_vencidas"
@@ -1709,41 +1709,41 @@ export default function ModuloStock({
           <button
             type="button"
             onClick={() => abrirModalRevenderGeneral()}
-            className="px-4 py-3 bg-purple-600 hover:bg-purple-500 text-white font-black text-xs rounded-2xl flex items-center gap-1.5 cursor-pointer"
+            className="px-4 py-3 bg-purple-600 hover:bg-purple-500 text-white font-bold text-xs rounded-2xl flex items-center gap-1.5 cursor-pointer"
           >
             <Share2 className="w-4 h-4" /> Revender Perfil
           </button>
           <button
             onClick={() => setModalNuevoProv(true)}
-            className="px-4 py-3 bg-[#1A2B18] text-[#66FF00] border border-[#66FF00]/40 font-extrabold text-xs rounded-2xl cursor-pointer"
+            className="px-4 py-3 bg-raised text-accent border border-accent/40 font-semibold text-xs rounded-2xl cursor-pointer"
           >
             + Nuevo Proveedor
           </button>
           <button
             onClick={() => setModalNuevaMatriz(true)}
-            className="px-5 py-3 bg-[#66FF00] text-black font-black text-xs sm:text-sm rounded-2xl cursor-pointer"
+            className="px-5 py-3 bg-accent text-black font-bold text-xs sm:text-sm rounded-2xl cursor-pointer"
           >
             + NUEVA MATRIZ
           </button>
         </div>
       </div>
 
-      <div className="bg-[#111A10] border border-[#233820] rounded-2xl p-4 space-y-3">
+      <div className="bg-panel border border-edge-soft rounded-2xl p-4 space-y-3">
         <div className="relative">
-          <Search className="w-4 h-4 text-[#66FF00] absolute left-3.5 top-3" />
+          <Search className="w-4 h-4 text-accent absolute left-3.5 top-3" />
           <input
             type="text"
             placeholder="Buscar matriz por teléfono, cliente, correo, código 2FA o proveedor..."
             value={busquedaStock}
             onChange={(e) => setBusquedaStock(e.target.value)}
-            className="w-full bg-[#070B06] border border-[#2A4226] rounded-xl pl-10 pr-4 py-2 text-sm text-white"
+            className="w-full bg-well border border-edge rounded-xl pl-10 pr-4 py-2 text-sm text-white"
           />
         </div>
         <div className="flex flex-wrap gap-2">
           <button
             onClick={() => setFiltroPlatStock("Todas")}
-            className={`px-3 py-1.5 rounded-xl text-xs font-extrabold border cursor-pointer ${
-              filtroPlatStock === "Todas" ? "bg-[#66FF00] text-black border-[#66FF00]" : "bg-[#070B06] text-gray-300 border-[#2A4226]"
+            className={`px-3 py-1.5 rounded-xl text-xs font-semibold border cursor-pointer ${
+              filtroPlatStock === "Todas" ? "bg-accent text-black border-accent" : "bg-well text-gray-300 border-edge"
             }`}
           >
             Todas ({matricesActivas.length})
@@ -1755,8 +1755,8 @@ export default function ModuloStock({
               <button
                 key={p.nombre}
                 onClick={() => setFiltroPlatStock(p.nombre)}
-                className={`px-3 py-1.5 rounded-xl text-xs font-extrabold border cursor-pointer ${
-                  filtroPlatStock === p.nombre ? "bg-[#66FF00] text-black border-[#66FF00]" : "bg-[#070B06] text-gray-300 border-[#2A4226]"
+                className={`px-3 py-1.5 rounded-xl text-xs font-semibold border cursor-pointer ${
+                  filtroPlatStock === p.nombre ? "bg-accent text-black border-accent" : "bg-well text-gray-300 border-edge"
                 }`}
               >
                 {p.nombre} ({count})
@@ -1769,8 +1769,8 @@ export default function ModuloStock({
       <div className="space-y-6">
         {gruposPorCategoria.map(([nombreCategoria, listaCat]) => (
           <div key={nombreCategoria} className="space-y-3">
-            <div className="flex items-center justify-between border-b border-[#233820] pb-2">
-              <h3 className="text-sm font-black uppercase tracking-wider text-[#66FF00]">
+            <div className="flex items-center justify-between border-b border-edge-soft pb-2">
+              <h3 className="text-sm font-bold uppercase tracking-wider text-accent">
                 📺 {nombreCategoria} ({listaCat.length})
               </h3>
             </div>
@@ -1796,12 +1796,12 @@ export default function ModuloStock({
                 return (
                   <div
                     key={matriz.id}
-                    className={`bg-[#111A10] border rounded-2xl p-4 space-y-3 overflow-hidden transition ${
+                    className={`bg-panel border rounded-2xl p-4 space-y-3 overflow-hidden transition ${
                       matriz.estado === "Caida"
-                        ? "border-2 border-red-500 bg-red-950/15"
+                        ? "border border-red-500 bg-red-950/15"
                         : porVencerMatriz
-                        ? "border-2 border-orange-400 bg-orange-950/20 shadow-[0_0_20px_rgba(251,146,60,0.22)]"
-                        : "border-[#233820]"
+                        ? "border border-orange-400 bg-orange-950/20 shadow-md"
+                        : "border-edge-soft"
                     }`}
                   >
                     <div className="flex justify-between items-start gap-2">
@@ -1810,23 +1810,23 @@ export default function ModuloStock({
                         className="min-w-0 flex-1 cursor-pointer"
                       >
                         <div className="flex flex-wrap items-center gap-1.5">
-                          <span className="px-2.5 py-0.5 text-xs font-bold rounded-full bg-[#66FF00]/20 text-[#66FF00]">
+                          <span className="px-2.5 py-0.5 text-xs font-bold rounded-full bg-accent/20 text-accent">
                             {matriz.plataforma}
                           </span>
                           {porVencerMatriz && (
-                            <span className="px-2 py-0.5 text-[10px] font-black rounded-full bg-orange-400 text-black">
+                            <span className="px-2 py-0.5 text-[11px] font-bold rounded-full bg-orange-400 text-black">
                               ⏳ Por vencer ({diasVida}d)
                             </span>
                           )}
                           {pendientesPorRevocarEstaMatriz.length > 0 && (
-                            <span className="px-2 py-0.5 text-[10px] font-black rounded-full bg-rose-600 text-white">
+                            <span className="px-2 py-0.5 text-[11px] font-bold rounded-full bg-rose-600 text-white">
                               🚫 Por revocar ({pendientesPorRevocarEstaMatriz.length})
                             </span>
                           )}
-                          <span className="px-2 py-0.5 text-[10px] rounded bg-gray-800 text-gray-300 font-bold">
+                          <span className="px-2 py-0.5 text-[11px] rounded bg-gray-800 text-gray-300 font-bold">
                             🚚 {matriz.nombre_proveedor || "Sin asignar"}
                           </span>
-                          <span className="inline-flex items-center gap-0.5 text-[10px] text-[#66FF00] font-extrabold">
+                          <span className="inline-flex items-center gap-0.5 text-[11px] text-accent font-semibold">
                             {expandida ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}{" "}
                             {expandida ? "Ocultar" : "Ver info y perfiles"}
                           </span>
@@ -1848,19 +1848,19 @@ export default function ModuloStock({
                         <p className="text-xs mt-0.5">
                           Recuperado: <b className="text-white">Bs {bal.recuperado.toFixed(2)}</b> ({bal.cantVendidos} vtas) ·{" "}
                           {bal.balance >= 0 ? (
-                            <span className="text-[#66FF00] font-black">✓ Ganancia: +Bs {bal.balance.toFixed(2)}</span>
+                            <span className="text-accent font-bold">✓ Ganancia: +Bs {bal.balance.toFixed(2)}</span>
                           ) : (
-                            <span className="text-amber-300 font-black">⏳ Falta: Bs {Math.abs(bal.balance).toFixed(2)}</span>
+                            <span className="text-amber-300 font-bold">⏳ Falta: Bs {Math.abs(bal.balance).toFixed(2)}</span>
                           )}
                         </p>
                       </div>
 
                       <div className="flex items-start gap-1.5 shrink-0">
                         <div className="text-right space-y-1">
-                          <span className="text-xs font-bold px-2.5 py-1 rounded-lg bg-[#66FF00]/15 text-[#66FF00] inline-block">
+                          <span className="text-xs font-bold px-2.5 py-1 rounded-lg bg-accent/15 text-accent inline-block">
                             {libres} / {perfiles.length} Libres
                           </span>
-                          <p className={`text-[11px] font-bold ${matrizYaVencio ? "text-red-400" : porVencerMatriz ? "text-orange-300" : "text-gray-400"}`}>
+                          <p className={`text-xs font-bold ${matrizYaVencio ? "text-red-400" : porVencerMatriz ? "text-orange-300" : "text-gray-400"}`}>
                             {matrizYaVencio
                               ? `Venció hace ${Math.abs(diasVida)}d`
                               : `Vence: ${formatearFechaDMA(matriz.fecha_corte_matriz)} (${diasVida}d)`}
@@ -1871,7 +1871,7 @@ export default function ModuloStock({
                           <button
                             type="button"
                             onClick={() => setMatrizMenuModal(matriz)}
-                            className="p-2 rounded-xl bg-[#070B06] hover:bg-[#1A2B18] border border-[#2A4226] text-gray-200 cursor-pointer"
+                            className="p-2 rounded-xl bg-well hover:bg-raised border border-edge text-gray-200 cursor-pointer"
                             title="Opciones de la Matriz"
                           >
                             <MoreVertical className="w-4 h-4" />
@@ -1881,13 +1881,13 @@ export default function ModuloStock({
                     </div>
 
                     {!matriz.en_papelera && (
-                      <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-[#1E331A]">
+                      <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-edge-soft">
                         <div className="flex flex-wrap items-center gap-1.5">
                           {libres > 0 && !matrizYaVencio && (
                             <button
                               type="button"
                               onClick={() => abrirModalVenderDesdeMatriz(matriz)}
-                              className="px-3 py-1.5 rounded-xl bg-[#66FF00] hover:bg-[#52cc00] text-black font-black text-xs flex items-center gap-1 cursor-pointer"
+                              className="px-3 py-1.5 rounded-xl bg-accent hover:bg-accent-strong text-black font-bold text-xs flex items-center gap-1 cursor-pointer"
                             >
                               <ShoppingBag className="w-3.5 h-3.5" /> Vender ({libres})
                             </button>
@@ -1896,9 +1896,9 @@ export default function ModuloStock({
                           <button
                             type="button"
                             onClick={() => toggleHabilitarMatrizParaRevendedores(matriz)}
-                            className={`px-2.5 py-1.5 rounded-xl text-[11px] font-extrabold border cursor-pointer ${
+                            className={`px-2.5 py-1.5 rounded-xl text-xs font-semibold border cursor-pointer ${
                               habilitadaRev
-                                ? "bg-[#142412] text-[#66FF00] border-[#66FF00]/50"
+                                ? "bg-raised text-accent border-accent/50"
                                 : "bg-gray-900 text-gray-400 border-gray-700"
                             }`}
                           >
@@ -1909,7 +1909,7 @@ export default function ModuloStock({
                         <button
                           type="button"
                           onClick={() => alternarExpandirMatriz(matriz.id)}
-                          className="px-2.5 py-1.5 rounded-xl bg-[#070B06] text-gray-300 border border-[#2A4226] text-[11px] font-bold cursor-pointer"
+                          className="px-2.5 py-1.5 rounded-xl bg-well text-gray-300 border border-edge text-xs font-bold cursor-pointer"
                         >
                           {expandida ? "Cerrar ▲" : "Expandir Perfiles ▼"}
                         </button>
@@ -1919,7 +1919,7 @@ export default function ModuloStock({
                     {!matriz.en_papelera && expandida && pendientesPorRevocarEstaMatriz.length > 0 && (
                       <div className="bg-rose-950/45 border border-rose-500/70 rounded-2xl p-3 space-y-2 text-xs">
                         <div className="flex items-center justify-between gap-2">
-                          <span className="font-black text-rose-300">
+                          <span className="font-bold text-rose-300">
                             🚫 Por revocar hasta cambiar contraseña ({pendientesPorRevocarEstaMatriz.length})
                           </span>
                           <button
@@ -1928,13 +1928,13 @@ export default function ModuloStock({
                               setMatrizCambioPass(matriz);
                               setNuevaPass(matriz.password || "");
                             }}
-                            className="px-2.5 py-1 bg-purple-600 text-white rounded-lg text-[11px] font-black cursor-pointer"
+                            className="px-2.5 py-1 bg-purple-600 text-white rounded-lg text-xs font-bold cursor-pointer"
                           >
                             Cambiar Clave Ahora
                           </button>
                         </div>
                         {pendientesPorRevocarEstaMatriz.map((item, idx) => (
-                          <div key={idx} className="flex justify-between items-center text-[11px] text-rose-100">
+                          <div key={idx} className="flex justify-between items-center text-xs text-rose-100">
                             <span>
                               {item.perfilNombre} · {item.cliente} ({item.telefono})
                             </span>
@@ -1945,7 +1945,7 @@ export default function ModuloStock({
                     )}
 
                     {!matriz.en_papelera && expandida && (
-                      <div className="space-y-2 pt-2 border-t border-[#1E331A] animate-modal">
+                      <div className="space-y-2 pt-2 border-t border-edge-soft animate-modal">
                         {perfiles.map((p) => {
                           const subOcup = suscripciones.find(
                             (s) => s.perfil_id === p.id && !s.en_papelera && s.estado !== "Reembolsada"
@@ -1990,24 +1990,24 @@ export default function ModuloStock({
                               key={p.id}
                               className={`p-3 rounded-2xl border flex flex-wrap justify-between items-center gap-2 text-xs ${
                                 p.caido || esLiberableHoyO1dOVencido
-                                  ? "bg-rose-950/55 border-2 border-rose-500"
+                                  ? "bg-rose-950/55 border border-rose-500"
                                   : esPorVencer2a3d
-                                  ? "bg-amber-950/50 border-2 border-amber-400"
+                                  ? "bg-amber-950/50 border border-amber-400"
                                   : p.ocupado && subOcup
-                                  ? "bg-[#070B06] border-[#2A4226]"
-                                  : "bg-[#142412] border-[#66FF00]/40"
+                                  ? "bg-well border-edge"
+                                  : "bg-raised border-accent/40"
                               }`}
                             >
                               {pidiendoBorrar ? (
                                 <div className="w-full flex items-center justify-between gap-2">
-                                  <span className="text-xs font-black text-red-300">
+                                  <span className="text-xs font-bold text-red-300">
                                     ¿Eliminar {p.nombre_perfil}?
                                   </span>
                                   <div className="flex gap-1.5">
                                     <button
                                       type="button"
                                       onClick={() => eliminarPerfilIndividualConfirmado(p, matriz)}
-                                      className="px-2.5 py-1 bg-red-600 text-white rounded-lg text-xs font-black cursor-pointer"
+                                      className="px-2.5 py-1 bg-red-600 text-white rounded-lg text-xs font-bold cursor-pointer"
                                     >
                                       Sí
                                     </button>
@@ -2027,33 +2027,33 @@ export default function ModuloStock({
                                     className="min-w-0 flex-1 cursor-pointer"
                                   >
                                     <div className="flex flex-wrap items-center gap-1.5">
-                                      <span className="font-black text-white">{p.nombre_perfil}</span>
+                                      <span className="font-bold text-white">{p.nombre_perfil}</span>
                                       {p.pin && !esSpotInv && !matriz.plataforma.toLowerCase().includes("chat") ? (
-                                        <span className="text-[#66FF00] font-mono text-[11px]">(PIN {p.pin})</span>
+                                        <span className="text-accent font-mono text-xs">(PIN {p.pin})</span>
                                       ) : null}
 
                                       {esLiberableHoyO1dOVencido && (
-                                        <span className="px-2 py-0.5 rounded-full bg-rose-500 text-white font-black text-[10px]">
+                                        <span className="px-2 py-0.5 rounded-full bg-rose-500 text-white font-bold text-[11px]">
                                           {diasPerfil < 0 ? "Vencido (Liberar)" : diasPerfil === 0 ? "Vence Hoy (Liberar)" : "Falta 1d (Liberar)"}
                                         </span>
                                       )}
 
                                       {esPorVencer2a3d && (
-                                        <span className="px-2 py-0.5 rounded-full bg-amber-400 text-black font-black text-[10px]">
+                                        <span className="px-2 py-0.5 rounded-full bg-amber-400 text-black font-bold text-[11px]">
                                           Por vencer ({diasPerfil}d)
                                         </span>
                                       )}
 
                                       {subOcup ? (
-                                        <span className="text-[11px] text-orange-300 font-bold">
+                                        <span className="text-xs text-orange-300 font-bold">
                                           · {subOcup.nombre_cliente} ({subOcup.telefono_cliente})
                                         </span>
                                       ) : (
-                                        <span className="text-[11px] text-[#66FF00] font-bold">● Libre</span>
+                                        <span className="text-xs text-accent font-bold">● Libre</span>
                                       )}
                                     </div>
                                     {subOcup && (
-                                      <p className="text-[11px] text-gray-400 mt-0.5">
+                                      <p className="text-xs text-gray-400 mt-0.5">
                                         Vence: <b className="text-gray-200">{formatearFechaDMA(subOcup.fecha_corte)}</b>
                                       </p>
                                     )}
@@ -2068,7 +2068,7 @@ export default function ModuloStock({
                                             navigator.clipboard.writeText(msgPerfil);
                                             notificar(`Mensaje copiado para ${subOcup.nombre_cliente}`);
                                           }}
-                                          className="px-2.5 py-1 rounded-lg bg-[#1A2B18] text-[#66FF00] border border-[#66FF00]/40 font-bold text-[11px] flex items-center gap-1 cursor-pointer"
+                                          className="px-2.5 py-1 rounded-lg bg-raised text-accent border border-accent/40 font-bold text-xs flex items-center gap-1 cursor-pointer"
                                         >
                                           <Copy className="w-3 h-3" /> Mensaje
                                         </button>
@@ -2077,7 +2077,7 @@ export default function ModuloStock({
                                           <button
                                             type="button"
                                             onClick={() => marcarNoRenuevaYLiberarCupo(p, matriz, subOcup)}
-                                            className="px-2.5 py-1 rounded-lg bg-rose-600 hover:bg-rose-500 text-white font-black text-[11px] cursor-pointer"
+                                            className="px-2.5 py-1 rounded-lg bg-rose-600 hover:bg-rose-500 text-white font-bold text-xs cursor-pointer"
                                           >
                                             No renueva / Liberar cupo
                                           </button>
@@ -2087,7 +2087,7 @@ export default function ModuloStock({
                                           <button
                                             type="button"
                                             onClick={() => abrirModalPersonita(p, matriz, subOcup)}
-                                            className="px-2.5 py-1 rounded-lg bg-amber-400 text-black font-black text-[11px] cursor-pointer"
+                                            className="px-2.5 py-1 rounded-lg bg-amber-400 text-black font-bold text-xs cursor-pointer"
                                           >
                                             Renovar
                                           </button>
@@ -2100,7 +2100,7 @@ export default function ModuloStock({
                                               abrirModalPersonita(p, matriz, subOcup);
                                               setModoReemplazoEnPersonita(true);
                                             }}
-                                            className="px-2.5 py-1 rounded-lg bg-orange-400 text-black font-black text-[11px] cursor-pointer"
+                                            className="px-2.5 py-1 rounded-lg bg-orange-400 text-black font-bold text-xs cursor-pointer"
                                           >
                                             Reemplazo
                                           </button>
@@ -2126,22 +2126,22 @@ export default function ModuloStock({
                     )}
 
                     {matriz.en_papelera && (
-                      <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-[#1E331A]">
+                      <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-edge-soft">
                         <button
                           type="button"
                           onClick={() => recuperarMatrizDePapelera(matriz)}
-                          className="px-3.5 py-2 bg-[#66FF00] text-black font-black rounded-xl text-xs flex items-center gap-1.5 cursor-pointer"
+                          className="px-3.5 py-2 bg-accent text-black font-bold rounded-xl text-xs flex items-center gap-1.5 cursor-pointer"
                         >
                           <RotateCcw className="w-4 h-4" /> ♻️ Recuperar Matriz
                         </button>
 
                         {confirmarEliminarMatrizId === matriz.id ? (
                           <div className="flex items-center gap-1.5 bg-red-950/90 border border-red-500 px-3 py-1.5 rounded-xl">
-                            <span className="text-xs font-black text-red-200">¿Eliminar para siempre?</span>
+                            <span className="text-xs font-bold text-red-200">¿Eliminar para siempre?</span>
                             <button
                               type="button"
                               onClick={() => eliminarMatrizDefinitivamente(matriz)}
-                              className="px-2.5 py-1 bg-red-600 text-white rounded-lg text-xs font-black cursor-pointer"
+                              className="px-2.5 py-1 bg-red-600 text-white rounded-lg text-xs font-bold cursor-pointer"
                             >
                               Sí, eliminar
                             </button>
@@ -2157,7 +2157,7 @@ export default function ModuloStock({
                           <button
                             type="button"
                             onClick={() => setConfirmarEliminarMatrizId(matriz.id)}
-                            className="px-3.5 py-2 bg-red-950/80 text-red-200 border border-red-600/60 rounded-xl text-xs font-extrabold flex items-center gap-1.5 cursor-pointer"
+                            className="px-3.5 py-2 bg-red-950/80 text-red-200 border border-red-600/60 rounded-xl text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
                           >
                             <Trash2 className="w-4 h-4" /> 🗑️ Eliminar para Siempre
                           </button>
@@ -2175,14 +2175,14 @@ export default function ModuloStock({
                               setConfirmarEliminarMatrizId(null);
                               enviarMatrizAPapelera(matriz);
                             }}
-                            className="px-2.5 py-1 bg-red-600 text-white rounded text-xs font-black cursor-pointer"
+                            className="px-2.5 py-1 bg-red-600 text-white rounded text-xs font-bold cursor-pointer"
                           >
                             Papelera
                           </button>
                           <button
                             type="button"
                             onClick={() => eliminarMatrizDefinitivamente(matriz)}
-                            className="px-2.5 py-1 bg-amber-400 text-black rounded text-xs font-black cursor-pointer"
+                            className="px-2.5 py-1 bg-amber-400 text-black rounded text-xs font-bold cursor-pointer"
                           >
                             Definitivo
                           </button>
@@ -2207,13 +2207,13 @@ export default function ModuloStock({
       {/* MODAL CALENDARIO DE 30 DÍAS */}
       {modalCalendarioAbierto && (
         <div className="fixed inset-0 bg-black/85 flex items-center justify-center p-4 z-50 overflow-y-auto">
-          <div className="bg-[#111A10] border-2 border-[#66FF00] rounded-3xl p-6 max-w-2xl w-full space-y-4 max-h-[90vh] overflow-y-auto">
-            <div className="flex justify-between items-center border-b border-[#233820] pb-3">
+          <div className="bg-panel border border-edge rounded-2xl shadow-2xl shadow-black/50 p-6 max-w-2xl w-full space-y-4 max-h-[90vh] overflow-y-auto">
+            <div className="flex justify-between items-center border-b border-edge-soft pb-3">
               <div>
-                <h3 className="font-black text-[#66FF00] text-base flex items-center gap-2">
+                <h3 className="font-bold text-accent text-base flex items-center gap-2">
                   <Calendar className="w-5 h-5" /> Calendario de 30 Días de Matrices
                 </h3>
-                <p className="text-[11px] text-gray-400">
+                <p className="text-xs text-gray-400">
                   Toca un día para ver qué matrices vencen y renovar una por una.
                 </p>
               </div>
@@ -2239,26 +2239,26 @@ export default function ModuloStock({
                     onClick={() =>
                       setFiltroFechaCalendario(seleccionado ? "" : diaItem.fecha)
                     }
-                    className={`rounded-xl border p-2 text-left text-[11px] transition cursor-pointer ${
+                    className={`rounded-xl border p-2 text-left text-xs transition cursor-pointer ${
                       seleccionado
-                        ? "bg-[#172C14] border-2 border-[#66FF00]"
+                        ? "bg-accent/10 border border-accent/50"
                         : urgente
                         ? "bg-orange-950/35 border-orange-400/80"
                         : cant > 0
-                        ? "bg-[#0D180C] border-[#2E4C29]"
-                        : "bg-[#070B06] border-[#162414] opacity-70"
+                        ? "bg-well border-edge"
+                        : "bg-well border-raised opacity-70"
                     }`}
                   >
                     <div className="flex items-center justify-between">
-                      <span className="text-[10px] font-black text-gray-400">D{diaItem.diaNum}</span>
-                      <span className="font-mono font-bold text-white text-[10px]">
+                      <span className="text-[11px] font-bold text-gray-400">D{diaItem.diaNum}</span>
+                      <span className="font-mono font-bold text-white text-[11px]">
                         {formatearFechaDMA(diaItem.fecha).slice(0, 5)}
                       </span>
                     </div>
-                    <p className={`text-[10px] font-bold mt-0.5 ${cant > 0 ? "text-amber-300" : "text-gray-600"}`}>
+                    <p className={`text-[11px] font-bold mt-0.5 ${cant > 0 ? "text-amber-300" : "text-gray-600"}`}>
                       {cant > 0 ? `${cant} mat.` : "0 mat."}
                     </p>
-                    <p className={`text-[11px] font-black ${cant > 0 ? "text-[#66FF00]" : "text-gray-600"}`}>
+                    <p className={`text-xs font-bold ${cant > 0 ? "text-accent" : "text-gray-600"}`}>
                       Bs {diaItem.totalRenovar.toFixed(0)}
                     </p>
                   </button>
@@ -2267,15 +2267,15 @@ export default function ModuloStock({
             </div>
 
             {diaSeleccionadoCalendarioObj && (
-              <div className="bg-[#070B06] border border-[#66FF00]/50 rounded-2xl p-4 space-y-2.5 text-xs">
+              <div className="bg-well border border-accent/50 rounded-2xl p-4 space-y-2.5 text-xs">
                 <div className="flex items-center justify-between">
-                  <h4 className="font-black text-white">
+                  <h4 className="font-bold text-white">
                     Matrices del {formatearFechaDMA(diaSeleccionadoCalendarioObj.fecha)} (Total día: Bs {diaSeleccionadoCalendarioObj.totalRenovar.toFixed(2)})
                   </h4>
                   <button
                     type="button"
                     onClick={() => setFiltroFechaCalendario("")}
-                    className="text-[11px] text-gray-400 hover:text-white cursor-pointer"
+                    className="text-xs text-gray-400 hover:text-white cursor-pointer"
                   >
                     Cerrar día
                   </button>
@@ -2290,23 +2290,23 @@ export default function ModuloStock({
                     {diaSeleccionadoCalendarioObj.matrices.map((m) => (
                       <div
                         key={m.id}
-                        className="bg-[#111A10] border border-[#1E331A] rounded-xl p-2.5 flex flex-wrap justify-between items-center gap-2"
+                        className="bg-panel border border-edge-soft rounded-xl p-2.5 flex flex-wrap justify-between items-center gap-2"
                       >
                         <div className="min-w-0">
-                          <span className="px-2 py-0.5 rounded bg-[#66FF00]/20 text-[#66FF00] font-bold text-[10px]">
+                          <span className="px-2 py-0.5 rounded bg-accent/20 text-accent font-bold text-[11px]">
                             {m.plataforma}
                           </span>
                           <p className="font-mono font-bold text-white mt-0.5 truncate">{m.correo}</p>
                         </div>
 
                         <div className="flex items-center gap-2">
-                          <span className="font-black text-orange-300">
+                          <span className="font-bold text-orange-300">
                             Bs {Number(m.costo_total || 0).toFixed(2)}
                           </span>
                           <button
                             type="button"
                             onClick={() => renovarUnaMatrizDesdeCalendario(m)}
-                            className="px-3 py-1.5 bg-[#66FF00] hover:bg-[#52cc00] text-black font-black rounded-xl text-[11px] cursor-pointer"
+                            className="px-3 py-1.5 bg-accent hover:bg-accent-strong text-black font-bold rounded-xl text-xs cursor-pointer"
                           >
                             Renovar esta
                           </button>
@@ -2324,13 +2324,13 @@ export default function ModuloStock({
       {/* MODAL HISTORIAL DE RENOVACIONES */}
       {modalHistorialRenovGeneral && (
         <div className="fixed inset-0 bg-black/85 flex items-center justify-center p-4 z-50 overflow-y-auto">
-          <div className="bg-[#111A10] border-2 border-cyan-400 rounded-3xl p-6 max-w-2xl w-full space-y-4 max-h-[90vh] overflow-y-auto">
-            <div className="flex justify-between items-center border-b border-[#233820] pb-3">
+          <div className="bg-panel border border-cyan-400 rounded-2xl p-6 max-w-2xl w-full space-y-4 max-h-[90vh] overflow-y-auto">
+            <div className="flex justify-between items-center border-b border-edge-soft pb-3">
               <div>
-                <h3 className="font-black text-cyan-300 text-base flex items-center gap-2">
+                <h3 className="font-bold text-cyan-300 text-base flex items-center gap-2">
                   <RefreshCw className="w-5 h-5" /> Historial de Renovaciones de Matrices
                 </h3>
-                <p className="text-[11px] text-gray-400">
+                <p className="text-xs text-gray-400">
                   Consulta qué correos renovaste, cuál era su fecha de vencimiento anterior y anula cualquier renovación hecha por error.
                 </p>
               </div>
@@ -2347,10 +2347,10 @@ export default function ModuloStock({
               <button
                 type="button"
                 onClick={() => setFiltroSoloHoyHistRenov(true)}
-                className={`px-3.5 py-1.5 rounded-xl text-xs font-extrabold border cursor-pointer ${
+                className={`px-3.5 py-1.5 rounded-xl text-xs font-semibold border cursor-pointer ${
                   filtroSoloHoyHistRenov
                     ? "bg-cyan-400 text-black border-cyan-300"
-                    : "bg-[#070B06] text-gray-300 border-[#2A4226]"
+                    : "bg-well text-gray-300 border-edge"
                 }`}
               >
                 Renovadas Hoy ({renovacionesHoyCount})
@@ -2358,10 +2358,10 @@ export default function ModuloStock({
               <button
                 type="button"
                 onClick={() => setFiltroSoloHoyHistRenov(false)}
-                className={`px-3.5 py-1.5 rounded-xl text-xs font-extrabold border cursor-pointer ${
+                className={`px-3.5 py-1.5 rounded-xl text-xs font-semibold border cursor-pointer ${
                   !filtroSoloHoyHistRenov
                     ? "bg-cyan-400 text-black border-cyan-300"
-                    : "bg-[#070B06] text-gray-300 border-[#2A4226]"
+                    : "bg-well text-gray-300 border-edge"
                 }`}
               >
                 Todas ({historialRenovacionesMatrices.length})
@@ -2380,31 +2380,31 @@ export default function ModuloStock({
                     className={`p-3.5 rounded-2xl border flex flex-wrap justify-between items-center gap-3 ${
                       item.anulada
                         ? "bg-gray-900/60 border-gray-700 opacity-60"
-                        : "bg-[#070B06] border-cyan-500/40"
+                        : "bg-well border-cyan-500/40"
                     }`}
                   >
                     <div className="space-y-1 min-w-0">
                       <div className="flex flex-wrap items-center gap-1.5">
-                        <span className="px-2 py-0.5 rounded bg-[#66FF00]/20 text-[#66FF00] font-bold text-[10px]">
+                        <span className="px-2 py-0.5 rounded bg-accent/20 text-accent font-bold text-[11px]">
                           {item.plataforma}
                         </span>
-                        <span className="text-gray-400 font-mono text-[11px]">
+                        <span className="text-gray-400 font-mono text-xs">
                           Renovado: {formatearFechaDMA(item.fechaRenovacion)} {item.hora ? `(${item.hora})` : ""}
                         </span>
                         {item.anulada && (
-                          <span className="px-2 py-0.5 rounded bg-red-950 text-red-300 font-bold text-[10px]">
+                          <span className="px-2 py-0.5 rounded bg-red-950 text-red-300 font-bold text-[11px]">
                             Anulada
                           </span>
                         )}
                       </div>
 
-                      <p className="font-mono font-black text-white text-sm break-all">
+                      <p className="font-mono font-bold text-white text-sm break-all">
                         {item.correo}
                       </p>
 
-                      <p className="text-[11px] text-gray-300">
+                      <p className="text-xs text-gray-300">
                         Vencía antes: <b className="text-amber-300">{formatearFechaDMA(item.fechaAnterior)}</b> 👉{" "}
-                        Nueva fecha: <b className="text-[#66FF00]">{formatearFechaDMA(item.nuevaCorte)}</b> ·{" "}
+                        Nueva fecha: <b className="text-accent">{formatearFechaDMA(item.nuevaCorte)}</b> ·{" "}
                         Costo: <b className="text-orange-300">Bs {Number(item.costo || 0).toFixed(2)}</b>
                       </p>
                     </div>
@@ -2413,7 +2413,7 @@ export default function ModuloStock({
                       <button
                         type="button"
                         onClick={() => anularRenovacionDesdeHistorial(item)}
-                        className="px-3.5 py-2 bg-amber-400 hover:bg-amber-300 text-black font-black rounded-xl text-xs shrink-0 cursor-pointer"
+                        className="px-3.5 py-2 bg-amber-400 hover:bg-amber-300 text-black font-bold rounded-xl text-xs shrink-0 cursor-pointer"
                       >
                         ↩️ Anular Renovación
                       </button>
@@ -2431,10 +2431,10 @@ export default function ModuloStock({
         <div className="fixed inset-0 bg-black/85 flex items-center justify-center p-4 z-50 overflow-y-auto">
           <form
             onSubmit={confirmarRevenderPerfilSeleccionado}
-            className="bg-[#111A10] border-2 border-purple-500 rounded-3xl p-6 max-w-md w-full space-y-3.5"
+            className="bg-panel border border-purple-500 rounded-2xl p-6 max-w-md w-full space-y-3.5"
           >
-            <div className="flex justify-between items-center border-b border-[#233820] pb-2">
-              <h3 className="font-black text-purple-300 text-base flex items-center gap-2">
+            <div className="flex justify-between items-center border-b border-edge-soft pb-2">
+              <h3 className="font-bold text-purple-300 text-base flex items-center gap-2">
                 <Share2 className="w-5 h-5" /> Revender Perfil
               </h3>
               <button type="button" onClick={() => setModalRevenderAbierto(false)} className="text-gray-400">
@@ -2443,7 +2443,7 @@ export default function ModuloStock({
             </div>
 
             <div>
-              <label className="text-xs text-[#66FF00] font-bold">
+              <label className="text-xs text-accent font-bold">
                 1. Selecciona Matriz (Más cercana al vencimiento del cliente primero)
               </label>
               <select
@@ -2454,7 +2454,7 @@ export default function ModuloStock({
                   const matObj = matrices.find((x) => x.id === mId);
                   setPerfilRevenderSelId(matObj?.perfiles_matriz?.[0]?.id || "");
                 }}
-                className="w-full mt-1 bg-[#070B06] border border-[#66FF00] rounded-xl p-2 text-xs text-white font-bold"
+                className="w-full mt-1 bg-well border border-edge focus:border-accent/60 outline-none rounded-xl p-2 text-xs text-white font-bold"
               >
                 {matricesOrdenadasPorCercaniaCliente.map((m) => {
                   const fechaRefCli =
@@ -2480,7 +2480,7 @@ export default function ModuloStock({
               </select>
 
               {matrizRevenderActiva && (
-                <p className="text-[11px] text-cyan-300 font-bold mt-1">
+                <p className="text-xs text-cyan-300 font-bold mt-1">
                   {(() => {
                     const fechaRefCli =
                       extraerFechaLocalISO(subAnteriorEnPerfilRevender?.fecha_corte) ||
@@ -2508,7 +2508,7 @@ export default function ModuloStock({
               <select
                 value={perfilRevenderSelId}
                 onChange={(e) => setPerfilRevenderSelId(e.target.value)}
-                className="w-full mt-1 bg-[#070B06] border border-amber-400 rounded-xl p-2 text-xs text-white font-bold"
+                className="w-full mt-1 bg-well border border-amber-400 rounded-xl p-2 text-xs text-white font-bold"
               >
                 {(matrizRevenderActiva?.perfiles_matriz || [])
                   .sort((a, b) => a.numero_slot - b.numero_slot)
@@ -2527,7 +2527,7 @@ export default function ModuloStock({
                   })}
               </select>
               {subAnteriorEnPerfilRevender && (
-                <p className="text-[11px] text-amber-300 font-bold mt-1">
+                <p className="text-xs text-amber-300 font-bold mt-1">
                   📅 Fecha del cliente (se conserva sin modificar):{" "}
                   <b>{formatearFechaDMA(subAnteriorEnPerfilRevender.fecha_corte)}</b>
                 </p>
@@ -2541,7 +2541,7 @@ export default function ModuloStock({
                   type="text"
                   value={clienteNuevoRevender}
                   onChange={(e) => setClienteNuevoRevender(e.target.value)}
-                  className="w-full mt-1 bg-[#070B06] border border-[#2A4226] rounded-xl p-2 text-xs text-white"
+                  className="w-full mt-1 bg-well border border-edge rounded-xl p-2 text-xs text-white"
                 />
               </div>
               <div>
@@ -2550,17 +2550,17 @@ export default function ModuloStock({
                   type="text"
                   value={telNuevoRevender}
                   onChange={(e) => setTelNuevoRevender(e.target.value)}
-                  className="w-full mt-1 bg-[#070B06] border border-[#2A4226] rounded-xl p-2 text-xs text-white"
+                  className="w-full mt-1 bg-well border border-edge rounded-xl p-2 text-xs text-white"
                 />
               </div>
               <div className="sm:col-span-2">
-                <label className="text-xs text-[#66FF00] font-bold">Precio Venta (Bs)</label>
+                <label className="text-xs text-accent font-bold">Precio Venta (Bs)</label>
                 <input
                   type="number"
                   step="0.01"
                   value={precioRevenderInput}
                   onChange={(e) => setPrecioRevenderInput(e.target.value)}
-                  className="w-full mt-1 bg-[#070B06] border border-[#66FF00] rounded-xl p-2 text-xs text-white font-bold"
+                  className="w-full mt-1 bg-well border border-edge focus:border-accent/60 outline-none rounded-xl p-2 text-xs text-white font-bold"
                 />
               </div>
             </div>
@@ -2569,7 +2569,7 @@ export default function ModuloStock({
               <button type="button" onClick={() => setModalRevenderAbierto(false)} className="flex-1 py-2.5 bg-gray-800 rounded-xl text-xs font-bold">
                 Cancelar
               </button>
-              <button type="submit" disabled={guardandoRevender} className="flex-1 py-2.5 bg-[#66FF00] text-black rounded-xl text-xs font-black cursor-pointer">
+              <button type="submit" disabled={guardandoRevender} className="flex-1 py-2.5 bg-accent text-black rounded-xl text-xs font-bold cursor-pointer">
                 {guardandoRevender ? "Revendiendo..." : "Confirmar Reventa"}
               </button>
             </div>
@@ -2582,10 +2582,10 @@ export default function ModuloStock({
         <div className="fixed inset-0 bg-black/85 flex items-center justify-center p-4 z-50 overflow-y-auto">
           <form
             onSubmit={confirmarVentaDesdeMatriz}
-            className="bg-[#111A10] border-2 border-[#66FF00] rounded-3xl p-6 max-w-md w-full space-y-3.5"
+            className="bg-panel border border-edge rounded-2xl shadow-2xl shadow-black/50 p-6 max-w-md w-full space-y-3.5"
           >
-            <div className="flex justify-between items-center border-b border-[#233820] pb-2">
-              <h3 className="font-black text-[#66FF00] text-base">
+            <div className="flex justify-between items-center border-b border-edge-soft pb-2">
+              <h3 className="font-bold text-accent text-base">
                 Vender {ventaMatrizModal.plataforma}
               </h3>
               <button type="button" onClick={() => setVentaMatrizModal(null)} className="text-gray-400">
@@ -2600,7 +2600,7 @@ export default function ModuloStock({
                   type="text"
                   value={clienteVentaMat}
                   onChange={(e) => setClienteVentaMat(e.target.value)}
-                  className="w-full mt-1 bg-[#070B06] border border-[#2A4226] rounded-xl p-2 text-xs text-white"
+                  className="w-full mt-1 bg-well border border-edge rounded-xl p-2 text-xs text-white"
                 />
               </div>
               <div>
@@ -2609,31 +2609,31 @@ export default function ModuloStock({
                   type="text"
                   value={telVentaMat}
                   onChange={(e) => setTelVentaMat(e.target.value)}
-                  className="w-full mt-1 bg-[#070B06] border border-[#2A4226] rounded-xl p-2 text-xs text-white"
+                  className="w-full mt-1 bg-well border border-edge rounded-xl p-2 text-xs text-white"
                 />
               </div>
             </div>
 
             {String(ventaMatrizModal.plataforma || "").toLowerCase().includes("spotify") && (
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 bg-[#070B06] p-3 rounded-2xl border border-cyan-500/40">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 bg-well p-3 rounded-2xl border border-cyan-500/40">
                 <div>
-                  <label className="text-[11px] text-cyan-300 font-bold">Correo del Cliente Spotify *</label>
+                  <label className="text-xs text-cyan-300 font-bold">Correo del Cliente Spotify *</label>
                   <input
                     type="text"
                     placeholder="cliente@gmail.com"
                     value={correoCliSpotifyMat}
                     onChange={(e) => setCorreoCliSpotifyMat(e.target.value)}
-                    className="w-full mt-1 bg-[#111A10] border border-cyan-500/60 rounded-lg p-2 text-xs text-white"
+                    className="w-full mt-1 bg-panel border border-cyan-500/60 rounded-lg p-2 text-xs text-white"
                   />
                 </div>
                 <div>
-                  <label className="text-[11px] text-[#66FF00] font-bold">Nombre Perfil Spotify</label>
+                  <label className="text-xs text-accent font-bold">Nombre Perfil Spotify</label>
                   <input
                     type="text"
                     placeholder="Ej: Perfil 1 o Nombre"
                     value={perfilSpotifyMat}
                     onChange={(e) => setPerfilSpotifyMat(e.target.value)}
-                    className="w-full mt-1 bg-[#111A10] border border-[#66FF00] rounded-lg p-2 text-xs text-white"
+                    className="w-full mt-1 bg-panel border border-edge focus:border-accent/60 outline-none rounded-lg p-2 text-xs text-white"
                   />
                 </div>
               </div>
@@ -2641,13 +2641,13 @@ export default function ModuloStock({
 
             <div className="grid grid-cols-2 gap-2.5">
               <div>
-                <label className="text-xs text-[#66FF00] font-bold">Precio Venta (Bs) *</label>
+                <label className="text-xs text-accent font-bold">Precio Venta (Bs) *</label>
                 <input
                   type="number"
                   step="0.01"
                   value={precioVentaMat}
                   onChange={(e) => setPrecioVentaMat(e.target.value)}
-                  className="w-full mt-1 bg-[#070B06] border border-[#66FF00] rounded-xl p-2 text-xs text-white font-bold"
+                  className="w-full mt-1 bg-well border border-edge focus:border-accent/60 outline-none rounded-xl p-2 text-xs text-white font-bold"
                 />
               </div>
               <div>
@@ -2657,7 +2657,7 @@ export default function ModuloStock({
                   min="1"
                   value={diasVentaMat}
                   onChange={(e) => setDiasVentaMat(e.target.value)}
-                  className="w-full mt-1 bg-[#070B06] border border-[#2A4226] rounded-xl p-2 text-xs text-white font-bold"
+                  className="w-full mt-1 bg-well border border-edge rounded-xl p-2 text-xs text-white font-bold"
                 />
               </div>
             </div>
@@ -2666,7 +2666,7 @@ export default function ModuloStock({
               <button type="button" onClick={() => setVentaMatrizModal(null)} className="flex-1 py-2.5 bg-gray-800 rounded-xl text-xs font-bold">
                 Cancelar
               </button>
-              <button type="submit" disabled={guardandoVentaMat} className="flex-1 py-2.5 bg-[#66FF00] text-black rounded-xl text-xs font-black cursor-pointer">
+              <button type="submit" disabled={guardandoVentaMat} className="flex-1 py-2.5 bg-accent text-black rounded-xl text-xs font-bold cursor-pointer">
                 {guardandoVentaMat ? "Vendiendo..." : "Confirmar y Generar Mensaje"}
               </button>
             </div>
@@ -2677,13 +2677,13 @@ export default function ModuloStock({
       {/* MODAL EMERGENTE DE OPCIONES AL TOCAR LOS 3 PUNTITOS (⋮) */}
       {matrizMenuModal && infoMenuMatriz && (
         <div className="fixed inset-0 bg-black/80 flex items-center justify-center p-4 z-50">
-          <div className="bg-[#111A10] border-2 border-[#66FF00] rounded-3xl p-5 max-w-sm w-full space-y-2 text-xs">
-            <div className="flex justify-between items-center border-b border-[#233820] pb-2.5 mb-1">
+          <div className="bg-panel border border-edge rounded-2xl shadow-2xl shadow-black/50 p-5 max-w-sm w-full space-y-2 text-xs">
+            <div className="flex justify-between items-center border-b border-edge-soft pb-2.5 mb-1">
               <div className="min-w-0">
-                <h3 className="font-black text-[#66FF00] text-sm truncate">
+                <h3 className="font-bold text-accent text-sm truncate">
                   {matrizMenuModal.plataforma}
                 </h3>
-                <p className="text-[11px] text-gray-400 font-mono truncate">
+                <p className="text-xs text-gray-400 font-mono truncate">
                   {recortarLinkVisual(matrizMenuModal.correo)}
                 </p>
               </div>
@@ -2705,7 +2705,7 @@ export default function ModuloStock({
                 setDiasRenovarMatriz(30);
                 setCostoRenovarMatriz(String(target.costo_total || ""));
               }}
-              className="w-full px-3.5 py-2.5 rounded-xl bg-[#070B06] hover:bg-[#162914] text-left font-black text-[#66FF00] flex items-center gap-2 cursor-pointer"
+              className="w-full px-3.5 py-2.5 rounded-xl bg-well hover:bg-raised text-left font-bold text-accent flex items-center gap-2 cursor-pointer"
             >
               <RefreshCw className="w-4 h-4" /> 🔄 Renovar Matriz (+30d)
             </button>
@@ -2717,7 +2717,7 @@ export default function ModuloStock({
                 setMatrizMenuModal(null);
                 liberarPorVencerHoyO1Dia(target);
               }}
-              className="w-full px-3.5 py-2.5 rounded-xl bg-[#070B06] hover:bg-[#162914] text-left font-bold text-purple-300 flex items-center gap-2 cursor-pointer"
+              className="w-full px-3.5 py-2.5 rounded-xl bg-well hover:bg-raised text-left font-bold text-purple-300 flex items-center gap-2 cursor-pointer"
             >
               <Sparkles className="w-4 h-4" /> ✨ Liberar Hoy / 1 Día ({infoMenuMatriz.cantPorLiberar01d})
             </button>
@@ -2730,7 +2730,7 @@ export default function ModuloStock({
                   setMatrizMenuModal(null);
                   revocarPerfilesVencidosDeMatriz(target);
                 }}
-                className="w-full px-3.5 py-2.5 rounded-xl bg-[#070B06] hover:bg-red-950/60 text-left font-bold text-red-300 flex items-center gap-2 cursor-pointer"
+                className="w-full px-3.5 py-2.5 rounded-xl bg-well hover:bg-red-950/60 text-left font-bold text-red-300 flex items-center gap-2 cursor-pointer"
               >
                 <UserX className="w-4 h-4" /> 🚫 Revocar Vencidos ({infoMenuMatriz.cantVencidosParaRevocar})
               </button>
@@ -2748,7 +2748,7 @@ export default function ModuloStock({
                   setNuevaPassMatrizReemp(target.password);
                   setTextoCrudoMatrizReemp("");
                 }}
-                className="w-full px-3.5 py-2.5 rounded-xl bg-[#070B06] hover:bg-cyan-950/60 text-left font-bold text-cyan-300 flex items-center gap-2 cursor-pointer"
+                className="w-full px-3.5 py-2.5 rounded-xl bg-well hover:bg-cyan-950/60 text-left font-bold text-cyan-300 flex items-center gap-2 cursor-pointer"
               >
                 <ShieldCheck className="w-4 h-4" /> 🛠️ Dar Soporte / Nueva Cuenta
               </button>
@@ -2774,7 +2774,7 @@ export default function ModuloStock({
                   setNuevaPassMatrizReemp(target.password);
                   setTextoCrudoMatrizReemp("");
                 }}
-                className="w-full px-3.5 py-2.5 rounded-xl bg-[#070B06] hover:bg-amber-950/60 text-left font-black text-amber-300 flex items-center gap-2 cursor-pointer"
+                className="w-full px-3.5 py-2.5 rounded-xl bg-well hover:bg-amber-950/60 text-left font-bold text-amber-300 flex items-center gap-2 cursor-pointer"
               >
                 <RefreshCcw className="w-4 h-4" /> 🔄 Dar Reemplazo Matriz
               </button>
@@ -2788,7 +2788,7 @@ export default function ModuloStock({
                 setMatrizCambioPass(target);
                 setNuevaPass(target.password || "");
               }}
-              className="w-full px-3.5 py-2.5 rounded-xl bg-[#070B06] hover:bg-[#162914] text-left font-bold text-white flex items-center gap-2 cursor-pointer"
+              className="w-full px-3.5 py-2.5 rounded-xl bg-well hover:bg-raised text-left font-bold text-white flex items-center gap-2 cursor-pointer"
             >
               <KeyRound className="w-4 h-4 text-purple-400" /> 🔑 Cambiar Contraseña
             </button>
@@ -2800,7 +2800,7 @@ export default function ModuloStock({
                 setMatrizMenuModal(null);
                 setMatrizHistorialModal(target);
               }}
-              className="w-full px-3.5 py-2.5 rounded-xl bg-[#070B06] hover:bg-[#162914] text-left font-bold text-gray-200 flex items-center gap-2 cursor-pointer"
+              className="w-full px-3.5 py-2.5 rounded-xl bg-well hover:bg-raised text-left font-bold text-gray-200 flex items-center gap-2 cursor-pointer"
             >
               <History className="w-4 h-4 text-cyan-300" /> 📜 Historial de la Matriz ({(revocadosLocalesMatriz[matrizMenuModal.id] || []).length})
             </button>
@@ -2812,7 +2812,7 @@ export default function ModuloStock({
                 setMatrizMenuModal(null);
                 agregarPerfilExtraAMatriz(target);
               }}
-              className="w-full px-3.5 py-2.5 rounded-xl bg-[#070B06] hover:bg-[#162914] text-left font-bold text-[#66FF00] flex items-center gap-2 cursor-pointer"
+              className="w-full px-3.5 py-2.5 rounded-xl bg-well hover:bg-raised text-left font-bold text-accent flex items-center gap-2 cursor-pointer"
             >
               <PlusCircle className="w-4 h-4" /> + Agregar Perfil
             </button>
@@ -2825,7 +2825,7 @@ export default function ModuloStock({
                 setMatrizNotasModal(target);
                 setTextoNotasEditModal(target.notas || "");
               }}
-              className="w-full px-3.5 py-2.5 rounded-xl bg-[#070B06] hover:bg-[#162914] text-left font-bold text-cyan-300 flex items-center gap-2 cursor-pointer"
+              className="w-full px-3.5 py-2.5 rounded-xl bg-well hover:bg-raised text-left font-bold text-cyan-300 flex items-center gap-2 cursor-pointer"
             >
               <FileText className="w-4 h-4" /> 📝 Notas / 2FA
             </button>
@@ -2837,7 +2837,7 @@ export default function ModuloStock({
                 setMatrizMenuModal(null);
                 setMatrizEditar(target);
               }}
-              className="w-full px-3.5 py-2.5 rounded-xl bg-[#070B06] hover:bg-[#162914] text-left font-bold text-gray-200 flex items-center gap-2 cursor-pointer"
+              className="w-full px-3.5 py-2.5 rounded-xl bg-well hover:bg-raised text-left font-bold text-gray-200 flex items-center gap-2 cursor-pointer"
             >
               <Edit3 className="w-4 h-4" /> ✏️ Editar Matriz / Proveedor
             </button>
@@ -2849,7 +2849,7 @@ export default function ModuloStock({
                 setMatrizMenuModal(null);
                 marcarMatrizCaida(target);
               }}
-              className="w-full px-3.5 py-2.5 rounded-xl bg-[#070B06] hover:bg-red-950/60 text-left font-bold text-red-300 flex items-center gap-2 cursor-pointer"
+              className="w-full px-3.5 py-2.5 rounded-xl bg-well hover:bg-red-950/60 text-left font-bold text-red-300 flex items-center gap-2 cursor-pointer"
             >
               <AlertTriangle className="w-4 h-4" />{" "}
               {matrizMenuModal.estado === "Caida" ? "Quitar Caída" : "Marcar Caída"}
@@ -2862,7 +2862,7 @@ export default function ModuloStock({
                 setMatrizMenuModal(null);
                 setConfirmarEliminarMatrizId(target.id);
               }}
-              className="w-full px-3.5 py-2.5 rounded-xl bg-[#070B06] hover:bg-red-950/80 text-left font-bold text-red-400 flex items-center gap-2 cursor-pointer border-t border-[#1E331A]"
+              className="w-full px-3.5 py-2.5 rounded-xl bg-well hover:bg-red-950/80 text-left font-bold text-red-400 flex items-center gap-2 cursor-pointer border-t border-edge-soft"
             >
               <Trash2 className="w-4 h-4" /> 🗑️ Eliminar Matriz
             </button>
@@ -2875,10 +2875,10 @@ export default function ModuloStock({
         <div className="fixed inset-0 bg-black/85 flex items-center justify-center p-4 z-50">
           <form
             onSubmit={ejecutarReemplazoMatrizCompleta}
-            className="bg-[#111A10] border-2 border-amber-400 rounded-3xl p-6 max-w-md w-full space-y-4"
+            className="bg-panel border border-amber-400 rounded-2xl p-6 max-w-md w-full space-y-4"
           >
             <div className="flex justify-between items-center">
-              <h3 className="font-black text-amber-400 text-base">
+              <h3 className="font-bold text-amber-400 text-base">
                 🔄 Reemplazar Matriz {matrizReemplazarCompleta.plataforma}
               </h3>
               <button type="button" onClick={() => setMatrizReemplazarCompleta(null)} className="text-gray-400">
@@ -2890,10 +2890,10 @@ export default function ModuloStock({
               <button
                 type="button"
                 onClick={() => setTipoReempMatriz("nueva")}
-                className={`py-2 rounded-xl text-xs font-black border cursor-pointer ${
+                className={`py-2 rounded-xl text-xs font-bold border cursor-pointer ${
                   tipoReempMatriz === "nueva"
                     ? "bg-amber-400 text-black border-amber-300"
-                    : "bg-[#070B06] text-gray-300 border-[#2A4226]"
+                    : "bg-well text-gray-300 border-edge"
                 }`}
               >
                 Cuenta Nueva
@@ -2901,10 +2901,10 @@ export default function ModuloStock({
               <button
                 type="button"
                 onClick={() => setTipoReempMatriz("revendida")}
-                className={`py-2 rounded-xl text-xs font-black border cursor-pointer ${
+                className={`py-2 rounded-xl text-xs font-bold border cursor-pointer ${
                   tipoReempMatriz === "revendida"
                     ? "bg-purple-500 text-white border-purple-300"
-                    : "bg-[#070B06] text-gray-300 border-[#2A4226]"
+                    : "bg-well text-gray-300 border-edge"
                 }`}
               >
                 Revendida
@@ -2919,7 +2919,7 @@ export default function ModuloStock({
                 <select
                   value={matrizRevendidaOrigenId}
                   onChange={(e) => setMatrizRevendidaOrigenId(e.target.value)}
-                  className="w-full bg-[#070B06] border border-purple-400 rounded-xl p-2.5 text-xs text-white font-bold"
+                  className="w-full bg-well border border-purple-400 rounded-xl p-2.5 text-xs text-white font-bold"
                 >
                   <option value="">-- Seleccionar Matriz Revendida --</option>
                   {matrices
@@ -2949,21 +2949,21 @@ export default function ModuloStock({
                     if (ext.correo) setNuevoCorreoMatrizReemp(ext.correo);
                     if (ext.password) setNuevaPassMatrizReemp(ext.password);
                   }}
-                  className="w-full bg-[#070B06] border border-[#233820] rounded-xl p-2 text-xs text-white"
+                  className="w-full bg-well border border-edge-soft rounded-xl p-2 text-xs text-white"
                 />
                 <input
                   type="text"
                   placeholder="Nuevo Correo de la Matriz *"
                   value={nuevoCorreoMatrizReemp}
                   onChange={(e) => setNuevoCorreoMatrizReemp(e.target.value)}
-                  className="w-full bg-[#070B06] border border-amber-400 rounded-xl p-2.5 text-xs text-white"
+                  className="w-full bg-well border border-amber-400 rounded-xl p-2.5 text-xs text-white"
                 />
                 <input
                   type="text"
                   placeholder="Nueva Contraseña *"
                   value={nuevaPassMatrizReemp}
                   onChange={(e) => setNuevaPassMatrizReemp(e.target.value)}
-                  className="w-full bg-[#070B06] border border-amber-400 rounded-xl p-2.5 text-xs text-white"
+                  className="w-full bg-well border border-amber-400 rounded-xl p-2.5 text-xs text-white"
                 />
               </>
             )}
@@ -2972,7 +2972,7 @@ export default function ModuloStock({
               <button type="button" onClick={() => setMatrizReemplazarCompleta(null)} className="flex-1 py-2.5 bg-gray-800 rounded-xl text-xs font-bold">
                 Cancelar
               </button>
-              <button type="submit" className="flex-1 py-2.5 bg-amber-400 text-black rounded-xl text-xs font-black cursor-pointer">
+              <button type="submit" className="flex-1 py-2.5 bg-amber-400 text-black rounded-xl text-xs font-bold cursor-pointer">
                 Confirmar Reemplazo
               </button>
             </div>
@@ -2983,26 +2983,26 @@ export default function ModuloStock({
       {/* MODAL PERSONITA (INCLUYE OPCIÓN REVENDIDA EN REEMPLAZO POR CAÍDA) */}
       {perfilModal && (
         <div className="fixed inset-0 bg-black/85 flex items-center justify-center p-4 z-50 overflow-y-auto">
-          <div className="bg-[#111A10] border-2 border-[#66FF00] rounded-3xl p-6 max-w-md w-full space-y-4">
-            <div className="flex justify-between items-center border-b border-[#233820] pb-3">
+          <div className="bg-panel border border-edge rounded-2xl shadow-2xl shadow-black/50 p-6 max-w-md w-full space-y-4">
+            <div className="flex justify-between items-center border-b border-edge-soft pb-3">
               <div>
-                <h3 className="font-black text-[#66FF00] text-base">
+                <h3 className="font-bold text-accent text-base">
                   {perfilModal.matriz.plataforma} — {perfilModal.perfil.nombre_perfil}
                 </h3>
-                <p className="text-[11px] text-gray-400">{recortarLinkVisual(perfilModal.matriz.correo)}</p>
+                <p className="text-xs text-gray-400">{recortarLinkVisual(perfilModal.matriz.correo)}</p>
               </div>
               <button onClick={() => setPerfilModal(null)} className="text-gray-400">
                 <X className="w-5 h-5" />
               </button>
             </div>
 
-            <div className="bg-[#070B06] border border-[#233820] rounded-2xl p-3.5 space-y-2">
+            <div className="bg-well border border-edge-soft rounded-2xl p-3.5 space-y-2">
               {perfilModal.subOcupante ? (
                 <>
-                  <p className="text-sm font-black text-white">
+                  <p className="text-sm font-bold text-white">
                     {perfilModal.subOcupante.nombre_cliente}
                   </p>
-                  <p className="text-xs text-[#66FF00] font-mono">
+                  <p className="text-xs text-accent font-mono">
                     📞 {perfilModal.subOcupante.telefono_cliente} · Vence: {formatearFechaDMA(perfilModal.subOcupante.fecha_corte)}
                   </p>
                   {calcularDiasRestantes(perfilModal.subOcupante.fecha_corte) <= 1 && (
@@ -3015,7 +3015,7 @@ export default function ModuloStock({
                           perfilModal.subOcupante
                         )
                       }
-                      className="w-full py-2 bg-rose-600 hover:bg-rose-500 text-white font-black rounded-xl text-xs cursor-pointer"
+                      className="w-full py-2 bg-rose-600 hover:bg-rose-500 text-white font-bold rounded-xl text-xs cursor-pointer"
                     >
                       No renueva / Liberar cupo
                     </button>
@@ -3027,27 +3027,27 @@ export default function ModuloStock({
                     <button
                       type="button"
                       onClick={() => setModoReemplazoEnPersonita(!modoReemplazoEnPersonita)}
-                      className="w-full py-2 bg-amber-400 hover:bg-amber-300 text-black font-black rounded-xl text-xs flex items-center justify-center gap-1.5 cursor-pointer"
+                      className="w-full py-2 bg-amber-400 hover:bg-amber-300 text-black font-bold rounded-xl text-xs flex items-center justify-center gap-1.5 cursor-pointer"
                     >
                       <RefreshCcw className="w-4 h-4" /> 🔄 Dar Reemplazo a este Cliente
                     </button>
                   )}
                 </>
               ) : (
-                <p className="text-xs text-[#66FF00] font-semibold">● Perfil libre</p>
+                <p className="text-xs text-accent font-semibold">● Perfil libre</p>
               )}
             </div>
 
             {modoReemplazoEnPersonita && perfilModal.subOcupante ? (
-              <div className="bg-[#0B120A] border-2 border-amber-400 rounded-2xl p-3.5 space-y-3">
+              <div className="bg-well border border-amber-400 rounded-2xl p-3.5 space-y-3">
                 <div className="grid grid-cols-3 gap-1.5">
                   <button
                     type="button"
                     onClick={() => setOrigenReempPersonita("stock")}
-                    className={`py-2 px-1 rounded-xl text-[11px] font-extrabold border cursor-pointer ${
+                    className={`py-2 px-1 rounded-xl text-xs font-semibold border cursor-pointer ${
                       origenReempPersonita === "stock"
-                        ? "bg-[#66FF00] text-black border-[#66FF00]"
-                        : "bg-[#070B06] text-gray-300 border-[#2A4226]"
+                        ? "bg-accent text-black border-accent"
+                        : "bg-well text-gray-300 border-edge"
                     }`}
                   >
                     Otra Matriz
@@ -3055,10 +3055,10 @@ export default function ModuloStock({
                   <button
                     type="button"
                     onClick={() => setOrigenReempPersonita("revendida")}
-                    className={`py-2 px-1 rounded-xl text-[11px] font-extrabold border cursor-pointer ${
+                    className={`py-2 px-1 rounded-xl text-xs font-semibold border cursor-pointer ${
                       origenReempPersonita === "revendida"
                         ? "bg-purple-500 text-white border-purple-300"
-                        : "bg-[#070B06] text-gray-300 border-[#2A4226]"
+                        : "bg-well text-gray-300 border-edge"
                     }`}
                   >
                     Revendida
@@ -3066,10 +3066,10 @@ export default function ModuloStock({
                   <button
                     type="button"
                     onClick={() => setOrigenReempPersonita("proveedor")}
-                    className={`py-2 px-1 rounded-xl text-[11px] font-extrabold border cursor-pointer ${
+                    className={`py-2 px-1 rounded-xl text-xs font-semibold border cursor-pointer ${
                       origenReempPersonita === "proveedor"
                         ? "bg-amber-400 text-black border-amber-400"
-                        : "bg-[#070B06] text-gray-300 border-[#2A4226]"
+                        : "bg-well text-gray-300 border-edge"
                     }`}
                   >
                     Proveedor
@@ -3080,7 +3080,7 @@ export default function ModuloStock({
                   <select
                     value={matrizDestinoReempId}
                     onChange={(e) => setMatrizDestinoReempId(e.target.value)}
-                    className="w-full bg-[#070B06] border border-[#66FF00] rounded-xl p-2 text-xs text-white"
+                    className="w-full bg-well border border-edge focus:border-accent/60 outline-none rounded-xl p-2 text-xs text-white"
                   >
                     <option value="">-- Seleccionar Matriz con cupo libre --</option>
                     {matrices
@@ -3104,28 +3104,28 @@ export default function ModuloStock({
                       placeholder="Nuevo Correo *"
                       value={correoProvReempPersonita}
                       onChange={(e) => setCorreoProvReempPersonita(e.target.value)}
-                      className="bg-[#070B06] border border-amber-400 rounded-lg p-2 text-xs text-white"
+                      className="bg-well border border-amber-400 rounded-lg p-2 text-xs text-white"
                     />
                     <input
                       type="text"
                       placeholder="Nueva Clave"
                       value={passProvReempPersonita}
                       onChange={(e) => setPassProvReempPersonita(e.target.value)}
-                      className="bg-[#070B06] border border-amber-400 rounded-lg p-2 text-xs text-white"
+                      className="bg-well border border-amber-400 rounded-lg p-2 text-xs text-white"
                     />
                     <input
                       type="text"
                       placeholder="Perfil"
                       value={perfilProvReempPersonita}
                       onChange={(e) => setPerfilProvReempPersonita(e.target.value)}
-                      className="bg-[#070B06] border border-[#2A4226] rounded-lg p-2 text-xs text-white"
+                      className="bg-well border border-edge rounded-lg p-2 text-xs text-white"
                     />
                     <input
                       type="text"
                       placeholder="PIN"
                       value={pinProvReempPersonita}
                       onChange={(e) => setPinProvReempPersonita(e.target.value)}
-                      className="bg-[#070B06] border border-[#2A4226] rounded-lg p-2 text-xs text-white"
+                      className="bg-well border border-edge rounded-lg p-2 text-xs text-white"
                     />
                   </div>
                 )}
@@ -3133,7 +3133,7 @@ export default function ModuloStock({
                 <button
                   type="button"
                   onClick={ejecutarReemplazoDesdePersonita}
-                  className="w-full py-2.5 bg-amber-400 text-black font-black rounded-xl text-xs cursor-pointer"
+                  className="w-full py-2.5 bg-amber-400 text-black font-bold rounded-xl text-xs cursor-pointer"
                 >
                   Confirmar Reemplazo y Obtener Mensaje
                 </button>
@@ -3146,7 +3146,7 @@ export default function ModuloStock({
                     type="text"
                     value={passMatrizEnPerfilEdit}
                     onChange={(e) => setPassMatrizEnPerfilEdit(e.target.value)}
-                    className="w-full mt-1 bg-[#070B06] border border-purple-500 rounded-xl p-2 text-xs text-white font-mono"
+                    className="w-full mt-1 bg-well border border-purple-500 rounded-xl p-2 text-xs text-white font-mono"
                   />
                 </div>
 
@@ -3157,27 +3157,27 @@ export default function ModuloStock({
                       type="text"
                       value={nombrePerfilEdit}
                       onChange={(e) => setNombrePerfilEdit(e.target.value)}
-                      className="w-full mt-1 bg-[#070B06] border border-[#2A4226] rounded-xl p-2 text-xs text-white"
+                      className="w-full mt-1 bg-well border border-edge rounded-xl p-2 text-xs text-white"
                     />
                   </div>
                   <div>
-                    <label className="text-xs text-[#66FF00] font-bold">PIN / Dato</label>
+                    <label className="text-xs text-accent font-bold">PIN / Dato</label>
                     <input
                       type="text"
                       value={pinPerfilEdit}
                       onChange={(e) => setPinPerfilEdit(e.target.value)}
-                      className="w-full mt-1 bg-[#070B06] border border-[#66FF00] rounded-xl p-2 text-xs text-white font-mono font-bold"
+                      className="w-full mt-1 bg-well border border-edge focus:border-accent/60 outline-none rounded-xl p-2 text-xs text-white font-mono font-bold"
                     />
                   </div>
                 </div>
 
-                <button type="submit" className="w-full py-2.5 bg-[#66FF00] text-black font-black rounded-xl text-xs cursor-pointer">
+                <button type="submit" className="w-full py-2.5 bg-accent text-black font-bold rounded-xl text-xs cursor-pointer">
                   Guardar Cambios
                 </button>
               </form>
             )}
 
-            <div className="pt-2 border-t border-[#1E331A] space-y-2">
+            <div className="pt-2 border-t border-edge-soft space-y-2">
               <div className="grid grid-cols-2 gap-2">
                 <button
                   type="button"
@@ -3198,7 +3198,7 @@ export default function ModuloStock({
                     navigator.clipboard.writeText(msg);
                     notificar("¡Aviso de Contraseña copiado!");
                   }}
-                  className="py-2.5 px-2 bg-purple-600 text-white font-extrabold rounded-xl text-xs flex items-center justify-center gap-1 cursor-pointer"
+                  className="py-2.5 px-2 bg-purple-600 text-white font-semibold rounded-xl text-xs flex items-center justify-center gap-1 cursor-pointer"
                 >
                   <KeyRound className="w-3.5 h-3.5" /> Copiar Aviso Clave
                 </button>
@@ -3221,7 +3221,7 @@ export default function ModuloStock({
                     );
                     enviarWhatsappDirecto(perfilModal.subOcupante?.telefono_cliente || "", msg);
                   }}
-                  className="py-2.5 px-2 bg-[#66FF00] text-black font-extrabold rounded-xl text-xs flex items-center justify-center gap-1 cursor-pointer"
+                  className="py-2.5 px-2 bg-accent text-black font-semibold rounded-xl text-xs flex items-center justify-center gap-1 cursor-pointer"
                 >
                   <Send className="w-3.5 h-3.5" /> Enviar Clave WhatsApp
                 </button>
@@ -3234,13 +3234,13 @@ export default function ModuloStock({
       {/* MODAL CALENDARIO DE 30 DÍAS */}
       {modalCalendarioAbierto && (
         <div className="fixed inset-0 bg-black/85 flex items-center justify-center p-4 z-50 overflow-y-auto">
-          <div className="bg-[#111A10] border-2 border-[#66FF00] rounded-3xl p-6 max-w-2xl w-full space-y-4 max-h-[90vh] overflow-y-auto">
-            <div className="flex justify-between items-center border-b border-[#233820] pb-3">
+          <div className="bg-panel border border-edge rounded-2xl shadow-2xl shadow-black/50 p-6 max-w-2xl w-full space-y-4 max-h-[90vh] overflow-y-auto">
+            <div className="flex justify-between items-center border-b border-edge-soft pb-3">
               <div>
-                <h3 className="font-black text-[#66FF00] text-base flex items-center gap-2">
+                <h3 className="font-bold text-accent text-base flex items-center gap-2">
                   <Calendar className="w-5 h-5" /> Calendario de 30 Días de Matrices
                 </h3>
-                <p className="text-[11px] text-gray-400">
+                <p className="text-xs text-gray-400">
                   Toca un día para ver qué matrices vencen y renovar una por una.
                 </p>
               </div>
@@ -3266,26 +3266,26 @@ export default function ModuloStock({
                     onClick={() =>
                       setFiltroFechaCalendario(seleccionado ? "" : diaItem.fecha)
                     }
-                    className={`rounded-xl border p-2 text-left text-[11px] transition cursor-pointer ${
+                    className={`rounded-xl border p-2 text-left text-xs transition cursor-pointer ${
                       seleccionado
-                        ? "bg-[#172C14] border-2 border-[#66FF00]"
+                        ? "bg-accent/10 border border-accent/50"
                         : urgente
                         ? "bg-orange-950/35 border-orange-400/80"
                         : cant > 0
-                        ? "bg-[#0D180C] border-[#2E4C29]"
-                        : "bg-[#070B06] border-[#162414] opacity-70"
+                        ? "bg-well border-edge"
+                        : "bg-well border-raised opacity-70"
                     }`}
                   >
                     <div className="flex items-center justify-between">
-                      <span className="text-[10px] font-black text-gray-400">D{diaItem.diaNum}</span>
-                      <span className="font-mono font-bold text-white text-[10px]">
+                      <span className="text-[11px] font-bold text-gray-400">D{diaItem.diaNum}</span>
+                      <span className="font-mono font-bold text-white text-[11px]">
                         {formatearFechaDMA(diaItem.fecha).slice(0, 5)}
                       </span>
                     </div>
-                    <p className={`text-[10px] font-bold mt-0.5 ${cant > 0 ? "text-amber-300" : "text-gray-600"}`}>
+                    <p className={`text-[11px] font-bold mt-0.5 ${cant > 0 ? "text-amber-300" : "text-gray-600"}`}>
                       {cant > 0 ? `${cant} mat.` : "0 mat."}
                     </p>
-                    <p className={`text-[11px] font-black ${cant > 0 ? "text-[#66FF00]" : "text-gray-600"}`}>
+                    <p className={`text-xs font-bold ${cant > 0 ? "text-accent" : "text-gray-600"}`}>
                       Bs {diaItem.totalRenovar.toFixed(0)}
                     </p>
                   </button>
@@ -3294,15 +3294,15 @@ export default function ModuloStock({
             </div>
 
             {diaSeleccionadoCalendarioObj && (
-              <div className="bg-[#070B06] border border-[#66FF00]/50 rounded-2xl p-4 space-y-2.5 text-xs">
+              <div className="bg-well border border-accent/50 rounded-2xl p-4 space-y-2.5 text-xs">
                 <div className="flex items-center justify-between">
-                  <h4 className="font-black text-white">
+                  <h4 className="font-bold text-white">
                     Matrices del {formatearFechaDMA(diaSeleccionadoCalendarioObj.fecha)} (Total día: Bs {diaSeleccionadoCalendarioObj.totalRenovar.toFixed(2)})
                   </h4>
                   <button
                     type="button"
                     onClick={() => setFiltroFechaCalendario("")}
-                    className="text-[11px] text-gray-400 hover:text-white cursor-pointer"
+                    className="text-xs text-gray-400 hover:text-white cursor-pointer"
                   >
                     Cerrar día
                   </button>
@@ -3317,23 +3317,23 @@ export default function ModuloStock({
                     {diaSeleccionadoCalendarioObj.matrices.map((m) => (
                       <div
                         key={m.id}
-                        className="bg-[#111A10] border border-[#1E331A] rounded-xl p-2.5 flex flex-wrap justify-between items-center gap-2"
+                        className="bg-panel border border-edge-soft rounded-xl p-2.5 flex flex-wrap justify-between items-center gap-2"
                       >
                         <div className="min-w-0">
-                          <span className="px-2 py-0.5 rounded bg-[#66FF00]/20 text-[#66FF00] font-bold text-[10px]">
+                          <span className="px-2 py-0.5 rounded bg-accent/20 text-accent font-bold text-[11px]">
                             {m.plataforma}
                           </span>
                           <p className="font-mono font-bold text-white mt-0.5 truncate">{m.correo}</p>
                         </div>
 
                         <div className="flex items-center gap-2">
-                          <span className="font-black text-orange-300">
+                          <span className="font-bold text-orange-300">
                             Bs {Number(m.costo_total || 0).toFixed(2)}
                           </span>
                           <button
                             type="button"
                             onClick={() => renovarUnaMatrizDesdeCalendario(m)}
-                            className="px-3 py-1.5 bg-[#66FF00] hover:bg-[#52cc00] text-black font-black rounded-xl text-[11px] cursor-pointer"
+                            className="px-3 py-1.5 bg-accent hover:bg-accent-strong text-black font-bold rounded-xl text-xs cursor-pointer"
                           >
                             Renovar esta
                           </button>
@@ -3351,13 +3351,13 @@ export default function ModuloStock({
       {/* MODAL HISTORIAL DE RENOVACIONES */}
       {modalHistorialRenovGeneral && (
         <div className="fixed inset-0 bg-black/85 flex items-center justify-center p-4 z-50 overflow-y-auto">
-          <div className="bg-[#111A10] border-2 border-cyan-400 rounded-3xl p-6 max-w-2xl w-full space-y-4 max-h-[90vh] overflow-y-auto">
-            <div className="flex justify-between items-center border-b border-[#233820] pb-3">
+          <div className="bg-panel border border-cyan-400 rounded-2xl p-6 max-w-2xl w-full space-y-4 max-h-[90vh] overflow-y-auto">
+            <div className="flex justify-between items-center border-b border-edge-soft pb-3">
               <div>
-                <h3 className="font-black text-cyan-300 text-base flex items-center gap-2">
+                <h3 className="font-bold text-cyan-300 text-base flex items-center gap-2">
                   <RefreshCw className="w-5 h-5" /> Historial de Renovaciones de Matrices
                 </h3>
-                <p className="text-[11px] text-gray-400">
+                <p className="text-xs text-gray-400">
                   Consulta qué correos renovaste, cuál era su fecha de vencimiento anterior y anula cualquier renovación hecha por error.
                 </p>
               </div>
@@ -3374,10 +3374,10 @@ export default function ModuloStock({
               <button
                 type="button"
                 onClick={() => setFiltroSoloHoyHistRenov(true)}
-                className={`px-3.5 py-1.5 rounded-xl text-xs font-extrabold border cursor-pointer ${
+                className={`px-3.5 py-1.5 rounded-xl text-xs font-semibold border cursor-pointer ${
                   filtroSoloHoyHistRenov
                     ? "bg-cyan-400 text-black border-cyan-300"
-                    : "bg-[#070B06] text-gray-300 border-[#2A4226]"
+                    : "bg-well text-gray-300 border-edge"
                 }`}
               >
                 Renovadas Hoy ({renovacionesHoyCount})
@@ -3385,10 +3385,10 @@ export default function ModuloStock({
               <button
                 type="button"
                 onClick={() => setFiltroSoloHoyHistRenov(false)}
-                className={`px-3.5 py-1.5 rounded-xl text-xs font-extrabold border cursor-pointer ${
+                className={`px-3.5 py-1.5 rounded-xl text-xs font-semibold border cursor-pointer ${
                   !filtroSoloHoyHistRenov
                     ? "bg-cyan-400 text-black border-cyan-300"
-                    : "bg-[#070B06] text-gray-300 border-[#2A4226]"
+                    : "bg-well text-gray-300 border-edge"
                 }`}
               >
                 Todas ({historialRenovacionesMatrices.length})
@@ -3407,31 +3407,31 @@ export default function ModuloStock({
                     className={`p-3.5 rounded-2xl border flex flex-wrap justify-between items-center gap-3 ${
                       item.anulada
                         ? "bg-gray-900/60 border-gray-700 opacity-60"
-                        : "bg-[#070B06] border-cyan-500/40"
+                        : "bg-well border-cyan-500/40"
                     }`}
                   >
                     <div className="space-y-1 min-w-0">
                       <div className="flex flex-wrap items-center gap-1.5">
-                        <span className="px-2 py-0.5 rounded bg-[#66FF00]/20 text-[#66FF00] font-bold text-[10px]">
+                        <span className="px-2 py-0.5 rounded bg-accent/20 text-accent font-bold text-[11px]">
                           {item.plataforma}
                         </span>
-                        <span className="text-gray-400 font-mono text-[11px]">
+                        <span className="text-gray-400 font-mono text-xs">
                           Renovado: {formatearFechaDMA(item.fechaRenovacion)} {item.hora ? `(${item.hora})` : ""}
                         </span>
                         {item.anulada && (
-                          <span className="px-2 py-0.5 rounded bg-red-950 text-red-300 font-bold text-[10px]">
+                          <span className="px-2 py-0.5 rounded bg-red-950 text-red-300 font-bold text-[11px]">
                             Anulada
                           </span>
                         )}
                       </div>
 
-                      <p className="font-mono font-black text-white text-sm break-all">
+                      <p className="font-mono font-bold text-white text-sm break-all">
                         {item.correo}
                       </p>
 
-                      <p className="text-[11px] text-gray-300">
+                      <p className="text-xs text-gray-300">
                         Vencía antes: <b className="text-amber-300">{formatearFechaDMA(item.fechaAnterior)}</b> 👉{" "}
-                        Nueva fecha: <b className="text-[#66FF00]">{formatearFechaDMA(item.nuevaCorte)}</b> ·{" "}
+                        Nueva fecha: <b className="text-accent">{formatearFechaDMA(item.nuevaCorte)}</b> ·{" "}
                         Costo: <b className="text-orange-300">Bs {Number(item.costo || 0).toFixed(2)}</b>
                       </p>
                     </div>
@@ -3440,7 +3440,7 @@ export default function ModuloStock({
                       <button
                         type="button"
                         onClick={() => anularRenovacionDesdeHistorial(item)}
-                        className="px-3.5 py-2 bg-amber-400 hover:bg-amber-300 text-black font-black rounded-xl text-xs shrink-0 cursor-pointer"
+                        className="px-3.5 py-2 bg-amber-400 hover:bg-amber-300 text-black font-bold rounded-xl text-xs shrink-0 cursor-pointer"
                       >
                         ↩️ Anular Renovación
                       </button>
@@ -3455,9 +3455,9 @@ export default function ModuloStock({
 
       {mensajeReemplazoListo && (
         <div className="fixed inset-0 bg-black/85 flex items-center justify-center p-4 z-50">
-          <div className="bg-[#111A10] border-2 border-[#66FF00] rounded-3xl p-6 max-w-lg w-full space-y-4">
+          <div className="bg-panel border border-edge rounded-2xl shadow-2xl shadow-black/50 p-6 max-w-lg w-full space-y-4">
             <div className="flex justify-between items-center">
-              <h3 className="text-[#66FF00] font-black text-base flex items-center gap-2">
+              <h3 className="text-accent font-bold text-base flex items-center gap-2">
                 <CheckCircle2 className="w-5 h-5" /> Mensaje para {mensajeReemplazoListo.cliente}
               </h3>
               <button onClick={() => setMensajeReemplazoListo(null)} className="text-gray-400">
@@ -3468,7 +3468,7 @@ export default function ModuloStock({
               readOnly
               rows={9}
               value={mensajeReemplazoListo.completo}
-              className="w-full bg-[#070B06] border border-[#2A4226] rounded-2xl p-3 text-xs text-gray-200 font-mono"
+              className="w-full bg-well border border-edge rounded-2xl p-3 text-xs text-gray-200 font-mono"
             />
             <div className="grid grid-cols-2 gap-2">
               <button
@@ -3476,13 +3476,13 @@ export default function ModuloStock({
                   navigator.clipboard.writeText(mensajeReemplazoListo.completo);
                   notificar("¡Mensaje copiado!");
                 }}
-                className="py-3 bg-[#1A2B18] text-[#66FF00] border border-[#66FF00]/50 rounded-xl text-xs font-extrabold flex items-center justify-center gap-2 cursor-pointer"
+                className="py-3 bg-raised text-accent border border-accent/50 rounded-xl text-xs font-semibold flex items-center justify-center gap-2 cursor-pointer"
               >
                 <Copy className="w-4 h-4" /> Copiar Mensaje
               </button>
               <button
                 onClick={() => enviarWhatsappDirecto(mensajeReemplazoListo.telefono, mensajeReemplazoListo.completo)}
-                className="py-3 bg-[#66FF00] text-black rounded-xl text-xs font-black flex items-center justify-center gap-2 cursor-pointer"
+                className="py-3 bg-accent text-black rounded-xl text-xs font-bold flex items-center justify-center gap-2 cursor-pointer"
               >
                 <Send className="w-4 h-4" /> 📲 Enviar por WhatsApp
               </button>
@@ -3493,20 +3493,20 @@ export default function ModuloStock({
 
       {matrizEditar && (
         <div className="fixed inset-0 bg-black/85 flex items-center justify-center p-4 z-50 overflow-y-auto">
-          <form onSubmit={guardarEdicionMatriz} className="bg-[#111A10] border-2 border-[#66FF00] rounded-3xl p-6 max-w-md w-full space-y-3">
+          <form onSubmit={guardarEdicionMatriz} className="bg-panel border border-edge rounded-2xl shadow-2xl shadow-black/50 p-6 max-w-md w-full space-y-3">
             <div className="flex justify-between items-center">
-              <h3 className="font-black text-[#66FF00]">Editar Matriz, Proveedor y Notas</h3>
+              <h3 className="font-bold text-accent">Editar Matriz, Proveedor y Notas</h3>
               <button type="button" onClick={() => setMatrizEditar(null)} className="text-gray-400">
                 <X className="w-5 h-5" />
               </button>
             </div>
 
             <div>
-              <label className="text-[11px] text-[#66FF00] font-bold">🚚 Proveedor de la Matriz</label>
+              <label className="text-xs text-accent font-bold">🚚 Proveedor de la Matriz</label>
               <select
                 value={matrizEditar.proveedor_id || ""}
                 onChange={(e) => setMatrizEditar({ ...matrizEditar, proveedor_id: e.target.value })}
-                className="w-full mt-1 bg-[#070B06] border border-[#66FF00] rounded-xl p-2 text-xs text-white font-bold"
+                className="w-full mt-1 bg-well border border-edge focus:border-accent/60 outline-none rounded-xl p-2 text-xs text-white font-bold"
               >
                 <option value="">-- Seleccionar / Cambiar Proveedor --</option>
                 {proveedores.map((p) => (
@@ -3519,51 +3519,51 @@ export default function ModuloStock({
 
             <div className="grid grid-cols-2 gap-2">
               <div>
-                <label className="text-[11px] text-gray-400">Correo</label>
+                <label className="text-xs text-gray-400">Correo</label>
                 <input
                   type="text"
                   value={matrizEditar.correo}
                   onChange={(e) => setMatrizEditar({ ...matrizEditar, correo: e.target.value })}
-                  className="w-full mt-1 bg-[#070B06] border border-[#2A4226] rounded-xl p-2 text-xs text-white"
+                  className="w-full mt-1 bg-well border border-edge rounded-xl p-2 text-xs text-white"
                 />
               </div>
               <div>
-                <label className="text-[11px] text-gray-400">Contraseña / Link</label>
+                <label className="text-xs text-gray-400">Contraseña / Link</label>
                 <input
                   type="text"
                   value={matrizEditar.password || ""}
                   onChange={(e) => setMatrizEditar({ ...matrizEditar, password: e.target.value })}
-                  className="w-full mt-1 bg-[#070B06] border border-[#2A4226] rounded-xl p-2 text-xs text-white"
+                  className="w-full mt-1 bg-well border border-edge rounded-xl p-2 text-xs text-white"
                 />
               </div>
               <div>
-                <label className="text-[11px] text-gray-400">Costo Total (Bs)</label>
+                <label className="text-xs text-gray-400">Costo Total (Bs)</label>
                 <input
                   type="number"
                   step="0.01"
                   value={matrizEditar.costo_total}
                   onChange={(e) => setMatrizEditar({ ...matrizEditar, costo_total: e.target.value })}
-                  className="w-full mt-1 bg-[#070B06] border border-[#2A4226] rounded-xl p-2 text-xs text-white"
+                  className="w-full mt-1 bg-well border border-edge rounded-xl p-2 text-xs text-white"
                 />
               </div>
               <div>
-                <label className="text-[11px] text-gray-400">Fecha Corte</label>
+                <label className="text-xs text-gray-400">Fecha Corte</label>
                 <input
                   type="date"
                   value={matrizEditar.fecha_corte_matriz}
                   onChange={(e) => setMatrizEditar({ ...matrizEditar, fecha_corte_matriz: e.target.value })}
-                  className="w-full mt-1 bg-[#070B06] border border-[#2A4226] rounded-xl p-2 text-xs text-white"
+                  className="w-full mt-1 bg-well border border-edge rounded-xl p-2 text-xs text-white"
                 />
               </div>
             </div>
 
             <div>
-              <label className="text-[11px] text-cyan-300 font-bold">📝 Notas / Código 2FA / Calle de la Matriz</label>
+              <label className="text-xs text-cyan-300 font-bold">📝 Notas / Código 2FA / Calle de la Matriz</label>
               <textarea
                 rows={3}
                 value={matrizEditar.notas || ""}
                 onChange={(e) => setMatrizEditar({ ...matrizEditar, notas: e.target.value })}
-                className="w-full mt-1 bg-[#070B06] border border-cyan-500/60 rounded-xl p-2 text-xs text-white font-mono"
+                className="w-full mt-1 bg-well border border-cyan-500/60 rounded-xl p-2 text-xs text-white font-mono"
               />
             </div>
 
@@ -3571,7 +3571,7 @@ export default function ModuloStock({
               <button type="button" onClick={() => setMatrizEditar(null)} className="flex-1 py-2.5 bg-gray-800 rounded-xl text-xs font-bold">
                 Cancelar
               </button>
-              <button type="submit" className="flex-1 py-2.5 bg-[#66FF00] text-black rounded-xl text-xs font-extrabold cursor-pointer">
+              <button type="submit" className="flex-1 py-2.5 bg-accent text-black rounded-xl text-xs font-semibold cursor-pointer">
                 Guardar Cambios
               </button>
             </div>
@@ -3581,12 +3581,12 @@ export default function ModuloStock({
 
       {modalNuevaMatriz && (
         <div className="fixed inset-0 bg-black/85 flex items-center justify-center p-4 z-50 overflow-y-auto">
-          <form onSubmit={crearMatriz} className="bg-[#111A10] border-2 border-[#66FF00] rounded-3xl p-6 max-w-xl w-full space-y-3">
+          <form onSubmit={crearMatriz} className="bg-panel border border-edge rounded-2xl shadow-2xl shadow-black/50 p-6 max-w-xl w-full space-y-3">
             <div className="flex justify-between items-center">
-              <h2 className="text-base font-black text-[#66FF00]">Registrar Nueva Matriz</h2>
+              <h2 className="text-base font-bold text-accent">Registrar Nueva Matriz</h2>
               <button type="button" onClick={() => setModalNuevaMatriz(false)} className="text-gray-400"><X className="w-5 h-5" /></button>
             </div>
-            <select value={proveedorId || proveedores[0]?.id || ""} onChange={(e) => setProveedorId(e.target.value)} className="w-full bg-[#070B06] border border-[#2A4226] rounded-xl p-2 text-white text-xs">
+            <select value={proveedorId || proveedores[0]?.id || ""} onChange={(e) => setProveedorId(e.target.value)} className="w-full bg-well border border-edge rounded-xl p-2 text-white text-xs">
               {proveedores.map((p) => (<option key={p.id} value={p.id}>{p.nombre} — 📞 {p.telefono}</option>))}
             </select>
             <textarea
@@ -3594,13 +3594,13 @@ export default function ModuloStock({
               placeholder="Pega aquí mensaje del proveedor..."
               value={textoProveedorMatriz}
               onChange={(e) => procesarTextoMatriz(e.target.value)}
-              className="w-full bg-[#070B06] border border-[#233820] rounded-lg p-2 text-xs text-white"
+              className="w-full bg-well border border-edge-soft rounded-lg p-2 text-xs text-white"
             />
             <div className="grid grid-cols-2 gap-2">
-              <select value={plataforma} onChange={(e) => handleSelectPlataforma(e.target.value)} className="bg-[#070B06] border border-[#2A4226] rounded-xl p-2 text-white text-xs font-bold">
+              <select value={plataforma} onChange={(e) => handleSelectPlataforma(e.target.value)} className="bg-well border border-edge rounded-xl p-2 text-white text-xs font-bold">
                 {plataformasList.map((p) => (<option key={p.nombre} value={p.nombre}>{p.nombre}</option>))}
               </select>
-              <input type="number" step="0.01" placeholder="Costo Total (Bs)" value={costoTotal} onChange={(e) => setCostoTotal(e.target.value)} className="bg-[#070B06] border border-[#66FF00] rounded-xl p-2 text-white text-xs font-bold" />
+              <input type="number" step="0.01" placeholder="Costo Total (Bs)" value={costoTotal} onChange={(e) => setCostoTotal(e.target.value)} className="bg-well border border-edge focus:border-accent/60 outline-none rounded-xl p-2 text-white text-xs font-bold" />
 
               {esSpotifyMatriz ? (
                 <>
@@ -3609,48 +3609,48 @@ export default function ModuloStock({
                     placeholder="Correo de la cuenta madre Spotify *"
                     value={correo}
                     onChange={(e) => setCorreo(e.target.value)}
-                    className="col-span-2 bg-[#070B06] border border-[#66FF00] rounded-xl p-2 text-white text-xs"
+                    className="col-span-2 bg-well border border-edge focus:border-accent/60 outline-none rounded-xl p-2 text-white text-xs"
                   />
                   <input
                     type="text"
                     placeholder="Link de invitación de Spotify"
                     value={spotifyLinkMatriz}
                     onChange={(e) => setSpotifyLinkMatriz(e.target.value)}
-                    className="bg-[#070B06] border border-amber-400 rounded-xl p-2 text-white text-xs"
+                    className="bg-well border border-amber-400 rounded-xl p-2 text-white text-xs"
                   />
                   <input
                     type="text"
                     placeholder="Dirección / Calle que pide para unirse"
                     value={spotifyDireccionMatriz}
                     onChange={(e) => setSpotifyDireccionMatriz(e.target.value)}
-                    className="bg-[#070B06] border border-amber-400 rounded-xl p-2 text-white text-xs"
+                    className="bg-well border border-amber-400 rounded-xl p-2 text-white text-xs"
                   />
                 </>
               ) : (
                 <>
-                  <input type="text" placeholder="Correo *" value={correo} onChange={(e) => setCorreo(e.target.value)} className="bg-[#070B06] border border-[#2A4226] rounded-xl p-2 text-white text-xs" />
-                  <input type="text" placeholder="Contraseña" value={password} onChange={(e) => setPassword(e.target.value)} className="bg-[#070B06] border border-[#2A4226] rounded-xl p-2 text-white text-xs" />
+                  <input type="text" placeholder="Correo *" value={correo} onChange={(e) => setCorreo(e.target.value)} className="bg-well border border-edge rounded-xl p-2 text-white text-xs" />
+                  <input type="text" placeholder="Contraseña" value={password} onChange={(e) => setPassword(e.target.value)} className="bg-well border border-edge rounded-xl p-2 text-white text-xs" />
                 </>
               )}
 
-              <input type="number" placeholder="Cupos" value={capacidad} onChange={(e) => setCapacidad(e.target.value)} className="bg-[#070B06] border border-[#2A4226] rounded-xl p-2 text-white text-xs" />
-              <input type="date" value={fechaCompra} onChange={(e) => setFechaCompra(e.target.value)} className="bg-[#070B06] border border-[#2A4226] rounded-xl p-2 text-white text-xs" />
+              <input type="number" placeholder="Cupos" value={capacidad} onChange={(e) => setCapacidad(e.target.value)} className="bg-well border border-edge rounded-xl p-2 text-white text-xs" />
+              <input type="date" value={fechaCompra} onChange={(e) => setFechaCompra(e.target.value)} className="bg-well border border-edge rounded-xl p-2 text-white text-xs" />
             </div>
 
             <div>
-              <label className="text-[11px] text-cyan-300 font-bold">📝 Notas / Código 2FA:</label>
+              <label className="text-xs text-cyan-300 font-bold">📝 Notas / Código 2FA:</label>
               <textarea
                 rows={2}
                 placeholder="Ej: Código 2FA: OCYUC3VR... | Link: https://2fa.live"
                 value={notasNuevaMatriz}
                 onChange={(e) => setNotasNuevaMatriz(e.target.value)}
-                className="w-full mt-1 bg-[#070B06] border border-cyan-500/50 rounded-xl p-2 text-xs text-white font-mono"
+                className="w-full mt-1 bg-well border border-cyan-500/50 rounded-xl p-2 text-xs text-white font-mono"
               />
             </div>
 
             <div className="flex gap-2 pt-2">
               <button type="button" onClick={() => setModalNuevaMatriz(false)} className="px-4 py-2.5 bg-gray-800 rounded-xl text-xs font-bold">Cancelar</button>
-              <button type="submit" disabled={cargando} className="flex-1 py-2.5 bg-[#66FF00] text-black font-black rounded-xl text-xs cursor-pointer">Guardar Matriz</button>
+              <button type="submit" disabled={cargando} className="flex-1 py-2.5 bg-accent text-black font-bold rounded-xl text-xs cursor-pointer">Guardar Matriz</button>
             </div>
           </form>
         </div>
@@ -3658,13 +3658,13 @@ export default function ModuloStock({
 
       {modalNuevoProv && (
         <div className="fixed inset-0 bg-black/85 flex items-center justify-center p-4 z-[60]">
-          <form onSubmit={guardarNuevoProveedor} className="bg-[#111A10] border-2 border-[#66FF00] rounded-3xl p-6 max-w-sm w-full space-y-3">
-            <h3 className="font-black text-[#66FF00]">Registrar Proveedor Compartido</h3>
-            <input type="text" placeholder="Nombre" value={nuevoProvNombre} onChange={(e) => setNuevoProvNombre(e.target.value)} className="w-full bg-[#070B06] border border-[#66FF00] rounded-xl p-2 text-xs text-white" />
-            <input type="text" placeholder="Teléfono" value={nuevoProvTelefono} onChange={(e) => setNuevoProvTelefono(e.target.value)} className="w-full bg-[#070B06] border border-[#66FF00] rounded-xl p-2 text-xs text-white" />
+          <form onSubmit={guardarNuevoProveedor} className="bg-panel border border-edge rounded-2xl shadow-2xl shadow-black/50 p-6 max-w-sm w-full space-y-3">
+            <h3 className="font-bold text-accent">Registrar Proveedor Compartido</h3>
+            <input type="text" placeholder="Nombre" value={nuevoProvNombre} onChange={(e) => setNuevoProvNombre(e.target.value)} className="w-full bg-well border border-edge focus:border-accent/60 outline-none rounded-xl p-2 text-xs text-white" />
+            <input type="text" placeholder="Teléfono" value={nuevoProvTelefono} onChange={(e) => setNuevoProvTelefono(e.target.value)} className="w-full bg-well border border-edge focus:border-accent/60 outline-none rounded-xl p-2 text-xs text-white" />
             <div className="flex gap-2">
               <button type="button" onClick={() => setModalNuevoProv(false)} className="flex-1 py-2 bg-gray-800 rounded-xl text-xs font-bold">Cancelar</button>
-              <button type="submit" className="flex-1 py-2 bg-[#66FF00] text-black rounded-xl text-xs font-extrabold">Guardar</button>
+              <button type="submit" className="flex-1 py-2 bg-accent text-black rounded-xl text-xs font-semibold">Guardar</button>
             </div>
           </form>
         </div>

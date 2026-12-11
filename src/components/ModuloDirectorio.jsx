@@ -982,18 +982,18 @@ export default function ModuloDirectorio({
   return (
     <div className="space-y-5">
       {esSuperAdmin && subAdmins.length > 0 && (
-        <div className="bg-[#111A10] border border-[#233820] rounded-2xl p-3 flex flex-wrap items-center justify-between gap-2">
+        <div className="bg-panel border border-edge-soft rounded-2xl p-3 flex flex-wrap items-center justify-between gap-2">
           <span className="text-xs font-bold text-gray-300 flex items-center gap-1.5">
-            <ShieldCheck className="w-4 h-4 text-[#66FF00]" /> Apartado de Directorio:
+            <ShieldCheck className="w-4 h-4 text-accent" /> Apartado de Directorio:
           </span>
           <div className="flex flex-wrap gap-2">
             <button
               type="button"
               onClick={() => setVistaAdminDir("admin")}
-              className={`px-3.5 py-1.5 rounded-xl text-xs font-extrabold border cursor-pointer ${
+              className={`px-3.5 py-1.5 rounded-xl text-xs font-semibold border cursor-pointer ${
                 vistaAdminDir === "admin"
-                  ? "bg-[#66FF00] text-black border-[#66FF00]"
-                  : "bg-[#070B06] text-gray-300 border-[#2A4226]"
+                  ? "bg-accent text-black border-accent"
+                  : "bg-well text-gray-300 border-edge"
               }`}
             >
               📦 Mi Directorio + Ventas al Fíe de Marcus
@@ -1003,10 +1003,10 @@ export default function ModuloDirectorio({
                 key={sa.id}
                 type="button"
                 onClick={() => setVistaAdminDir(sa.id)}
-                className={`px-3.5 py-1.5 rounded-xl text-xs font-extrabold border cursor-pointer ${
+                className={`px-3.5 py-1.5 rounded-xl text-xs font-semibold border cursor-pointer ${
                   vistaAdminDir === sa.id
                     ? "bg-amber-400 text-black border-amber-400"
-                    : "bg-[#070B06] text-amber-300 border-amber-500/40"
+                    : "bg-well text-amber-300 border-amber-500/40"
                 }`}
               >
                 🤝 Todo el Directorio de {sa.nombre}
@@ -1016,23 +1016,23 @@ export default function ModuloDirectorio({
         </div>
       )}
 
-      <div className="bg-[#111A10] border border-[#233820] rounded-2xl p-4 space-y-3">
+      <div className="bg-panel border border-edge-soft rounded-2xl p-4 space-y-3">
         <div className="grid grid-cols-1 md:grid-cols-4 gap-2.5">
           <div className="relative md:col-span-2">
-            <Search className="w-4 h-4 text-[#66FF00] absolute left-3.5 top-3" />
+            <Search className="w-4 h-4 text-accent absolute left-3.5 top-3" />
             <input
               type="text"
               placeholder="Buscar por teléfono, cliente, correo, PIN, código 2FA o proveedor..."
               value={busqueda}
               onChange={(e) => setBusqueda(e.target.value)}
-              className="w-full bg-[#070B06] border border-[#2A4226] rounded-xl pl-10 pr-4 py-2 text-xs sm:text-sm text-white"
+              className="w-full bg-well border border-edge rounded-xl pl-10 pr-4 py-2 text-xs sm:text-sm text-white"
             />
           </div>
 
           <select
             value={filtroPlataforma}
             onChange={(e) => setFiltroPlataforma(e.target.value)}
-            className="bg-[#070B06] border border-[#2A4226] rounded-xl px-3 py-2 text-xs text-white font-bold"
+            className="bg-well border border-edge rounded-xl px-3 py-2 text-xs text-white font-bold"
           >
             <option value="Todas">📺 Todas las Plataformas</option>
             {plataformasList.map((p) => (
@@ -1043,7 +1043,7 @@ export default function ModuloDirectorio({
           <select
             value={filtroProveedorId}
             onChange={(e) => setFiltroProveedorId(e.target.value)}
-            className="bg-[#070B06] border border-[#66FF00]/60 rounded-xl px-3 py-2 text-xs text-[#66FF00] font-bold"
+            className="bg-well border border-accent/60 rounded-xl px-3 py-2 text-xs text-accent font-bold"
           >
             <option value="todos">🚚 Todos los Proveedores</option>
             {proveedores.map((pr) => (
@@ -1071,8 +1071,8 @@ export default function ModuloDirectorio({
               onClick={() => setFiltroEstado(b.id)}
               className={`px-3 py-1.5 rounded-xl text-xs font-bold border cursor-pointer ${
                 filtroEstado === b.id
-                  ? "bg-[#66FF00] text-black border-[#66FF00]"
-                  : "bg-[#070B06] text-gray-300 border-[#2A4226]"
+                  ? "bg-accent text-black border-accent"
+                  : "bg-well text-gray-300 border-edge"
               }`}
             >
               {b.label}
@@ -1113,65 +1113,65 @@ export default function ModuloDirectorio({
                 estaVencida
                   ? "bg-gray-900/75 border-gray-700 opacity-75"
                   : s.estado === "Caida"
-                  ? "bg-[#111A10] border-2 border-red-500 bg-red-950/15"
+                  ? "bg-panel border border-red-500 bg-red-950/15"
                   : esFieDeSubAdmin
-                  ? "bg-[#111A10] border-2 border-amber-400/70"
-                  : "bg-[#111A10] border-[#233820]"
+                  ? "bg-panel border border-amber-400/70"
+                  : "bg-panel border-edge-soft"
               }`}
             >
               <div className="flex flex-wrap justify-between items-start gap-2">
                 <div className="space-y-1">
                   <div className="flex flex-wrap items-center gap-2">
-                    <span className="px-2.5 py-0.5 text-xs font-extrabold rounded-full bg-[#66FF00]/20 text-[#66FF00]">
+                    <span className="px-2.5 py-0.5 text-xs font-semibold rounded-full bg-accent/20 text-accent">
                       {s.plataforma}
                     </span>
-                    <span className="px-2 py-0.5 text-[10px] font-bold rounded-full bg-gray-800 text-gray-300">
+                    <span className="px-2 py-0.5 text-[11px] font-bold rounded-full bg-gray-800 text-gray-300">
                       ⏳ Plan: {diasPlan} días
                     </span>
                     {estaVencida && (
-                      <span className="px-2 py-0.5 text-[10px] font-black rounded-full bg-gray-700 text-gray-200">
+                      <span className="px-2 py-0.5 text-[11px] font-bold rounded-full bg-gray-700 text-gray-200">
                         Vencida
                       </span>
                     )}
 
                     {esFieDeSubAdmin ? (
-                      <span className="px-2.5 py-0.5 text-[11px] font-black rounded-full bg-amber-400 text-black">
+                      <span className="px-2.5 py-0.5 text-xs font-bold rounded-full bg-amber-400 text-black">
                         👑 Fíe {subAdminObj?.nombre || "Marcus"}: Costo Bs {Number(s.costo_proveedor || 0).toFixed(1)} · Cobró Bs {s.precio_venta} (Ganancia: Bs {gananciaNetaDeMarcusEnEsta.toFixed(1)})
                       </span>
                     ) : (
-                      <span className="px-2 py-0.5 text-[11px] font-black rounded-full bg-[#182916] text-[#66FF00] border border-[#66FF00]/40">
+                      <span className="px-2 py-0.5 text-xs font-bold rounded-full bg-raised text-accent border border-accent/40">
                         💰 Cobrado: Bs {s.precio_venta}
                       </span>
                     )}
 
                     {s.origen === "stock" || s.origen === "revendida" || matrizAlbergadora ? (
-                      <span className="px-2.5 py-0.5 text-[11px] font-bold rounded-full bg-[#152413] border border-[#66FF00]/40 text-gray-200 flex items-center gap-1">
-                        <Layers className="w-3 h-3 text-[#66FF00]" />
+                      <span className="px-2.5 py-0.5 text-xs font-bold rounded-full bg-raised border border-accent/40 text-gray-200 flex items-center gap-1">
+                        <Layers className="w-3 h-3 text-accent" />
                         {s.origen === "revendida" ? "Revendida:" : "Matriz:"}{" "}
                         <b className="text-white font-mono">{matrizAlbergadora?.correo || s.correo_cuenta}</b>
-                        <span className="text-[#66FF00] ml-1">(Prov: {nombreProveedorReal})</span>
+                        <span className="text-accent ml-1">(Prov: {nombreProveedorReal})</span>
                       </span>
                     ) : (
-                      <span className="px-2.5 py-0.5 text-[11px] font-bold rounded-full bg-[#182616] border border-[#2D4729] text-gray-200 flex items-center gap-1">
-                        <Truck className="w-3 h-3 text-[#66FF00]" />
-                        Proveedor: <b className="text-[#66FF00]">{nombreProveedorReal}</b>
+                      <span className="px-2.5 py-0.5 text-xs font-bold rounded-full bg-raised border border-edge text-gray-200 flex items-center gap-1">
+                        <Truck className="w-3 h-3 text-accent" />
+                        Proveedor: <b className="text-accent">{nombreProveedorReal}</b>
                       </span>
                     )}
 
                     {s.fue_reemplazada && (
-                      <span className="px-2 py-0.5 text-[10px] font-black rounded-full bg-amber-400 text-black">
+                      <span className="px-2 py-0.5 text-[11px] font-bold rounded-full bg-amber-400 text-black">
                         🔄 Reemplazada
                       </span>
                     )}
                     {s.estado === "Caida" && (
-                      <span className="px-2.5 py-0.5 text-xs font-black rounded-full bg-red-600 text-white">
+                      <span className="px-2.5 py-0.5 text-xs font-bold rounded-full bg-red-600 text-white">
                         ⚠️ CAÍDA
                       </span>
                     )}
                   </div>
 
                   <h3 className="font-bold text-base pt-0.5">
-                    {s.nombre_cliente} · <span className="text-[#66FF00] font-mono">{s.telefono_cliente}</span>
+                    {s.nombre_cliente} · <span className="text-accent font-mono">{s.telefono_cliente}</span>
                     {s.tipo_comprador === "revendedor" && s.nombre_cliente_final && (
                       <span className="text-xs text-purple-300 ml-2">
                         👉 Cliente Final: <b>{s.nombre_cliente_final}</b> ({s.telefono_cliente_final || "S/N"})
@@ -1182,46 +1182,46 @@ export default function ModuloDirectorio({
                   <p className="text-xs text-gray-300">
                     Correo: <span className="font-mono text-white">{s.correo_cuenta}</span>
                     {s.password_cuenta && !String(s.password_cuenta).startsWith("http") ? (
-                      <> | Clave: <span className="font-mono text-[#66FF00]">{s.password_cuenta}</span></>
+                      <> | Clave: <span className="font-mono text-accent">{s.password_cuenta}</span></>
                     ) : null}
                     {s.nombre_perfil ? (
                       <> | 👤 <b className="text-white">{s.nombre_perfil}</b></>
                     ) : null}
                     {s.pin_perfil && !String(s.plataforma || "").toLowerCase().includes("spotify") ? (
-                      <> | 📌 PIN: <b className="text-[#66FF00] font-mono">{s.pin_perfil}</b></>
+                      <> | 📌 PIN: <b className="text-accent font-mono">{s.pin_perfil}</b></>
                     ) : null}
                   </p>
                 </div>
 
                 <div className="text-right space-y-0.5">
-                  <p className={`text-xs font-black ${dias < 0 ? "text-gray-400" : dias <= 1 ? "text-orange-400" : "text-gray-300"}`}>
+                  <p className={`text-xs font-bold ${dias < 0 ? "text-gray-400" : dias <= 1 ? "text-orange-400" : "text-gray-300"}`}>
                     {dias < 0 ? `Venció hace ${Math.abs(dias)}d` : dias === 0 ? "• Hoy" : dias === 1 ? "• 1 día" : `Quedan ${dias}d`}
                   </p>
-                  <p className="text-[11px] text-gray-400">
+                  <p className="text-xs text-gray-400">
                     Corte: <b className="text-gray-200">{formatearFechaDMA(s.fecha_corte)}</b>
                   </p>
                 </div>
               </div>
 
               {s.en_papelera ? (
-                <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-[#1E331A]">
+                <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-edge-soft">
                   <button
                     type="button"
                     onClick={() => recuperarCuentaDePapelera(s)}
-                    className="px-4 py-2 bg-[#66FF00] hover:bg-[#52cc00] text-black rounded-xl text-xs font-black flex items-center gap-1.5 cursor-pointer"
+                    className="px-4 py-2 bg-accent hover:bg-accent-strong text-black rounded-xl text-xs font-bold flex items-center gap-1.5 cursor-pointer"
                   >
                     <RotateCcw className="w-4 h-4" /> ♻️ Recuperar Cuenta
                   </button>
 
                   {confirmarEliminarDefinitivoId === s.id ? (
-                    <div className="flex items-center gap-2 bg-red-950/90 border-2 border-red-500 px-3 py-1.5 rounded-xl">
-                      <span className="text-xs font-black text-red-200">
+                    <div className="flex items-center gap-2 bg-red-950/90 border border-red-500 px-3 py-1.5 rounded-xl">
+                      <span className="text-xs font-bold text-red-200">
                         ¿Estás seguro de eliminarla para siempre?
                       </span>
                       <button
                         type="button"
                         onClick={() => eliminarParaSiempreConfirmado(s)}
-                        className="px-3 py-1 bg-red-600 hover:bg-red-500 text-white rounded-lg text-xs font-black cursor-pointer"
+                        className="px-3 py-1 bg-red-600 hover:bg-red-500 text-white rounded-lg text-xs font-bold cursor-pointer"
                       >
                         Sí, eliminar
                       </button>
@@ -1237,17 +1237,17 @@ export default function ModuloDirectorio({
                     <button
                       type="button"
                       onClick={() => setConfirmarEliminarDefinitivoId(s.id)}
-                      className="px-4 py-2 bg-red-950/80 hover:bg-red-900 text-red-200 border border-red-600/60 rounded-xl text-xs font-extrabold flex items-center gap-1.5 cursor-pointer"
+                      className="px-4 py-2 bg-red-950/80 hover:bg-red-900 text-red-200 border border-red-600/60 rounded-xl text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
                     >
                       <Trash2 className="w-4 h-4" /> 🗑️ Eliminar para Siempre
                     </button>
                   )}
                 </div>
               ) : (
-                <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-[#1E331A]">
+                <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-edge-soft">
                   <button
                     onClick={() => abrirMensajeDeSuscripcion(s)}
-                    className="px-3 py-1.5 bg-[#66FF00] text-black rounded-xl text-xs font-extrabold flex items-center gap-1 cursor-pointer"
+                    className="px-3 py-1.5 bg-accent text-black rounded-xl text-xs font-semibold flex items-center gap-1 cursor-pointer"
                   >
                     <MessageSquare className="w-3.5 h-3.5" />{" "}
                     {s.fue_reemplazada ? "Ver Reemplazo / WhatsApp" : "Entregar / WhatsApp"}
@@ -1257,7 +1257,7 @@ export default function ModuloDirectorio({
                     <button
                       type="button"
                       onClick={() => abrirModalRenovarCuenta(s)}
-                      className="px-3 py-1.5 bg-[#1A2B18] hover:bg-amber-400 text-amber-300 hover:text-black border border-amber-400/60 rounded-xl text-xs font-black flex items-center gap-1 cursor-pointer transition"
+                      className="px-3 py-1.5 bg-raised hover:bg-amber-400 text-amber-300 hover:text-black border border-amber-400/60 rounded-xl text-xs font-bold flex items-center gap-1 cursor-pointer transition"
                     >
                       <RefreshCw className="w-3.5 h-3.5" /> Renovar
                     </button>
@@ -1266,10 +1266,10 @@ export default function ModuloDirectorio({
                   <button
                     type="button"
                     onClick={() => toggleCheckAvisadoEnCuenta(s)}
-                    className={`px-3 py-1.5 rounded-xl text-xs font-extrabold flex items-center gap-1 cursor-pointer border transition ${
+                    className={`px-3 py-1.5 rounded-xl text-xs font-semibold flex items-center gap-1 cursor-pointer border transition ${
                       s.avisado_renovacion
-                        ? "bg-emerald-500 text-black border-emerald-300 shadow-[0_0_12px_rgba(16,185,129,0.35)]"
-                        : "bg-[#070B06] text-gray-300 border-[#2A4226] hover:border-emerald-400"
+                        ? "bg-emerald-500 text-black border-emerald-300 shadow-md"
+                        : "bg-well text-gray-300 border-edge hover:border-emerald-400"
                     }`}
                   >
                     <Check className="w-3.5 h-3.5" />
@@ -1296,23 +1296,23 @@ export default function ModuloDirectorio({
                     <button
                       type="button"
                       onClick={() => setMenuTresPuntosId(menuAbierto ? null : s.id)}
-                      className="p-1.5 rounded-xl bg-[#070B06] hover:bg-[#1A2B18] border border-[#2A4226] text-gray-200 cursor-pointer"
+                      className="p-1.5 rounded-xl bg-well hover:bg-raised border border-edge text-gray-200 cursor-pointer"
                       title="Más opciones de la cuenta"
                     >
                       <MoreVertical className="w-4 h-4" />
                     </button>
 
                     {menuAbierto && (
-                      <div className="absolute right-0 bottom-10 w-60 bg-[#0B120A] border-2 border-[#66FF00] rounded-2xl shadow-2xl p-2 z-30 space-y-1 text-xs animate-modal">
+                      <div className="absolute right-0 bottom-10 w-60 bg-panel border border-edge rounded-xl shadow-2xl shadow-black/50 p-2 z-30 space-y-1 text-xs animate-modal">
                         <button
                           type="button"
                           onClick={() => {
                             setMenuTresPuntosId(null);
                             setSubDetallesModal(s);
                           }}
-                          className="w-full px-3 py-2 rounded-xl hover:bg-[#162914] text-left font-bold text-white flex items-center gap-2 cursor-pointer"
+                          className="w-full px-3 py-2 rounded-xl hover:bg-raised text-left font-bold text-white flex items-center gap-2 cursor-pointer"
                         >
-                          <Eye className="w-3.5 h-3.5 text-[#66FF00]" /> Ver más detalles
+                          <Eye className="w-3.5 h-3.5 text-accent" /> Ver más detalles
                         </button>
 
                         <button
@@ -1334,7 +1334,7 @@ export default function ModuloDirectorio({
                               setMenuTresPuntosId(null);
                               abrirModalRenovarCuenta(s);
                             }}
-                            className="w-full px-3 py-2 rounded-xl hover:bg-[#162914] text-left font-bold text-amber-300 flex items-center gap-2 cursor-pointer"
+                            className="w-full px-3 py-2 rounded-xl hover:bg-raised text-left font-bold text-amber-300 flex items-center gap-2 cursor-pointer"
                           >
                             <RefreshCw className="w-3.5 h-3.5" /> Renovar / ampliar plan
                           </button>
@@ -1347,7 +1347,7 @@ export default function ModuloDirectorio({
                             setSubNotasModal(s);
                             setTextoNotasDirEdit(notasEfectivas);
                           }}
-                          className="w-full px-3 py-2 rounded-xl hover:bg-[#162914] text-left font-bold text-cyan-300 flex items-center gap-2 cursor-pointer"
+                          className="w-full px-3 py-2 rounded-xl hover:bg-raised text-left font-bold text-cyan-300 flex items-center gap-2 cursor-pointer"
                         >
                           <FileText className="w-3.5 h-3.5" /> Agregar nota / 2FA
                         </button>
@@ -1358,7 +1358,7 @@ export default function ModuloDirectorio({
                             setMenuTresPuntosId(null);
                             abrirModalRevenderDesdeDirectorio(s);
                           }}
-                          className="w-full px-3 py-2 rounded-xl hover:bg-purple-950/70 text-left font-black text-purple-300 flex items-center gap-2 cursor-pointer"
+                          className="w-full px-3 py-2 rounded-xl hover:bg-purple-950/70 text-left font-bold text-purple-300 flex items-center gap-2 cursor-pointer"
                         >
                           <Share2 className="w-3.5 h-3.5" /> REVENDER
                         </button>
@@ -1370,7 +1370,7 @@ export default function ModuloDirectorio({
                               setMenuTresPuntosId(null);
                               abrirModalReemplazo(s);
                             }}
-                            className="w-full px-3 py-2 rounded-xl hover:bg-amber-950/70 text-left font-black text-amber-400 flex items-center gap-2 cursor-pointer"
+                            className="w-full px-3 py-2 rounded-xl hover:bg-amber-950/70 text-left font-bold text-amber-400 flex items-center gap-2 cursor-pointer"
                           >
                             <RefreshCcw className="w-3.5 h-3.5" /> 🔄 Dar reemplazo
                           </button>
@@ -1382,7 +1382,7 @@ export default function ModuloDirectorio({
                             setMenuTresPuntosId(null);
                             setSubHistorialRenovModal(s);
                           }}
-                          className="w-full px-3 py-2 rounded-xl hover:bg-[#162914] text-left font-bold text-purple-300 flex items-center gap-2 cursor-pointer"
+                          className="w-full px-3 py-2 rounded-xl hover:bg-raised text-left font-bold text-purple-300 flex items-center gap-2 cursor-pointer"
                         >
                           <History className="w-3.5 h-3.5" /> Historial de renovaciones ({(historialRenovPorSub[s.id] || []).length})
                         </button>
@@ -1399,7 +1399,7 @@ export default function ModuloDirectorio({
                             });
                             setMatrizNuevaEdicionId("");
                           }}
-                          className="w-full px-3 py-2 rounded-xl hover:bg-[#162914] text-left font-bold text-[#66FF00] flex items-center gap-2 cursor-pointer"
+                          className="w-full px-3 py-2 rounded-xl hover:bg-raised text-left font-bold text-accent flex items-center gap-2 cursor-pointer"
                         >
                           <Edit3 className="w-3.5 h-3.5" /> Edición total
                         </button>
@@ -1410,7 +1410,7 @@ export default function ModuloDirectorio({
                             setMenuTresPuntosId(null);
                             enviarAPapelera(s);
                           }}
-                          className="w-full px-3 py-2 rounded-xl hover:bg-red-950/80 text-left font-bold text-red-400 flex items-center gap-2 cursor-pointer border-t border-[#1E331A]"
+                          className="w-full px-3 py-2 rounded-xl hover:bg-red-950/80 text-left font-bold text-red-400 flex items-center gap-2 cursor-pointer border-t border-edge-soft"
                         >
                           <Trash2 className="w-3.5 h-3.5" /> Eliminar (A Papelera)
                         </button>
@@ -1429,10 +1429,10 @@ export default function ModuloDirectorio({
         <div className="fixed inset-0 bg-black/85 flex items-center justify-center p-4 z-50 overflow-y-auto">
           <form
             onSubmit={confirmarRevenderDesdeDirectorio}
-            className="bg-[#111A10] border-2 border-purple-500 rounded-3xl p-6 max-w-md w-full space-y-3.5"
+            className="bg-panel border border-purple-500 rounded-2xl p-6 max-w-md w-full space-y-3.5"
           >
-            <div className="flex justify-between items-center border-b border-[#233820] pb-2">
-              <h3 className="font-black text-purple-300 text-base flex items-center gap-2">
+            <div className="flex justify-between items-center border-b border-edge-soft pb-2">
+              <h3 className="font-bold text-purple-300 text-base flex items-center gap-2">
                 <Share2 className="w-5 h-5" /> Revender {subRevenderDir.plataforma}
               </h3>
               <button type="button" onClick={() => setSubRevenderDir(null)} className="text-gray-400">
@@ -1440,7 +1440,7 @@ export default function ModuloDirectorio({
               </button>
             </div>
 
-            <p className="text-[11px] text-amber-300 font-bold">
+            <p className="text-xs text-amber-300 font-bold">
               📅 Fecha de vencimiento del cliente (se conserva sin modificar):{" "}
               <b>{formatearFechaDMA(subRevenderDir.fecha_corte)}</b>
             </p>
@@ -1448,7 +1448,7 @@ export default function ModuloDirectorio({
             {matricesOrdenadasParaRevenderDir.length > 0 && (
               <>
                 <div>
-                  <label className="text-xs text-[#66FF00] font-bold">
+                  <label className="text-xs text-accent font-bold">
                     1. Selecciona Matriz de {subRevenderDir.plataforma} (Más cercana a {formatearFechaDMA(subRevenderDir.fecha_corte)} primero):
                   </label>
                   <select
@@ -1459,7 +1459,7 @@ export default function ModuloDirectorio({
                       const matObj = matrices.find((x) => x.id === mId);
                       setPerfilRevenderDirId(matObj?.perfiles_matriz?.[0]?.id || "");
                     }}
-                    className="w-full mt-1 bg-[#070B06] border border-[#66FF00] rounded-xl p-2 text-xs text-white font-bold"
+                    className="w-full mt-1 bg-well border border-edge focus:border-accent/60 outline-none rounded-xl p-2 text-xs text-white font-bold"
                   >
                     {matricesOrdenadasParaRevenderDir.map((m) => {
                       const fechaRefCli = extraerFechaLocalISO(subRevenderDir.fecha_corte) || hoyISO;
@@ -1487,7 +1487,7 @@ export default function ModuloDirectorio({
                     <select
                       value={perfilRevenderDirId}
                       onChange={(e) => setPerfilRevenderDirId(e.target.value)}
-                      className="w-full mt-1 bg-[#070B06] border border-amber-400 rounded-xl p-2 text-xs text-white font-bold"
+                      className="w-full mt-1 bg-well border border-amber-400 rounded-xl p-2 text-xs text-white font-bold"
                     >
                       {(matrizRevenderDirActiva.perfiles_matriz || [])
                         .sort((a, b) => a.numero_slot - b.numero_slot)
@@ -1517,7 +1517,7 @@ export default function ModuloDirectorio({
                   type="text"
                   value={clienteNuevoRevDir}
                   onChange={(e) => setClienteNuevoRevDir(e.target.value)}
-                  className="w-full mt-1 bg-[#070B06] border border-[#2A4226] rounded-xl p-2 text-xs text-white"
+                  className="w-full mt-1 bg-well border border-edge rounded-xl p-2 text-xs text-white"
                 />
               </div>
               <div>
@@ -1526,17 +1526,17 @@ export default function ModuloDirectorio({
                   type="text"
                   value={telNuevoRevDir}
                   onChange={(e) => setTelNuevoRevDir(e.target.value)}
-                  className="w-full mt-1 bg-[#070B06] border border-[#2A4226] rounded-xl p-2 text-xs text-white"
+                  className="w-full mt-1 bg-well border border-edge rounded-xl p-2 text-xs text-white"
                 />
               </div>
               <div className="sm:col-span-2">
-                <label className="text-xs text-[#66FF00] font-bold">Precio Cobrado (Bs)</label>
+                <label className="text-xs text-accent font-bold">Precio Cobrado (Bs)</label>
                 <input
                   type="number"
                   step="0.01"
                   value={precioRevDir}
                   onChange={(e) => setPrecioRevDir(e.target.value)}
-                  className="w-full mt-1 bg-[#070B06] border border-[#66FF00] rounded-xl p-2 text-xs text-white font-bold"
+                  className="w-full mt-1 bg-well border border-edge focus:border-accent/60 outline-none rounded-xl p-2 text-xs text-white font-bold"
                 />
               </div>
             </div>
@@ -1545,7 +1545,7 @@ export default function ModuloDirectorio({
               <button type="button" onClick={() => setSubRevenderDir(null)} className="flex-1 py-2.5 bg-gray-800 rounded-xl text-xs font-bold">
                 Cancelar
               </button>
-              <button type="submit" disabled={guardandoRevDir} className="flex-1 py-2.5 bg-[#66FF00] text-black rounded-xl text-xs font-black cursor-pointer">
+              <button type="submit" disabled={guardandoRevDir} className="flex-1 py-2.5 bg-accent text-black rounded-xl text-xs font-bold cursor-pointer">
                 {guardandoRevDir ? "Revendiendo..." : "Confirmar Reventa"}
               </button>
             </div>
@@ -1558,14 +1558,14 @@ export default function ModuloDirectorio({
         <div className="fixed inset-0 bg-black/85 flex items-center justify-center p-4 z-50 overflow-y-auto">
           <form
             onSubmit={ejecutarReemplazo}
-            className="bg-[#111A10] border-2 border-amber-400 rounded-3xl p-6 max-w-lg w-full space-y-4"
+            className="bg-panel border border-amber-400 rounded-2xl p-6 max-w-lg w-full space-y-4"
           >
-            <div className="flex justify-between items-center border-b border-[#233820] pb-3">
+            <div className="flex justify-between items-center border-b border-edge-soft pb-3">
               <div>
-                <h3 className="font-black text-amber-400 text-base">
+                <h3 className="font-bold text-amber-400 text-base">
                   🔄 Dar Reemplazo de {subReemplazo.plataforma}
                 </h3>
-                <p className="text-[11px] text-gray-400">
+                <p className="text-xs text-gray-400">
                   Vencimiento del cliente (no se modifica):{" "}
                   <b className="text-white">{formatearFechaDMA(subReemplazo.fecha_corte)}</b>
                 </p>
@@ -1600,10 +1600,10 @@ export default function ModuloDirectorio({
                   setMatrizReempId(primera?.id || "");
                   setPerfilReempId(primera?.perfiles_matriz?.[0]?.id || "");
                 }}
-                className={`py-2.5 px-2 rounded-xl text-xs font-extrabold border cursor-pointer ${
+                className={`py-2.5 px-2 rounded-xl text-xs font-semibold border cursor-pointer ${
                   origenReemp === "stock"
-                    ? "bg-[#66FF00] text-black border-[#66FF00]"
-                    : "bg-[#070B06] text-gray-300 border-[#2A4226]"
+                    ? "bg-accent text-black border-accent"
+                    : "bg-well text-gray-300 border-edge"
                 }`}
               >
                 Otra Matriz (Stock)
@@ -1630,10 +1630,10 @@ export default function ModuloDirectorio({
                   setMatrizReempId(primera?.id || "");
                   setPerfilReempId(primera?.perfiles_matriz?.[0]?.id || "");
                 }}
-                className={`py-2.5 px-2 rounded-xl text-xs font-extrabold border cursor-pointer ${
+                className={`py-2.5 px-2 rounded-xl text-xs font-semibold border cursor-pointer ${
                   origenReemp === "revendida"
                     ? "bg-purple-500 text-white border-purple-300"
-                    : "bg-[#070B06] text-gray-300 border-[#2A4226]"
+                    : "bg-well text-gray-300 border-edge"
                 }`}
               >
                 Revendida
@@ -1642,10 +1642,10 @@ export default function ModuloDirectorio({
               <button
                 type="button"
                 onClick={() => setOrigenReemp("proveedor")}
-                className={`py-2.5 px-2 rounded-xl text-xs font-extrabold border cursor-pointer ${
+                className={`py-2.5 px-2 rounded-xl text-xs font-semibold border cursor-pointer ${
                   origenReemp === "proveedor"
                     ? "bg-amber-400 text-black border-amber-400"
-                    : "bg-[#070B06] text-gray-300 border-[#2A4226]"
+                    : "bg-well text-gray-300 border-edge"
                 }`}
               >
                 De Proveedor
@@ -1655,7 +1655,7 @@ export default function ModuloDirectorio({
             {origenReemp === "stock" || origenReemp === "revendida" ? (
               <div className="space-y-2.5">
                 <div>
-                  <label className="text-xs text-[#66FF00] font-bold">
+                  <label className="text-xs text-accent font-bold">
                     {origenReemp === "revendida"
                       ? `1. Todas las matrices de ${subReemplazo.plataforma} (Más cercana a ${formatearFechaDMA(subReemplazo.fecha_corte)} primero):`
                       : "1. Selecciona Matriz con cupos libres:"}
@@ -1668,7 +1668,7 @@ export default function ModuloDirectorio({
                       const matObj = matrices.find((x) => x.id === mId);
                       setPerfilReempId(matObj?.perfiles_matriz?.[0]?.id || "");
                     }}
-                    className="w-full mt-1 bg-[#070B06] border border-[#66FF00] rounded-xl p-2.5 text-xs text-white font-bold"
+                    className="w-full mt-1 bg-well border border-edge focus:border-accent/60 outline-none rounded-xl p-2.5 text-xs text-white font-bold"
                   >
                     <option value="">-- Selecciona Matriz de {subReemplazo.plataforma} --</option>
                     {matricesOrdenadasParaReemplazo.map((m) => {
@@ -1697,7 +1697,7 @@ export default function ModuloDirectorio({
                     <select
                       value={perfilReempId}
                       onChange={(e) => setPerfilReempId(e.target.value)}
-                      className="w-full mt-1 bg-[#070B06] border border-purple-400 rounded-xl p-2.5 text-xs text-white font-bold"
+                      className="w-full mt-1 bg-well border border-purple-400 rounded-xl p-2.5 text-xs text-white font-bold"
                     >
                       {(matrizReempActiva.perfiles_matriz || [])
                         .sort((a, b) => a.numero_slot - b.numero_slot)
@@ -1728,7 +1728,7 @@ export default function ModuloDirectorio({
                   placeholder="Pega aquí correo y clave del reemplazo..."
                   value={textoCrudoReemp}
                   onChange={(e) => procesarTextoProveedorReemplazo(e.target.value)}
-                  className="w-full bg-[#070B06] border border-[#233820] rounded-xl p-2 text-xs text-white"
+                  className="w-full bg-well border border-edge-soft rounded-xl p-2 text-xs text-white"
                 />
                 <div className="grid grid-cols-2 gap-2">
                   <input
@@ -1736,28 +1736,28 @@ export default function ModuloDirectorio({
                     placeholder="Nuevo Correo *"
                     value={correoReemp}
                     onChange={(e) => setCorreoReemp(e.target.value)}
-                    className="bg-[#070B06] border border-amber-400 rounded-lg p-2 text-xs text-white"
+                    className="bg-well border border-amber-400 rounded-lg p-2 text-xs text-white"
                   />
                   <input
                     type="text"
                     placeholder="Nueva Contraseña"
                     value={passReemp}
                     onChange={(e) => setPassReemp(e.target.value)}
-                    className="bg-[#070B06] border border-amber-400 rounded-lg p-2 text-xs text-white"
+                    className="bg-well border border-amber-400 rounded-lg p-2 text-xs text-white"
                   />
                   <input
                     type="text"
                     placeholder="Perfil"
                     value={perfilReemp}
                     onChange={(e) => setPerfilReemp(e.target.value)}
-                    className="bg-[#070B06] border border-[#2A4226] rounded-lg p-2 text-xs text-white"
+                    className="bg-well border border-edge rounded-lg p-2 text-xs text-white"
                   />
                   <input
                     type="text"
                     placeholder="PIN"
                     value={pinReemp}
                     onChange={(e) => setPinReemp(e.target.value)}
-                    className="bg-[#070B06] border border-[#2A4226] rounded-lg p-2 text-xs text-white"
+                    className="bg-well border border-edge rounded-lg p-2 text-xs text-white"
                   />
                 </div>
               </div>
@@ -1767,7 +1767,7 @@ export default function ModuloDirectorio({
               <button type="button" onClick={() => setSubReemplazo(null)} className="flex-1 py-2.5 bg-gray-800 rounded-xl text-xs font-bold">
                 Cancelar
               </button>
-              <button type="submit" className="flex-1 py-2.5 bg-amber-400 text-black rounded-xl text-xs font-black cursor-pointer">
+              <button type="submit" className="flex-1 py-2.5 bg-amber-400 text-black rounded-xl text-xs font-bold cursor-pointer">
                 Confirmar Reemplazo
               </button>
             </div>
@@ -1778,9 +1778,9 @@ export default function ModuloDirectorio({
       {/* MODAL VER MÁS DETALLES */}
       {subDetallesModal && (
         <div className="fixed inset-0 bg-black/85 flex items-center justify-center p-4 z-50">
-          <div className="bg-[#111A10] border-2 border-[#66FF00] rounded-3xl p-6 max-w-md w-full space-y-3 text-xs">
-            <div className="flex justify-between items-center border-b border-[#233820] pb-2">
-              <h3 className="font-black text-[#66FF00] text-base">Detalles Completos — {subDetallesModal.plataforma}</h3>
+          <div className="bg-panel border border-edge rounded-2xl shadow-2xl shadow-black/50 p-6 max-w-md w-full space-y-3 text-xs">
+            <div className="flex justify-between items-center border-b border-edge-soft pb-2">
+              <h3 className="font-bold text-accent text-base">Detalles Completos — {subDetallesModal.plataforma}</h3>
               <button onClick={() => setSubDetallesModal(null)} className="text-gray-400"><X className="w-5 h-5" /></button>
             </div>
             <p><b>Comprador:</b> {subDetallesModal.nombre_cliente} ({subDetallesModal.telefono_cliente})</p>
@@ -1789,14 +1789,14 @@ export default function ModuloDirectorio({
             )}
             <p><b>Correo:</b> <span className="font-mono text-white">{subDetallesModal.correo_cuenta}</span></p>
             {subDetallesModal.password_cuenta && (
-              <p><b>Clave / Link:</b> <span className="font-mono text-[#66FF00]">{subDetallesModal.password_cuenta}</span></p>
+              <p><b>Clave / Link:</b> <span className="font-mono text-accent">{subDetallesModal.password_cuenta}</span></p>
             )}
             <p><b>Perfil / Dato:</b> {subDetallesModal.nombre_perfil || "-"} {subDetallesModal.pin_perfil ? `· ${subDetallesModal.pin_perfil}` : ""}</p>
             <p><b>Proveedor:</b> {subDetallesModal.nombre_proveedor || "Sin asignar"}</p>
             <p><b>Precio Cobrado:</b> Bs {Number(subDetallesModal.precio_venta || 0).toFixed(2)} · <b>Costo / Fíe:</b> Bs {Number(subDetallesModal.costo_proveedor || 0).toFixed(2)}</p>
             <p><b>Fecha Venta:</b> {formatearFechaDMA(subDetallesModal.fecha_venta)} · <b>Corte:</b> {formatearFechaDMA(subDetallesModal.fecha_corte)}</p>
             {subDetallesModal.notas && (
-              <div className="bg-[#070B06] border border-cyan-500/40 rounded-xl p-2.5 font-mono text-cyan-200 whitespace-pre-line">
+              <div className="bg-well border border-cyan-500/40 rounded-xl p-2.5 font-mono text-cyan-200 whitespace-pre-line">
                 {subDetallesModal.notas}
               </div>
             )}
@@ -1807,9 +1807,9 @@ export default function ModuloDirectorio({
       {/* MODAL HISTORIAL DE RENOVACIONES */}
       {subHistorialRenovModal && (
         <div className="fixed inset-0 bg-black/85 flex items-center justify-center p-4 z-50">
-          <div className="bg-[#111A10] border-2 border-purple-500 rounded-3xl p-6 max-w-md w-full space-y-3 text-xs">
-            <div className="flex justify-between items-center border-b border-[#233820] pb-2">
-              <h3 className="font-black text-purple-300 text-base">Historial de Renovaciones</h3>
+          <div className="bg-panel border border-purple-500 rounded-2xl p-6 max-w-md w-full space-y-3 text-xs">
+            <div className="flex justify-between items-center border-b border-edge-soft pb-2">
+              <h3 className="font-bold text-purple-300 text-base">Historial de Renovaciones</h3>
               <button onClick={() => setSubHistorialRenovModal(null)} className="text-gray-400"><X className="w-5 h-5" /></button>
             </div>
             {(historialRenovPorSub[subHistorialRenovModal.id] || []).length === 0 ? (
@@ -1818,9 +1818,9 @@ export default function ModuloDirectorio({
               </p>
             ) : (
               (historialRenovPorSub[subHistorialRenovModal.id] || []).map((h, i) => (
-                <div key={i} className="bg-[#070B06] border border-[#1E331A] rounded-xl p-2.5 flex justify-between items-center">
+                <div key={i} className="bg-well border border-edge-soft rounded-xl p-2.5 flex justify-between items-center">
                   <span>{h.fecha} · +{h.dias}d (Corte {h.nuevaCorte})</span>
-                  <b className="text-[#66FF00]">Bs {Number(h.monto).toFixed(2)}</b>
+                  <b className="text-accent">Bs {Number(h.monto).toFixed(2)}</b>
                 </div>
               ))
             )}
@@ -1831,9 +1831,9 @@ export default function ModuloDirectorio({
       {/* MODAL RENOVAR / AMPLIAR PLAN */}
       {subRenovarDir && (
         <div className="fixed inset-0 bg-black/85 flex items-center justify-center p-4 z-50 overflow-y-auto">
-          <form onSubmit={confirmarRenovarCuentaDirectorio} className="bg-[#111A10] border-2 border-[#66FF00] rounded-3xl p-6 max-w-lg w-full space-y-4">
-            <div className="flex justify-between items-center border-b border-[#233820] pb-2">
-              <h3 className="font-black text-[#66FF00]">Renovar / Ampliar — {subRenovarDir.nombre_cliente}</h3>
+          <form onSubmit={confirmarRenovarCuentaDirectorio} className="bg-panel border border-edge rounded-2xl shadow-2xl shadow-black/50 p-6 max-w-lg w-full space-y-4">
+            <div className="flex justify-between items-center border-b border-edge-soft pb-2">
+              <h3 className="font-bold text-accent">Renovar / Ampliar — {subRenovarDir.nombre_cliente}</h3>
               <button type="button" onClick={() => setSubRenovarDir(null)} className="text-gray-400"><X className="w-5 h-5" /></button>
             </div>
 
@@ -1847,8 +1847,8 @@ export default function ModuloDirectorio({
                   key={op.id}
                   type="button"
                   onClick={() => setOrigenRenovarDir(op.id)}
-                  className={`py-2 px-2 rounded-xl text-xs font-black border cursor-pointer ${
-                    origenRenovarDir === op.id ? "bg-[#66FF00] text-black border-[#66FF00]" : "bg-[#070B06] text-gray-300 border-[#2A4226]"
+                  className={`py-2 px-2 rounded-xl text-xs font-bold border cursor-pointer ${
+                    origenRenovarDir === op.id ? "bg-accent text-black border-accent" : "bg-well text-gray-300 border-edge"
                   }`}
                 >
                   {op.label}
@@ -1860,7 +1860,7 @@ export default function ModuloDirectorio({
               <select
                 value={matrizRenovarDirId}
                 onChange={(e) => setMatrizRenovarDirId(e.target.value)}
-                className="w-full bg-[#070B06] border border-[#66FF00] rounded-xl p-2 text-xs text-white font-bold"
+                className="w-full bg-well border border-edge focus:border-accent/60 outline-none rounded-xl p-2 text-xs text-white font-bold"
               >
                 <option value="">-- Selecciona Matriz con cupos libres --</option>
                 {matrices
@@ -1879,38 +1879,38 @@ export default function ModuloDirectorio({
             )}
 
             {origenRenovarDir === "proveedor" && (
-              <div className="bg-[#070B06] border border-amber-400/60 rounded-xl p-3 space-y-2">
+              <div className="bg-well border border-amber-400/60 rounded-xl p-3 space-y-2">
                 <select
                   value={provRenovarDirId || proveedores[0]?.id || ""}
                   onChange={(e) => setProvRenovarDirId(e.target.value)}
-                  className="w-full bg-[#111A10] border border-[#2A4226] rounded-xl p-2 text-xs text-white"
+                  className="w-full bg-panel border border-edge rounded-xl p-2 text-xs text-white"
                 >
                   {proveedores.map((p) => (
                     <option key={p.id} value={p.id}>{p.nombre} ({p.telefono})</option>
                   ))}
                 </select>
                 <div className="grid grid-cols-2 gap-2">
-                  <input type="text" placeholder="Nuevo Correo *" value={correoRenovarProv} onChange={(e) => setCorreoRenovarProv(e.target.value)} className="bg-[#111A10] border border-amber-400 rounded-lg p-2 text-xs text-white" />
-                  <input type="text" placeholder="Nueva Clave" value={passRenovarProv} onChange={(e) => setPassRenovarProv(e.target.value)} className="bg-[#111A10] border border-amber-400 rounded-lg p-2 text-xs text-white" />
-                  <input type="text" placeholder="Perfil" value={perfilRenovarProv} onChange={(e) => setPerfilRenovarProv(e.target.value)} className="bg-[#111A10] border border-[#2A4226] rounded-lg p-2 text-xs text-white" />
-                  <input type="number" step="0.01" placeholder="Costo Prov (Bs)" value={costoRenovarProv} onChange={(e) => setCostoRenovarProv(e.target.value)} className="bg-[#111A10] border border-orange-500/60 rounded-lg p-2 text-xs text-white" />
+                  <input type="text" placeholder="Nuevo Correo *" value={correoRenovarProv} onChange={(e) => setCorreoRenovarProv(e.target.value)} className="bg-panel border border-amber-400 rounded-lg p-2 text-xs text-white" />
+                  <input type="text" placeholder="Nueva Clave" value={passRenovarProv} onChange={(e) => setPassRenovarProv(e.target.value)} className="bg-panel border border-amber-400 rounded-lg p-2 text-xs text-white" />
+                  <input type="text" placeholder="Perfil" value={perfilRenovarProv} onChange={(e) => setPerfilRenovarProv(e.target.value)} className="bg-panel border border-edge rounded-lg p-2 text-xs text-white" />
+                  <input type="number" step="0.01" placeholder="Costo Prov (Bs)" value={costoRenovarProv} onChange={(e) => setCostoRenovarProv(e.target.value)} className="bg-panel border border-orange-500/60 rounded-lg p-2 text-xs text-white" />
                 </div>
               </div>
             )}
 
             <div className="grid grid-cols-3 gap-2">
               <div>
-                <label className="text-[11px] text-[#66FF00] font-bold">Precio Cobrado (Bs)</label>
+                <label className="text-xs text-accent font-bold">Precio Cobrado (Bs)</label>
                 <input
                   type="number"
                   step="0.01"
                   value={precioRenovarDir}
                   onChange={(e) => setPrecioRenovarDir(e.target.value)}
-                  className="w-full mt-1 bg-[#070B06] border border-[#66FF00] rounded-xl p-2 text-white font-bold text-xs"
+                  className="w-full mt-1 bg-well border border-edge focus:border-accent/60 outline-none rounded-xl p-2 text-white font-bold text-xs"
                 />
               </div>
               <div>
-                <label className="text-[11px] text-gray-400">Meses</label>
+                <label className="text-xs text-gray-400">Meses</label>
                 <input
                   type="number"
                   min="1"
@@ -1920,11 +1920,11 @@ export default function ModuloDirectorio({
                     setMesesRenovarDir(m);
                     setDiasRenovarDir(m === 12 ? 365 : m * 30);
                   }}
-                  className="w-full mt-1 bg-[#070B06] border border-[#2A4226] rounded-xl p-2 text-white text-xs"
+                  className="w-full mt-1 bg-well border border-edge rounded-xl p-2 text-white text-xs"
                 />
               </div>
               <div>
-                <label className="text-[11px] text-[#66FF00] font-bold">Días</label>
+                <label className="text-xs text-accent font-bold">Días</label>
                 <input
                   type="number"
                   min="1"
@@ -1934,14 +1934,14 @@ export default function ModuloDirectorio({
                     setDiasRenovarDir(d);
                     setMesesRenovarDir(Math.max(1, Math.round(d / 30)));
                   }}
-                  className="w-full mt-1 bg-[#070B06] border border-[#66FF00] rounded-xl p-2 text-white font-bold text-xs"
+                  className="w-full mt-1 bg-well border border-edge focus:border-accent/60 outline-none rounded-xl p-2 text-white font-bold text-xs"
                 />
               </div>
             </div>
 
             <div className="flex gap-2">
               <button type="button" onClick={() => setSubRenovarDir(null)} className="flex-1 py-2.5 bg-gray-800 rounded-xl text-xs font-bold">Cancelar</button>
-              <button type="submit" className="flex-1 py-2.5 bg-[#66FF00] text-black rounded-xl text-xs font-extrabold cursor-pointer">Confirmar Renovación</button>
+              <button type="submit" className="flex-1 py-2.5 bg-accent text-black rounded-xl text-xs font-semibold cursor-pointer">Confirmar Renovación</button>
             </div>
           </form>
         </div>
@@ -1950,13 +1950,13 @@ export default function ModuloDirectorio({
       {/* MODAL NOTAS / CÓDIGO 2FA */}
       {subNotasModal && (
         <div className="fixed inset-0 bg-black/85 flex items-center justify-center p-4 z-50">
-          <div className="bg-[#111A10] border-2 border-cyan-400 rounded-3xl p-6 max-w-md w-full space-y-4">
-            <div className="flex justify-between items-center border-b border-[#233820] pb-2">
+          <div className="bg-panel border border-cyan-400 rounded-2xl p-6 max-w-md w-full space-y-4">
+            <div className="flex justify-between items-center border-b border-edge-soft pb-2">
               <div>
-                <h3 className="font-black text-cyan-300 text-base flex items-center gap-2">
+                <h3 className="font-bold text-cyan-300 text-base flex items-center gap-2">
                   <FileText className="w-5 h-5" /> Notas & Código 2FA ({subNotasModal.plataforma})
                 </h3>
-                <p className="text-[11px] text-gray-400 font-mono">{subNotasModal.correo_cuenta}</p>
+                <p className="text-xs text-gray-400 font-mono">{subNotasModal.correo_cuenta}</p>
               </div>
               <button onClick={() => setSubNotasModal(null)} className="text-gray-400 hover:text-white">
                 <X className="w-5 h-5" />
@@ -1967,7 +1967,7 @@ export default function ModuloDirectorio({
               rows={5}
               value={textoNotasDirEdit}
               onChange={(e) => setTextoNotasDirEdit(e.target.value)}
-              className="w-full bg-[#070B06] border border-cyan-500/60 rounded-2xl p-3 text-xs text-white font-mono"
+              className="w-full bg-well border border-cyan-500/60 rounded-2xl p-3 text-xs text-white font-mono"
             />
 
             <div className="grid grid-cols-2 gap-2">
@@ -1977,7 +1977,7 @@ export default function ModuloDirectorio({
                   navigator.clipboard.writeText(textoNotasDirEdit || "");
                   notificar("¡Notas / Código 2FA copiado!");
                 }}
-                className="py-2.5 bg-cyan-400 hover:bg-cyan-300 text-black font-black rounded-xl text-xs flex items-center justify-center gap-1.5 cursor-pointer"
+                className="py-2.5 bg-cyan-400 hover:bg-cyan-300 text-black font-bold rounded-xl text-xs flex items-center justify-center gap-1.5 cursor-pointer"
               >
                 <Copy className="w-4 h-4" /> Copiar Nota / 2FA
               </button>
@@ -1985,7 +1985,7 @@ export default function ModuloDirectorio({
               <button
                 type="button"
                 onClick={() => window.open("https://2fa.live", "_blank", "noopener,noreferrer")}
-                className="py-2.5 bg-[#1A2B18] text-[#66FF00] border border-[#66FF00]/60 font-extrabold rounded-xl text-xs flex items-center justify-center gap-1.5 cursor-pointer"
+                className="py-2.5 bg-raised text-accent border border-accent/60 font-semibold rounded-xl text-xs flex items-center justify-center gap-1.5 cursor-pointer"
               >
                 <ExternalLink className="w-4 h-4" /> Abrir 2fa.live
               </button>
@@ -1994,7 +1994,7 @@ export default function ModuloDirectorio({
             <button
               type="button"
               onClick={guardarNotasRapidasSuscripcion}
-              className="w-full py-2.5 bg-[#66FF00] text-black font-black rounded-xl text-xs cursor-pointer"
+              className="w-full py-2.5 bg-accent text-black font-bold rounded-xl text-xs cursor-pointer"
             >
               Guardar Nota
             </button>
@@ -2005,9 +2005,9 @@ export default function ModuloDirectorio({
       {/* MODAL REEMBOLSO */}
       {subReembolso && (
         <div className="fixed inset-0 bg-black/85 flex items-center justify-center p-4 z-50">
-          <div className="bg-[#111A10] border-2 border-purple-500 rounded-3xl p-6 max-w-sm w-full space-y-4">
+          <div className="bg-panel border border-purple-500 rounded-2xl p-6 max-w-sm w-full space-y-4">
             <div className="flex justify-between items-center">
-              <h3 className="font-black text-purple-300">Reembolsar a {subReembolso.nombre_cliente}</h3>
+              <h3 className="font-bold text-purple-300">Reembolsar a {subReembolso.nombre_cliente}</h3>
               <button onClick={() => setSubReembolso(null)} className="text-gray-400"><X className="w-5 h-5" /></button>
             </div>
             <div>
@@ -2017,12 +2017,12 @@ export default function ModuloDirectorio({
                 step="0.01"
                 value={montoReembolsoCalc}
                 onChange={(e) => setMontoReembolsoCalc(e.target.value)}
-                className="w-full mt-1 bg-[#070B06] border border-purple-400 rounded-xl p-2.5 text-sm text-white font-black"
+                className="w-full mt-1 bg-well border border-purple-400 rounded-xl p-2.5 text-sm text-white font-bold"
               />
             </div>
             <div className="flex gap-2">
               <button onClick={() => setSubReembolso(null)} className="flex-1 py-2.5 bg-gray-800 rounded-xl text-xs font-bold">Cancelar</button>
-              <button onClick={ejecutarReembolsoConfirmado} className="flex-1 py-2.5 bg-purple-600 text-white rounded-xl text-xs font-black cursor-pointer">Confirmar Reembolso</button>
+              <button onClick={ejecutarReembolsoConfirmado} className="flex-1 py-2.5 bg-purple-600 text-white rounded-xl text-xs font-bold cursor-pointer">Confirmar Reembolso</button>
             </div>
           </div>
         </div>
@@ -2033,26 +2033,26 @@ export default function ModuloDirectorio({
         <div className="fixed inset-0 bg-black/85 flex items-center justify-center p-4 z-50 overflow-y-auto">
           <form
             onSubmit={guardarEdicionManual}
-            className="bg-[#111A10] border-2 border-[#66FF00] rounded-3xl p-6 max-w-xl w-full space-y-4 max-h-[94vh] overflow-y-auto"
+            className="bg-panel border border-edge rounded-2xl shadow-2xl shadow-black/50 p-6 max-w-xl w-full space-y-4 max-h-[94vh] overflow-y-auto"
           >
-            <div className="flex justify-between items-center border-b border-[#233820] pb-3">
-              <h3 className="font-black text-[#66FF00] text-base">Edición Total de Suscripción</h3>
+            <div className="flex justify-between items-center border-b border-edge-soft pb-3">
+              <h3 className="font-bold text-accent text-base">Edición Total de Suscripción</h3>
               <button type="button" onClick={() => setSubEditar(null)} className="text-gray-400">
                 <X className="w-5 h-5" />
               </button>
             </div>
 
-            <div className="bg-[#0B120A] border border-[#66FF00]/60 rounded-2xl p-3.5 space-y-3">
+            <div className="bg-well border border-accent/60 rounded-2xl p-3.5 space-y-3">
               <div className="flex justify-between items-center">
-                <span className="text-xs font-black text-[#66FF00]">Origen y Proveedor:</span>
+                <span className="text-xs font-bold text-accent">Origen y Proveedor:</span>
                 <div className="flex gap-1.5">
                   <button
                     type="button"
                     onClick={() => setSubEditar({ ...subEditar, origen: "stock" })}
-                    className={`px-3 py-1 rounded-xl text-xs font-extrabold border cursor-pointer ${
+                    className={`px-3 py-1 rounded-xl text-xs font-semibold border cursor-pointer ${
                       subEditar.origen === "stock"
-                        ? "bg-[#66FF00] text-black border-[#66FF00]"
-                        : "bg-[#070B06] text-gray-300 border-[#2A4226]"
+                        ? "bg-accent text-black border-accent"
+                        : "bg-well text-gray-300 border-edge"
                     }`}
                   >
                     📦 Matriz Stock
@@ -2060,10 +2060,10 @@ export default function ModuloDirectorio({
                   <button
                     type="button"
                     onClick={() => setSubEditar({ ...subEditar, origen: "proveedor" })}
-                    className={`px-3 py-1 rounded-xl text-xs font-extrabold border cursor-pointer ${
+                    className={`px-3 py-1 rounded-xl text-xs font-semibold border cursor-pointer ${
                       subEditar.origen === "proveedor"
-                        ? "bg-[#66FF00] text-black border-[#66FF00]"
-                        : "bg-[#070B06] text-gray-300 border-[#2A4226]"
+                        ? "bg-accent text-black border-accent"
+                        : "bg-well text-gray-300 border-edge"
                     }`}
                   >
                     🚚 Proveedor
@@ -2075,7 +2075,7 @@ export default function ModuloDirectorio({
                 <select
                   value={matrizNuevaEdicionId}
                   onChange={(e) => setMatrizNuevaEdicionId(e.target.value)}
-                  className="w-full bg-[#070B06] border border-[#66FF00] rounded-xl p-2 text-xs text-white"
+                  className="w-full bg-well border border-edge focus:border-accent/60 outline-none rounded-xl p-2 text-xs text-white"
                 >
                   <option value="">-- Mantener matriz actual ({subEditar.correo_cuenta}) --</option>
                   {matrices
@@ -2101,7 +2101,7 @@ export default function ModuloDirectorio({
                     });
                   }
                 }}
-                className="w-full bg-[#070B06] border border-[#66FF00] rounded-xl p-2 text-xs text-white font-bold"
+                className="w-full bg-well border border-edge focus:border-accent/60 outline-none rounded-xl p-2 text-xs text-white font-bold"
               >
                 <option value="">{subEditar.nombre_proveedor || "-- Seleccionar Proveedor --"}</option>
                 {proveedores.map((p) => (
@@ -2112,18 +2112,18 @@ export default function ModuloDirectorio({
 
             <div className="grid grid-cols-2 gap-2.5">
               <div>
-                <label className="text-[11px] text-[#66FF00] font-black">💰 Precio Cobrado al Cliente (Bs):</label>
+                <label className="text-xs text-accent font-bold">💰 Precio Cobrado al Cliente (Bs):</label>
                 <input
                   type="number"
                   step="0.01"
                   value={subEditar.precio_venta ?? 0}
                   onChange={(e) => setSubEditar({ ...subEditar, precio_venta: e.target.value })}
-                  className="w-full mt-1 bg-[#070B06] border-2 border-[#66FF00] rounded-lg p-2 text-xs text-white font-black"
+                  className="w-full mt-1 bg-well border border-edge focus:border-accent/60 outline-none rounded-lg p-2 text-xs text-white font-bold"
                 />
               </div>
 
               <div>
-                <label className="text-[11px] text-amber-300 font-black">
+                <label className="text-xs text-amber-300 font-bold">
                   👑 Costo Proveedor / Precio al Fíe a Marcus (Bs):
                 </label>
                 <input
@@ -2131,80 +2131,80 @@ export default function ModuloDirectorio({
                   step="0.01"
                   value={subEditar.costo_proveedor ?? 0}
                   onChange={(e) => setSubEditar({ ...subEditar, costo_proveedor: e.target.value })}
-                  className="w-full mt-1 bg-[#070B06] border-2 border-amber-400 rounded-lg p-2 text-xs text-white font-black"
+                  className="w-full mt-1 bg-well border border-amber-400 rounded-lg p-2 text-xs text-white font-bold"
                 />
               </div>
 
               <div>
-                <label className="text-[11px] text-gray-400">Cantidad de Meses</label>
+                <label className="text-xs text-gray-400">Cantidad de Meses</label>
                 <input
                   type="number"
                   min="1"
                   value={subEditar.meses_contratados || 1}
                   onChange={(e) => actualizarMesesEnEdicion(e.target.value)}
-                  className="w-full mt-1 bg-[#070B06] border border-[#2A4226] rounded-lg p-2 text-xs text-white"
+                  className="w-full mt-1 bg-well border border-edge rounded-lg p-2 text-xs text-white"
                 />
               </div>
 
               <div>
-                <label className="text-[11px] text-[#66FF00] font-bold">Cantidad de Días</label>
+                <label className="text-xs text-accent font-bold">Cantidad de Días</label>
                 <input
                   type="number"
                   min="1"
                   value={subEditar.dias_totales || 30}
                   onChange={(e) => actualizarDiasEnEdicion(e.target.value)}
-                  className="w-full mt-1 bg-[#070B06] border border-[#66FF00] rounded-lg p-2 text-xs text-white font-bold"
+                  className="w-full mt-1 bg-well border border-edge focus:border-accent/60 outline-none rounded-lg p-2 text-xs text-white font-bold"
                 />
               </div>
 
               <div>
-                <label className="text-[11px] text-gray-400">Correo</label>
+                <label className="text-xs text-gray-400">Correo</label>
                 <input
                   type="text"
                   value={subEditar.correo_cuenta}
                   onChange={(e) => setSubEditar({ ...subEditar, correo_cuenta: e.target.value })}
-                  className="w-full mt-1 bg-[#070B06] border border-[#2A4226] rounded-lg p-2 text-xs text-white"
+                  className="w-full mt-1 bg-well border border-edge rounded-lg p-2 text-xs text-white"
                 />
               </div>
 
               <div>
-                <label className="text-[11px] text-gray-400">Contraseña / Link</label>
+                <label className="text-xs text-gray-400">Contraseña / Link</label>
                 <input
                   type="text"
                   value={subEditar.password_cuenta || ""}
                   onChange={(e) => setSubEditar({ ...subEditar, password_cuenta: e.target.value })}
-                  className="w-full mt-1 bg-[#070B06] border border-[#2A4226] rounded-lg p-2 text-xs text-white"
+                  className="w-full mt-1 bg-well border border-edge rounded-lg p-2 text-xs text-white"
                 />
               </div>
 
               <div>
-                <label className="text-[11px] text-gray-400">Perfil</label>
+                <label className="text-xs text-gray-400">Perfil</label>
                 <input
                   type="text"
                   value={subEditar.nombre_perfil || ""}
                   onChange={(e) => setSubEditar({ ...subEditar, nombre_perfil: e.target.value })}
-                  className="w-full mt-1 bg-[#070B06] border border-[#2A4226] rounded-lg p-2 text-xs text-white"
+                  className="w-full mt-1 bg-well border border-edge rounded-lg p-2 text-xs text-white"
                 />
               </div>
 
               <div>
-                <label className="text-[11px] text-[#66FF00] font-bold">PIN / Calle</label>
+                <label className="text-xs text-accent font-bold">PIN / Calle</label>
                 <input
                   type="text"
                   value={subEditar.pin_perfil || ""}
                   onChange={(e) => setSubEditar({ ...subEditar, pin_perfil: e.target.value })}
-                  className="w-full mt-1 bg-[#070B06] border border-[#66FF00] rounded-lg p-2 text-xs text-white font-mono"
+                  className="w-full mt-1 bg-well border border-edge focus:border-accent/60 outline-none rounded-lg p-2 text-xs text-white font-mono"
                 />
               </div>
             </div>
 
             <div>
-              <label className="text-[11px] text-cyan-300 font-bold">📝 Notas / Código 2FA de la Cuenta</label>
+              <label className="text-xs text-cyan-300 font-bold">📝 Notas / Código 2FA de la Cuenta</label>
               <textarea
                 rows={2}
                 value={subEditar.notas || ""}
                 onChange={(e) => setSubEditar({ ...subEditar, notas: e.target.value })}
-                className="w-full mt-1 bg-[#070B06] border border-cyan-500/60 rounded-xl p-2 text-xs text-white font-mono"
+                className="w-full mt-1 bg-well border border-cyan-500/60 rounded-xl p-2 text-xs text-white font-mono"
               />
             </div>
 
@@ -2212,7 +2212,7 @@ export default function ModuloDirectorio({
               <button type="button" onClick={() => setSubEditar(null)} className="flex-1 py-2.5 bg-gray-800 rounded-xl text-xs font-bold">
                 Cancelar
               </button>
-              <button type="submit" className="flex-1 py-2.5 bg-[#66FF00] text-black rounded-xl text-xs font-extrabold cursor-pointer">
+              <button type="submit" className="flex-1 py-2.5 bg-accent text-black rounded-xl text-xs font-semibold cursor-pointer">
                 Guardar Cambios
               </button>
             </div>
@@ -2223,29 +2223,29 @@ export default function ModuloDirectorio({
       {/* MODAL DE MENSAJE */}
       {mensajeActivo && (
         <div className="fixed inset-0 bg-black/85 flex items-center justify-center p-4 z-50">
-          <div className="bg-[#111A10] border-2 border-[#66FF00] rounded-3xl p-6 max-w-lg w-full space-y-4">
+          <div className="bg-panel border border-edge rounded-2xl shadow-2xl shadow-black/50 p-6 max-w-lg w-full space-y-4">
             <div className="flex justify-between items-center">
-              <h3 className="text-[#66FF00] font-black text-base flex items-center gap-2">
+              <h3 className="text-accent font-bold text-base flex items-center gap-2">
                 <CheckCircle2 className="w-5 h-5" /> Pedido para {mensajeActivo.cliente}
               </h3>
               <button onClick={() => setMensajeActivo(null)} className="text-gray-400">
                 <X className="w-5 h-5" />
               </button>
             </div>
-            <textarea readOnly rows={11} value={mensajeActivo.completo} className="w-full bg-[#070B06] border border-[#2A4226] rounded-2xl p-3 text-xs text-gray-200 font-mono" />
+            <textarea readOnly rows={11} value={mensajeActivo.completo} className="w-full bg-well border border-edge rounded-2xl p-3 text-xs text-gray-200 font-mono" />
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
               <button
                 onClick={() => {
                   navigator.clipboard.writeText(mensajeActivo.completo);
                   notificar("¡Mensaje copiado!");
                 }}
-                className="py-3 bg-[#1A2B18] text-[#66FF00] border border-[#66FF00]/50 rounded-xl text-xs font-extrabold flex items-center justify-center gap-2 cursor-pointer"
+                className="py-3 bg-raised text-accent border border-accent/50 rounded-xl text-xs font-semibold flex items-center justify-center gap-2 cursor-pointer"
               >
                 <Copy className="w-4 h-4" /> Copiar Mensaje
               </button>
               <button
                 onClick={() => enviarWhatsappDirecto(mensajeActivo.telefono, mensajeActivo.completo)}
-                className="py-3 bg-[#66FF00] text-black rounded-xl text-xs font-black flex items-center justify-center gap-2 cursor-pointer shadow-[0_0_20px_rgba(102,255,0,0.4)]"
+                className="py-3 bg-accent text-black rounded-xl text-xs font-bold flex items-center justify-center gap-2 cursor-pointer shadow-glow"
               >
                 <Send className="w-4 h-4" /> 📲 Enviar Pedido a WhatsApp
               </button>

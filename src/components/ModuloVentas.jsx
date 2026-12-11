@@ -754,15 +754,15 @@ export default function ModuloVentas({
 
   return (
     <div className="space-y-6">
-      <div className="bg-gradient-to-r from-[#162914] via-[#101D0E] to-[#0B140A] border-2 border-[#66FF00]/60 rounded-3xl p-6 shadow-lg flex flex-col md:flex-row items-center justify-between gap-6">
+      <div className="bg-panel border border-accent/60 rounded-2xl p-6 shadow-lg flex flex-col md:flex-row items-center justify-between gap-6">
         <div className="space-y-2.5 text-center md:text-left">
           <div className="flex flex-wrap items-center justify-center md:justify-start gap-2">
-            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-extrabold bg-[#66FF00]/20 text-[#66FF00] border border-[#66FF00]/40">
+            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-accent/20 text-accent border border-accent/40">
               <Zap className="w-3.5 h-3.5" /> Ventas de {sesionActual?.nombre || "Admin"} ({formatearFechaDMA(hoyBolivia)})
             </span>
           </div>
 
-          <h2 className="text-2xl sm:text-3xl font-black text-white">¿Nueva venta o Combo para entregar?</h2>
+          <h2 className="text-2xl sm:text-3xl font-bold text-white">¿Nueva venta o Combo para entregar?</h2>
 
           <div className="flex flex-wrap justify-center md:justify-start gap-2 pt-2">
             {plataformasList.map((p) => {
@@ -781,23 +781,23 @@ export default function ModuloVentas({
                   }}
                   className={`px-3 py-2 rounded-xl border text-xs font-bold transition flex items-center gap-2 cursor-pointer ${
                     tieneStock
-                      ? "bg-[#11240F] hover:bg-[#66FF00] text-white hover:text-black border-[#66FF00] shadow-[0_0_15px_rgba(102,255,0,0.2)]"
+                      ? "bg-panel hover:bg-accent text-white hover:text-black border-accent shadow-glow"
                       : esInvitacion
-                      ? "bg-[#09131C] hover:bg-blue-500 hover:text-black text-blue-200 border-blue-500/40"
-                      : "bg-[#070A07]/70 hover:bg-gray-800 text-gray-500 hover:text-gray-200 border-gray-800 opacity-65 hover:opacity-100"
+                      ? "bg-well hover:bg-blue-500 hover:text-black text-blue-200 border-blue-500/40"
+                      : "bg-well/70 hover:bg-gray-800 text-gray-500 hover:text-gray-200 border-gray-800 opacity-65 hover:opacity-100"
                   }`}
                 >
                   <span>{p.nombre}</span>
                   {tieneStock ? (
-                    <span className="px-2 py-0.5 rounded-lg text-[10px] font-black bg-[#66FF00] text-black">
+                    <span className="px-2 py-0.5 rounded-lg text-[11px] font-bold bg-accent text-black">
                       ● {libresPlat} {libresPlat === 1 ? "libre" : "libres"}
                     </span>
                   ) : esInvitacion ? (
-                    <span className="px-2 py-0.5 rounded-lg text-[10px] font-bold bg-blue-950 text-blue-300">
+                    <span className="px-2 py-0.5 rounded-lg text-[11px] font-bold bg-blue-950 text-blue-300">
                       📩 Inv.
                     </span>
                   ) : (
-                    <span className="px-2 py-0.5 rounded-lg text-[10px] font-semibold bg-gray-900 text-gray-500">
+                    <span className="px-2 py-0.5 rounded-lg text-[11px] font-semibold bg-gray-900 text-gray-500">
                       0 stock (Prov.)
                     </span>
                   )}
@@ -814,15 +814,15 @@ export default function ModuloVentas({
             aplicarAtajoPrecio(plataforma, tipoComprador, meses);
             setModalVentaAbierto(true);
           }}
-          className="w-full md:w-auto px-8 py-4 bg-gradient-to-r from-[#66FF00] to-[#4CE600] text-black font-black text-base rounded-2xl shadow-[0_0_30px_rgba(102,255,0,0.5)] flex items-center justify-center gap-2 shrink-0 cursor-pointer"
+          className="w-full md:w-auto px-8 py-4 bg-accent text-black font-bold text-base rounded-2xl shadow-glow flex items-center justify-center gap-2 shrink-0 cursor-pointer"
         >
           <PlusCircle className="w-6 h-6" /> + REGISTRAR VENTA / COMBO
         </button>
       </div>
 
       {/* ÚLTIMAS VENTAS */}
-      <div className="bg-[#111A10] border border-[#233820] rounded-2xl p-5 space-y-4">
-        <h3 className="font-extrabold text-sm text-[#66FF00] uppercase flex items-center gap-2">
+      <div className="bg-panel border border-edge-soft rounded-2xl p-5 space-y-4">
+        <h3 className="font-semibold text-sm text-accent uppercase flex items-center gap-2">
           <Calendar className="w-4 h-4" /> Mis Ventas Recientes ({ventasActivas.length})
         </h3>
 
@@ -849,16 +849,16 @@ export default function ModuloVentas({
                 precioVenta: v.precio_venta
               };
               return (
-                <div key={v.id} className="bg-[#070B06] border border-[#1E331A] rounded-2xl p-3.5 flex justify-between items-center gap-3">
+                <div key={v.id} className="bg-well border border-edge-soft rounded-2xl p-3.5 flex justify-between items-center gap-3">
                   <div className="min-w-0">
                     <div className="flex items-center gap-1.5 flex-wrap">
-                      <span className="px-2 py-0.5 text-[10px] font-extrabold rounded-full bg-[#66FF00]/20 text-[#66FF00]">
+                      <span className="px-2 py-0.5 text-[11px] font-semibold rounded-full bg-accent/20 text-accent">
                         {v.plataforma}
                       </span>
                       <span className="text-xs font-bold text-white truncate">{v.nombre_cliente}</span>
                     </div>
                     <p className="text-xs text-gray-400 truncate mt-1">{v.correo_cuenta}</p>
-                    <p className="text-[11px] text-gray-500">
+                    <p className="text-xs text-gray-500">
                       Bs {v.precio_venta} · Plan: {v.dias_totales || 30} días · Vence: {formatearFechaDMA(v.fecha_corte)}
                     </p>
                   </div>
@@ -876,7 +876,7 @@ export default function ModuloVentas({
                         )
                       )
                     }
-                    className="px-3 py-2 bg-[#162614] hover:bg-[#66FF00] text-[#66FF00] hover:text-black border border-[#66FF00]/40 rounded-xl text-xs font-bold flex items-center gap-1 shrink-0 cursor-pointer"
+                    className="px-3 py-2 bg-raised hover:bg-accent text-accent hover:text-black border border-accent/40 rounded-xl text-xs font-bold flex items-center gap-1 shrink-0 cursor-pointer"
                   >
                     <MessageSquare className="w-3.5 h-3.5" /> Entregar
                   </button>
@@ -892,26 +892,26 @@ export default function ModuloVentas({
         <div className="fixed inset-0 bg-black/85 backdrop-blur-md flex items-center justify-center p-3 sm:p-4 z-50 overflow-y-auto">
           <form
             onSubmit={registrarVenta}
-            className="bg-[#111A10] border-2 border-[#66FF00] rounded-3xl p-5 sm:p-6 max-w-2xl w-full space-y-4 max-h-[94vh] overflow-y-auto animate-modal"
+            className="bg-panel border border-edge rounded-2xl shadow-2xl shadow-black/50 p-5 sm:p-6 max-w-2xl w-full space-y-4 max-h-[94vh] overflow-y-auto animate-modal"
           >
-            <div className="flex justify-between items-center border-b border-[#233820] pb-3">
-              <h2 className="text-lg font-black text-[#66FF00] flex items-center gap-2">
+            <div className="flex justify-between items-center border-b border-edge-soft pb-3">
+              <h2 className="text-lg font-bold text-accent flex items-center gap-2">
                 <ShoppingBag className="w-5 h-5" /> Registrar Venta o Armar Combo
               </h2>
-              <button type="button" onClick={() => setModalVentaAbierto(false)} className="p-1.5 rounded-xl bg-[#070B06] text-gray-400 hover:text-white">
+              <button type="button" onClick={() => setModalVentaAbierto(false)} className="p-1.5 rounded-xl bg-well text-gray-400 hover:text-white">
                 <X className="w-5 h-5" />
               </button>
             </div>
 
-            <div className="bg-[#0B120A] border border-[#233820] rounded-2xl p-3.5 space-y-3">
+            <div className="bg-well border border-edge-soft rounded-2xl p-3.5 space-y-3">
               <div className={`grid grid-cols-1 ${esSuperAdmin && subAdmins.length > 0 ? "sm:grid-cols-3" : "sm:grid-cols-2"} gap-2`}>
                 <button
                   type="button"
                   onClick={() => cambiarTipoComprador("cliente")}
-                  className={`py-2.5 rounded-xl text-xs font-extrabold border flex items-center justify-center gap-1.5 cursor-pointer ${
+                  className={`py-2.5 rounded-xl text-xs font-semibold border flex items-center justify-center gap-1.5 cursor-pointer ${
                     tipoComprador === "cliente"
-                      ? "bg-[#66FF00] text-black border-[#66FF00]"
-                      : "bg-[#070B06] text-gray-300 border-[#2A4226]"
+                      ? "bg-accent text-black border-accent"
+                      : "bg-well text-gray-300 border-edge"
                   }`}
                 >
                   <UserCheck className="w-4 h-4" /> Cliente (Bs {configPlatActual.precioCliente ?? 20})
@@ -920,10 +920,10 @@ export default function ModuloVentas({
                 <button
                   type="button"
                   onClick={() => cambiarTipoComprador("revendedor")}
-                  className={`py-2.5 rounded-xl text-xs font-extrabold border flex items-center justify-center gap-1.5 cursor-pointer ${
+                  className={`py-2.5 rounded-xl text-xs font-semibold border flex items-center justify-center gap-1.5 cursor-pointer ${
                     tipoComprador === "revendedor"
-                      ? "bg-[#66FF00] text-black border-[#66FF00]"
-                      : "bg-[#070B06] text-gray-300 border-[#2A4226]"
+                      ? "bg-accent text-black border-accent"
+                      : "bg-well text-gray-300 border-edge"
                   }`}
                 >
                   <Users className="w-4 h-4" /> Revendedor (Bs {configPlatActual.precioRevendedor ?? 10})
@@ -933,9 +933,9 @@ export default function ModuloVentas({
                   <button
                     type="button"
                     onClick={() => cambiarTipoComprador("subadmin")}
-                    className={`py-2.5 rounded-xl text-xs font-black border flex items-center justify-center gap-1.5 cursor-pointer ${
+                    className={`py-2.5 rounded-xl text-xs font-bold border flex items-center justify-center gap-1.5 cursor-pointer ${
                       tipoComprador === "subadmin"
-                        ? "bg-amber-400 text-black border-amber-300 shadow-[0_0_15px_rgba(251,191,36,0.4)]"
+                        ? "bg-amber-400 text-black border-amber-300 shadow-md"
                         : "bg-amber-950/40 text-amber-300 border-amber-500/50"
                     }`}
                   >
@@ -945,15 +945,15 @@ export default function ModuloVentas({
               </div>
 
               {tipoComprador === "revendedor" && (
-                <div className="bg-[#111A10] border border-[#66FF00]/40 rounded-xl p-3 space-y-2">
+                <div className="bg-panel border border-accent/40 rounded-xl p-3 space-y-2">
                   <div className="flex justify-between items-center">
-                    <label className="text-xs font-bold text-[#66FF00]">
+                    <label className="text-xs font-bold text-accent">
                       Seleccionar de Mis Revendedores ({revendedores.length})
                     </label>
                     <button
                       type="button"
                       onClick={() => setModalNuevoRev(true)}
-                      className="px-3 py-1 bg-[#1A2B18] text-[#66FF00] border border-[#66FF00]/40 rounded-lg text-xs font-bold cursor-pointer"
+                      className="px-3 py-1 bg-raised text-accent border border-accent/40 rounded-lg text-xs font-bold cursor-pointer"
                     >
                       + Crear Mi Revendedor
                     </button>
@@ -961,7 +961,7 @@ export default function ModuloVentas({
                   <select
                     value={revendedorId || revendedores[0]?.id || ""}
                     onChange={(e) => handleSelectRevendedor(e.target.value)}
-                    className="w-full bg-[#070B06] border border-[#2A4226] rounded-xl p-2.5 text-white text-xs"
+                    className="w-full bg-well border border-edge rounded-xl p-2.5 text-white text-xs"
                   >
                     {revendedores.map((r) => (
                       <option key={r.id} value={r.id}>
@@ -973,15 +973,15 @@ export default function ModuloVentas({
               )}
 
               {tipoComprador === "subadmin" && esSuperAdmin && (
-                <div className="bg-amber-950/30 border-2 border-amber-400 rounded-xl p-3 space-y-2.5">
+                <div className="bg-amber-950/30 border border-amber-400 rounded-xl p-3 space-y-2.5">
                   <div className="flex flex-wrap justify-between items-center gap-2">
-                    <label className="text-xs font-black text-amber-300 flex items-center gap-1.5">
+                    <label className="text-xs font-bold text-amber-300 flex items-center gap-1.5">
                       <ShieldCheck className="w-4 h-4" /> Venta para Admin Asociado:
                     </label>
                     <select
                       value={subAdminCompradorId || subAdmins[0]?.id || ""}
                       onChange={(e) => handleSelectSubAdminComprador(e.target.value)}
-                      className="bg-[#070B06] border border-amber-400 rounded-xl px-3 py-1.5 text-amber-200 font-bold text-xs"
+                      className="bg-well border border-amber-400 rounded-xl px-3 py-1.5 text-amber-200 font-bold text-xs"
                     >
                       {subAdmins.map((sa) => (
                         <option key={sa.id} value={sa.id}>
@@ -991,7 +991,7 @@ export default function ModuloVentas({
                     </select>
                   </div>
 
-                  <div className="bg-[#070B06] border border-amber-400/60 rounded-xl p-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
+                  <div className="bg-well border border-amber-400/60 rounded-xl p-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
                     <span className="text-amber-200 font-bold">
                       👑 Precio al que tú se la das a Marcus (Su Costo Fíe editable):
                     </span>
@@ -1002,7 +1002,7 @@ export default function ModuloVentas({
                         step="0.5"
                         value={precioQueTePagaMarcus}
                         onChange={(e) => setPrecioQueTePagaMarcus(e.target.value)}
-                        className="w-24 bg-[#111A10] border-2 border-amber-400 rounded-lg p-1.5 text-center text-amber-300 font-black"
+                        className="w-24 bg-panel border border-amber-400 rounded-lg p-1.5 text-center text-amber-300 font-bold"
                       />
                     </div>
                   </div>
@@ -1017,7 +1017,7 @@ export default function ModuloVentas({
                     placeholder="Ej: 77012345"
                     value={telefono}
                     onChange={(e) => handleTelefonoChange(e.target.value)}
-                    className="w-full mt-1 bg-[#070B06] border border-[#2A4226] rounded-xl p-2.5 text-white text-xs"
+                    className="w-full mt-1 bg-well border border-edge rounded-xl p-2.5 text-white text-xs"
                   />
                 </div>
                 <div>
@@ -1027,19 +1027,19 @@ export default function ModuloVentas({
                     placeholder="Nombre"
                     value={nombreCliente}
                     onChange={(e) => setNombreCliente(e.target.value)}
-                    className="w-full mt-1 bg-[#070B06] border border-[#2A4226] rounded-xl p-2.5 text-white text-xs"
+                    className="w-full mt-1 bg-well border border-edge rounded-xl p-2.5 text-white text-xs"
                   />
                 </div>
               </div>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-12 gap-3 pt-2 border-t border-[#1E331A]">
+            <div className="grid grid-cols-1 sm:grid-cols-12 gap-3 pt-2 border-t border-edge-soft">
               <div className="sm:col-span-4">
                 <label className="text-xs text-gray-400">Plataforma</label>
                 <select
                   value={plataforma}
                   onChange={(e) => seleccionarPlataforma(e.target.value)}
-                  className="w-full mt-1 bg-[#070B06] border border-[#2A4226] rounded-xl p-2.5 text-white text-xs font-bold"
+                  className="w-full mt-1 bg-well border border-edge rounded-xl p-2.5 text-white text-xs font-bold"
                 >
                   {plataformasList.map((p) => {
                     const cLibres = contarCuposLibresPlataforma(p.nombre);
@@ -1053,15 +1053,15 @@ export default function ModuloVentas({
               </div>
 
               <div className="sm:col-span-5">
-                <label className="text-xs text-[#66FF00] font-bold">Modalidad</label>
+                <label className="text-xs text-accent font-bold">Modalidad</label>
                 <div className="grid grid-cols-3 gap-1 mt-1">
                   {["1 Dispositivo", "Cuenta Completa", "Por Invitación"].map((mod) => (
                     <button
                       key={mod}
                       type="button"
                       onClick={() => setTipoCuenta(mod)}
-                      className={`py-2.5 px-1 rounded-xl font-bold text-[10px] border cursor-pointer ${
-                        tipoCuenta === mod ? "bg-[#66FF00] text-black border-[#66FF00]" : "bg-[#070B06] text-gray-300 border-[#2A4226]"
+                      className={`py-2.5 px-1 rounded-xl font-bold text-[11px] border cursor-pointer ${
+                        tipoCuenta === mod ? "bg-accent text-black border-accent" : "bg-well text-gray-300 border-edge"
                       }`}
                     >
                       {mod === "1 Dispositivo" ? "1 Disp." : mod === "Cuenta Completa" ? "Completa" : "Invitación"}
@@ -1076,8 +1076,8 @@ export default function ModuloVentas({
                   <button
                     type="button"
                     onClick={() => setOrigen("stock")}
-                    className={`py-2.5 px-1 rounded-xl font-bold text-[11px] border cursor-pointer ${
-                      origen === "stock" ? "bg-[#66FF00] text-black border-[#66FF00]" : "bg-[#070B06] text-gray-300 border-[#2A4226]"
+                    className={`py-2.5 px-1 rounded-xl font-bold text-xs border cursor-pointer ${
+                      origen === "stock" ? "bg-accent text-black border-accent" : "bg-well text-gray-300 border-edge"
                     }`}
                   >
                     Stock ({contarCuposLibresPlataforma(plataforma)})
@@ -1085,8 +1085,8 @@ export default function ModuloVentas({
                   <button
                     type="button"
                     onClick={() => setOrigen("proveedor")}
-                    className={`py-2.5 px-1 rounded-xl font-bold text-[11px] border cursor-pointer ${
-                      origen === "proveedor" ? "bg-[#66FF00] text-black border-[#66FF00]" : "bg-[#070B06] text-gray-300 border-[#2A4226]"
+                    className={`py-2.5 px-1 rounded-xl font-bold text-xs border cursor-pointer ${
+                      origen === "proveedor" ? "bg-accent text-black border-accent" : "bg-well text-gray-300 border-edge"
                     }`}
                   >
                     Proveedor
@@ -1096,8 +1096,8 @@ export default function ModuloVentas({
             </div>
 
             {origen === "stock" ? (
-              <div className="bg-[#0B120A] border border-[#233820] rounded-xl p-3.5 space-y-3">
-                <label className="text-xs text-[#66FF00] font-semibold">
+              <div className="bg-well border border-edge-soft rounded-xl p-3.5 space-y-3">
+                <label className="text-xs text-accent font-semibold">
                   Selecciona Matriz Disponible ({matricesDisponibles.length}):
                 </label>
                 {matricesDisponibles.length === 0 ? (
@@ -1108,7 +1108,7 @@ export default function ModuloVentas({
                   <select
                     value={matrizSeleccionadaId || matricesDisponibles[0]?.id || ""}
                     onChange={(e) => setMatrizSeleccionadaId(e.target.value)}
-                    className="w-full bg-[#070B06] border border-[#66FF00] rounded-xl p-2.5 text-white text-xs font-bold"
+                    className="w-full bg-well border border-edge focus:border-accent/60 outline-none rounded-xl p-2.5 text-white text-xs font-bold"
                   >
                     {matricesDisponibles.map((m) => {
                       const sig = obtenerSiguientePerfilLibre(m);
@@ -1132,40 +1132,40 @@ export default function ModuloVentas({
 
                 {/* SI ES SPOTIFY DESDE STOCK: PIDE CORREO DEL CLIENTE Y NOMBRE DE PERFIL DE SPOTIFY */}
                 {esSpotifyActual && (
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-2 border-t border-[#1E331A]">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-2 border-t border-edge-soft">
                     <div>
-                      <label className="text-[11px] text-[#66FF00] font-bold">📧 Correo del Cliente *</label>
+                      <label className="text-xs text-accent font-bold">📧 Correo del Cliente *</label>
                       <input
                         type="text"
                         placeholder="cliente@gmail.com"
                         value={provCorreo}
                         onChange={(e) => setProvCorreo(e.target.value)}
-                        className="w-full mt-1 bg-[#070B06] border border-[#66FF00] rounded-lg p-2 text-xs text-white"
+                        className="w-full mt-1 bg-well border border-edge focus:border-accent/60 outline-none rounded-lg p-2 text-xs text-white"
                       />
                     </div>
                     <div>
-                      <label className="text-[11px] text-[#66FF00] font-bold">👤 Nombre del Perfil en Spotify *</label>
+                      <label className="text-xs text-accent font-bold">👤 Nombre del Perfil en Spotify *</label>
                       <input
                         type="text"
                         placeholder="Ej: Perfil 1 o Nombre del cliente"
                         value={provPerfil}
                         onChange={(e) => setProvPerfil(e.target.value)}
-                        className="w-full mt-1 bg-[#070B06] border border-[#66FF00] rounded-lg p-2 text-xs text-white"
+                        className="w-full mt-1 bg-well border border-edge focus:border-accent/60 outline-none rounded-lg p-2 text-xs text-white"
                       />
                     </div>
                   </div>
                 )}
               </div>
             ) : (
-              <div className="bg-[#0B120A] border border-[#66FF00]/40 rounded-xl p-3.5 space-y-3">
+              <div className="bg-well border border-accent/40 rounded-xl p-3.5 space-y-3">
                 <div className="flex justify-between items-center">
-                  <label className="text-xs font-bold text-[#66FF00]">
+                  <label className="text-xs font-bold text-accent">
                     Proveedor Compartido
                   </label>
                   <button
                     type="button"
                     onClick={() => setModalNuevoProv(true)}
-                    className="px-2.5 py-1 bg-[#1A2B18] text-[#66FF00] border border-[#66FF00]/40 rounded-lg text-xs font-bold cursor-pointer"
+                    className="px-2.5 py-1 bg-raised text-accent border border-accent/40 rounded-lg text-xs font-bold cursor-pointer"
                   >
                     + Nuevo Proveedor
                   </button>
@@ -1174,7 +1174,7 @@ export default function ModuloVentas({
                 <select
                   value={proveedorSeleccionadoId || proveedores[0]?.id || ""}
                   onChange={(e) => setProveedorSeleccionadoId(e.target.value)}
-                  className="w-full bg-[#070B06] border border-[#2A4226] rounded-xl p-2 text-white text-xs"
+                  className="w-full bg-well border border-edge rounded-xl p-2 text-white text-xs"
                 >
                   {proveedores.map((p) => (
                     <option key={p.id} value={p.id}>{p.nombre} — 📞 {p.telefono}</option>
@@ -1186,49 +1186,49 @@ export default function ModuloVentas({
                   placeholder="Pega aquí el mensaje del proveedor..."
                   value={textoProveedorCrudo}
                   onChange={(e) => procesarTextoProveedor(e.target.value)}
-                  className="w-full bg-[#070B06] border border-[#233820] rounded-lg p-2 text-xs text-white"
+                  className="w-full bg-well border border-edge-soft rounded-lg p-2 text-xs text-white"
                 />
 
                 {esSpotifyInvitacionActual ? (
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                     <div>
-                      <label className="text-[11px] text-[#66FF00] font-bold">📧 Correo del Cliente *</label>
+                      <label className="text-xs text-accent font-bold">📧 Correo del Cliente *</label>
                       <input
                         type="text"
                         placeholder="cliente@gmail.com"
                         value={provCorreo}
                         onChange={(e) => setProvCorreo(e.target.value)}
-                        className="w-full mt-1 bg-[#070B06] border border-[#66FF00] rounded-lg p-2 text-xs text-white"
+                        className="w-full mt-1 bg-well border border-edge focus:border-accent/60 outline-none rounded-lg p-2 text-xs text-white"
                       />
                     </div>
                     <div>
-                      <label className="text-[11px] text-[#66FF00] font-bold">👤 Nombre del Perfil en Spotify *</label>
+                      <label className="text-xs text-accent font-bold">👤 Nombre del Perfil en Spotify *</label>
                       <input
                         type="text"
                         placeholder="Ej: Mateus Spotify"
                         value={provPerfil}
                         onChange={(e) => setProvPerfil(e.target.value)}
-                        className="w-full mt-1 bg-[#070B06] border border-[#66FF00] rounded-lg p-2 text-xs text-white"
+                        className="w-full mt-1 bg-well border border-edge focus:border-accent/60 outline-none rounded-lg p-2 text-xs text-white"
                       />
                     </div>
                     <div>
-                      <label className="text-[11px] text-amber-300 font-bold">🔗 Link de Invitación de Spotify</label>
+                      <label className="text-xs text-amber-300 font-bold">🔗 Link de Invitación de Spotify</label>
                       <input
                         type="text"
                         placeholder="https://www.spotify.com/bo/family/join/invite/..."
                         value={spotifyLinkInvitacion}
                         onChange={(e) => setSpotifyLinkInvitacion(e.target.value)}
-                        className="w-full mt-1 bg-[#070B06] border border-amber-400 rounded-lg p-2 text-xs text-white"
+                        className="w-full mt-1 bg-well border border-amber-400 rounded-lg p-2 text-xs text-white"
                       />
                     </div>
                     <div>
-                      <label className="text-[11px] text-amber-300 font-bold">📍 Calle / Dirección de Invitación</label>
+                      <label className="text-xs text-amber-300 font-bold">📍 Calle / Dirección de Invitación</label>
                       <input
                         type="text"
                         placeholder="Ej: Av. Noel Kempff Mercado, Santa Cruz..."
                         value={spotifyCalleDireccion}
                         onChange={(e) => setSpotifyCalleDireccion(e.target.value)}
-                        className="w-full mt-1 bg-[#070B06] border border-amber-400 rounded-lg p-2 text-xs text-white"
+                        className="w-full mt-1 bg-well border border-amber-400 rounded-lg p-2 text-xs text-white"
                       />
                     </div>
                   </div>
@@ -1239,7 +1239,7 @@ export default function ModuloVentas({
                       placeholder="Correo *"
                       value={provCorreo}
                       onChange={(e) => setProvCorreo(e.target.value)}
-                      className="bg-[#070B06] border border-[#66FF00] rounded-lg p-2 text-xs text-white"
+                      className="bg-well border border-edge focus:border-accent/60 outline-none rounded-lg p-2 text-xs text-white"
                     />
                     {!esModoInvitacionActual && (
                       <>
@@ -1248,7 +1248,7 @@ export default function ModuloVentas({
                           placeholder="Contraseña"
                           value={provPassword}
                           onChange={(e) => setProvPassword(e.target.value)}
-                          className="bg-[#070B06] border border-[#2A4226] rounded-lg p-2 text-xs text-white"
+                          className="bg-well border border-edge rounded-lg p-2 text-xs text-white"
                         />
                         {tipoCuenta !== "Cuenta Completa" && (
                           <>
@@ -1257,14 +1257,14 @@ export default function ModuloVentas({
                               placeholder="Perfil"
                               value={provPerfil}
                               onChange={(e) => setProvPerfil(e.target.value)}
-                              className="bg-[#070B06] border border-[#2A4226] rounded-lg p-2 text-xs text-white"
+                              className="bg-well border border-edge rounded-lg p-2 text-xs text-white"
                             />
                             <input
                               type="text"
                               placeholder="PIN"
                               value={provPin}
                               onChange={(e) => setProvPin(e.target.value)}
-                              className="bg-[#070B06] border border-[#2A4226] rounded-lg p-2 text-xs text-white"
+                              className="bg-well border border-edge rounded-lg p-2 text-xs text-white"
                             />
                           </>
                         )}
@@ -1275,8 +1275,8 @@ export default function ModuloVentas({
               </div>
             )}
 
-            <div className="bg-[#0B120A] border border-cyan-500/40 rounded-xl p-3 space-y-1.5">
-              <label className="text-xs font-extrabold text-cyan-300 flex items-center gap-1.5">
+            <div className="bg-well border border-cyan-500/40 rounded-xl p-3 space-y-1.5">
+              <label className="text-xs font-semibold text-cyan-300 flex items-center gap-1.5">
                 <FileText className="w-4 h-4" /> 📝 Notas / Código 2FA:
               </label>
               <textarea
@@ -1284,13 +1284,13 @@ export default function ModuloVentas({
                 placeholder="Ej: Código 2FA: OCYUC3VR... | Link: https://2fa.live o cualquier nota"
                 value={notasCuenta}
                 onChange={(e) => setNotasCuenta(e.target.value)}
-                className="w-full bg-[#070B06] border border-cyan-500/40 rounded-lg p-2 text-xs text-white font-mono"
+                className="w-full bg-well border border-cyan-500/40 rounded-lg p-2 text-xs text-white font-mono"
               />
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-4 gap-3 pt-2 border-t border-[#1E331A]">
+            <div className="grid grid-cols-1 sm:grid-cols-4 gap-3 pt-2 border-t border-edge-soft">
               <div>
-                <label className="text-xs text-[#66FF00] font-bold">
+                <label className="text-xs text-accent font-bold">
                   {tipoComprador === "subadmin" ? "A cuánto la vendió Marcus (Bs) *" : "Precio Cobrado (Bs) *"}
                 </label>
                 <input
@@ -1298,7 +1298,7 @@ export default function ModuloVentas({
                   step="0.01"
                   value={precioVenta}
                   onChange={(e) => setPrecioVenta(e.target.value)}
-                  className="w-full mt-1 bg-[#070B06] border border-[#66FF00] rounded-xl p-2 text-white font-bold text-xs"
+                  className="w-full mt-1 bg-well border border-edge focus:border-accent/60 outline-none rounded-xl p-2 text-white font-bold text-xs"
                 />
               </div>
 
@@ -1312,12 +1312,12 @@ export default function ModuloVentas({
                   placeholder={`Fijo: Bs ${obtenerPrecioFijoMarcus(plataforma, meses)}`}
                   value={costoProveedor}
                   onChange={(e) => setCostoProveedor(e.target.value)}
-                  className="w-full mt-1 bg-[#070B06] border border-orange-500/60 rounded-xl p-2 text-white font-bold text-xs"
+                  className="w-full mt-1 bg-well border border-orange-500/60 rounded-xl p-2 text-white font-bold text-xs"
                 />
               </div>
 
               <div>
-                <label className="text-xs text-[#66FF00] font-bold">
+                <label className="text-xs text-accent font-bold">
                   Plan: {diasPersonalizados}d ({meses}M)
                 </label>
                 <div className="flex gap-1 mt-1">
@@ -1326,8 +1326,8 @@ export default function ModuloVentas({
                       key={op}
                       type="button"
                       onClick={() => cambiarDuracionMeses(op)}
-                      className={`flex-1 py-2 rounded-xl text-[10px] font-extrabold border cursor-pointer ${
-                        Number(meses) === op ? "bg-[#66FF00] text-black border-[#66FF00]" : "bg-[#070B06] text-gray-300 border-[#2A4226]"
+                      className={`flex-1 py-2 rounded-xl text-[11px] font-semibold border cursor-pointer ${
+                        Number(meses) === op ? "bg-accent text-black border-accent" : "bg-well text-gray-300 border-edge"
                       }`}
                     >
                       {op === 12 ? "1A" : `${op}M`}
@@ -1341,7 +1341,7 @@ export default function ModuloVentas({
                     value={meses}
                     onChange={(e) => cambiarDuracionMeses(e.target.value)}
                     placeholder="Meses"
-                    className="bg-[#070B06] border border-[#2A4226] rounded-lg px-2 py-1 text-xs text-white text-center"
+                    className="bg-well border border-edge rounded-lg px-2 py-1 text-xs text-white text-center"
                   />
                   <input
                     type="number"
@@ -1349,46 +1349,46 @@ export default function ModuloVentas({
                     value={diasPersonalizados}
                     onChange={(e) => cambiarDuracionDias(e.target.value)}
                     placeholder="Días"
-                    className="bg-[#070B06] border border-[#66FF00] rounded-lg px-2 py-1 text-xs text-white font-bold text-center"
+                    className="bg-well border border-edge focus:border-accent/60 outline-none rounded-lg px-2 py-1 text-xs text-white font-bold text-center"
                   />
                 </div>
               </div>
 
               <div>
-                <label className="text-xs text-[#66FF00] font-bold">Fecha ({formatearFechaDMA(fechaVenta)})</label>
+                <label className="text-xs text-accent font-bold">Fecha ({formatearFechaDMA(fechaVenta)})</label>
                 <input
                   type="date"
                   value={fechaVenta}
                   onChange={(e) => setFechaVenta(e.target.value)}
-                  className="w-full mt-1 bg-[#070B06] border border-[#2A4226] rounded-xl p-2 text-xs text-white"
+                  className="w-full mt-1 bg-well border border-edge rounded-xl p-2 text-xs text-white"
                 />
               </div>
             </div>
 
             {Number(diasPersonalizados) > 30 && (
-              <div className="bg-amber-950/35 border-2 border-amber-400 rounded-2xl p-3.5 space-y-2.5">
-                <p className="text-xs font-black text-amber-300">
+              <div className="bg-amber-950/35 border border-amber-400 rounded-2xl p-3.5 space-y-2.5">
+                <p className="text-xs font-bold text-amber-300">
                   📦 Recordatorio de Pago al Proveedor (Plan de {diasPersonalizados} días):
                 </p>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
-                  <div className="flex items-center justify-between bg-[#070B06] p-2.5 rounded-xl border border-amber-500/40">
+                  <div className="flex items-center justify-between bg-well p-2.5 rounded-xl border border-amber-500/40">
                     <span className="text-gray-200 font-semibold">Meses pagados HOY al proveedor:</span>
                     <input
                       type="number"
                       min="1"
                       value={mesesPagadosProv}
                       onChange={(e) => setMesesPagadosProv(e.target.value)}
-                      className="w-16 bg-[#111A10] border border-amber-400 rounded-lg p-1 text-center text-white font-black"
+                      className="w-16 bg-panel border border-amber-400 rounded-lg p-1 text-center text-white font-bold"
                     />
                   </div>
-                  <div className="flex items-center justify-between bg-[#070B06] p-2.5 rounded-xl border border-amber-500/40">
+                  <div className="flex items-center justify-between bg-well p-2.5 rounded-xl border border-amber-500/40">
                     <span className="text-gray-200 font-semibold">Avisarme cada (meses):</span>
                     <input
                       type="number"
                       min="1"
                       value={cadaCuantosMesesAvisar}
                       onChange={(e) => setCadaCuantosMesesAvisar(e.target.value)}
-                      className="w-16 bg-[#111A10] border border-amber-400 rounded-lg p-1 text-center text-white font-black"
+                      className="w-16 bg-panel border border-amber-400 rounded-lg p-1 text-center text-white font-bold"
                     />
                   </div>
                 </div>
@@ -1398,12 +1398,12 @@ export default function ModuloVentas({
             <button
               type="button"
               onClick={agregarCuentaAlCombo}
-              className="w-full py-2 bg-[#162614] text-[#66FF00] border border-dashed border-[#66FF00]/60 rounded-xl text-xs font-extrabold cursor-pointer"
+              className="w-full py-2 bg-raised text-accent border border-dashed border-accent/60 rounded-xl text-xs font-semibold cursor-pointer"
             >
               + Añadir al Combo y elegir otra cuenta
             </button>
 
-            <div className="flex gap-3 pt-2 border-t border-[#1E331A]">
+            <div className="flex gap-3 pt-2 border-t border-edge-soft">
               <button
                 type="button"
                 onClick={() => {
@@ -1417,7 +1417,7 @@ export default function ModuloVentas({
               <button
                 type="submit"
                 disabled={guardando}
-                className="flex-1 py-2.5 bg-[#66FF00] text-black font-black rounded-xl text-xs sm:text-sm cursor-pointer"
+                className="flex-1 py-2.5 bg-accent text-black font-bold rounded-xl text-xs sm:text-sm cursor-pointer"
               >
                 {guardando ? "Registrando..." : "Confirmar Venta y Entregar Pedido"}
               </button>
@@ -1429,8 +1429,8 @@ export default function ModuloVentas({
       {/* MODAL NUEVO REVENDEDOR */}
       {modalNuevoRev && (
         <div className="fixed inset-0 bg-black/85 flex items-center justify-center p-4 z-[60]">
-          <form onSubmit={guardarNuevoRevendedor} className="bg-[#111A10] border-2 border-[#66FF00] rounded-3xl p-6 max-w-sm w-full space-y-4">
-            <h3 className="font-black text-[#66FF00] flex items-center gap-2">
+          <form onSubmit={guardarNuevoRevendedor} className="bg-panel border border-edge rounded-2xl shadow-2xl shadow-black/50 p-6 max-w-sm w-full space-y-4">
+            <h3 className="font-bold text-accent flex items-center gap-2">
               <Users className="w-5 h-5" /> Registrar Mi Revendedor
             </h3>
             <input
@@ -1438,20 +1438,20 @@ export default function ModuloVentas({
               placeholder="Nombre del Revendedor"
               value={nuevoRevNombre}
               onChange={(e) => setNuevoRevNombre(e.target.value)}
-              className="w-full bg-[#070B06] border border-[#66FF00] rounded-xl p-2.5 text-xs text-white"
+              className="w-full bg-well border border-edge focus:border-accent/60 outline-none rounded-xl p-2.5 text-xs text-white"
             />
             <input
               type="text"
               placeholder="Teléfono / WhatsApp"
               value={nuevoRevTelefono}
               onChange={(e) => setNuevoRevTelefono(e.target.value)}
-              className="w-full bg-[#070B06] border border-[#66FF00] rounded-xl p-2.5 text-xs text-white"
+              className="w-full bg-well border border-edge focus:border-accent/60 outline-none rounded-xl p-2.5 text-xs text-white"
             />
             <div className="flex gap-2">
               <button type="button" onClick={() => setModalNuevoRev(false)} className="flex-1 py-2 bg-gray-800 rounded-xl text-xs font-bold">
                 Cancelar
               </button>
-              <button type="submit" className="flex-1 py-2 bg-[#66FF00] text-black rounded-xl text-xs font-extrabold cursor-pointer">
+              <button type="submit" className="flex-1 py-2 bg-accent text-black rounded-xl text-xs font-semibold cursor-pointer">
                 Guardar Revendedor
               </button>
             </div>
@@ -1462,8 +1462,8 @@ export default function ModuloVentas({
       {/* MODAL NUEVO PROVEEDOR */}
       {modalNuevoProv && (
         <div className="fixed inset-0 bg-black/85 flex items-center justify-center p-4 z-[60]">
-          <form onSubmit={guardarNuevoProveedor} className="bg-[#111A10] border-2 border-[#66FF00] rounded-3xl p-6 max-w-sm w-full space-y-4">
-            <h3 className="font-black text-[#66FF00] flex items-center gap-2">
+          <form onSubmit={guardarNuevoProveedor} className="bg-panel border border-edge rounded-2xl shadow-2xl shadow-black/50 p-6 max-w-sm w-full space-y-4">
+            <h3 className="font-bold text-accent flex items-center gap-2">
               <UserPlus className="w-5 h-5" /> Registrar Proveedor
             </h3>
             <input
@@ -1471,20 +1471,20 @@ export default function ModuloVentas({
               placeholder="Nombre del Proveedor"
               value={nuevoProvNombre}
               onChange={(e) => setNuevoProvNombre(e.target.value)}
-              className="w-full bg-[#070B06] border border-[#66FF00] rounded-xl p-2.5 text-xs text-white"
+              className="w-full bg-well border border-edge focus:border-accent/60 outline-none rounded-xl p-2.5 text-xs text-white"
             />
             <input
               type="text"
               placeholder="Teléfono / WhatsApp"
               value={nuevoProvTelefono}
               onChange={(e) => setNuevoProvTelefono(e.target.value)}
-              className="w-full bg-[#070B06] border border-[#66FF00] rounded-xl p-2.5 text-xs text-white"
+              className="w-full bg-well border border-edge focus:border-accent/60 outline-none rounded-xl p-2.5 text-xs text-white"
             />
             <div className="flex gap-2">
               <button type="button" onClick={() => setModalNuevoProv(false)} className="flex-1 py-2 bg-gray-800 rounded-xl text-xs font-bold">
                 Cancelar
               </button>
-              <button type="submit" className="flex-1 py-2 bg-[#66FF00] text-black rounded-xl text-xs font-extrabold cursor-pointer">
+              <button type="submit" className="flex-1 py-2 bg-accent text-black rounded-xl text-xs font-semibold cursor-pointer">
                 Guardar Proveedor
               </button>
             </div>
@@ -1495,9 +1495,9 @@ export default function ModuloVentas({
       {/* MODAL MENSAJE DE ENTREGA */}
       {mensajeGenerado && (
         <div className="fixed inset-0 bg-black/85 flex items-center justify-center p-4 z-50">
-          <div className="bg-[#111A10] border-2 border-[#66FF00] rounded-3xl p-6 max-w-lg w-full space-y-4">
+          <div className="bg-panel border border-edge rounded-2xl shadow-2xl shadow-black/50 p-6 max-w-lg w-full space-y-4">
             <div className="flex justify-between items-center">
-              <h3 className="text-[#66FF00] font-black text-base flex items-center gap-2">
+              <h3 className="text-accent font-bold text-base flex items-center gap-2">
                 <CheckCircle2 className="w-5 h-5" /> ¡Pedido Listo para {mensajeGenerado.cliente}!
               </h3>
               <button onClick={() => setMensajeGenerado(null)} className="text-gray-400 hover:text-white">
@@ -1508,7 +1508,7 @@ export default function ModuloVentas({
               readOnly
               rows={11}
               value={mensajeGenerado.completo}
-              className="w-full bg-[#070B06] border border-[#2A4226] rounded-2xl p-3 text-xs text-gray-200 font-mono"
+              className="w-full bg-well border border-edge rounded-2xl p-3 text-xs text-gray-200 font-mono"
             />
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
               <button
@@ -1516,13 +1516,13 @@ export default function ModuloVentas({
                   navigator.clipboard.writeText(mensajeGenerado.completo);
                   notificar("¡Mensaje copiado!");
                 }}
-                className="py-3 bg-[#1A2B18] text-[#66FF00] border border-[#66FF00]/50 rounded-xl text-xs font-extrabold flex items-center justify-center gap-2 cursor-pointer"
+                className="py-3 bg-raised text-accent border border-accent/50 rounded-xl text-xs font-semibold flex items-center justify-center gap-2 cursor-pointer"
               >
                 <Copy className="w-4 h-4" /> Copiar Mensaje
               </button>
               <button
                 onClick={() => enviarWhatsappDirecto(mensajeGenerado.telefono, mensajeGenerado.completo)}
-                className="py-3 bg-[#66FF00] text-black rounded-xl text-xs font-black flex items-center justify-center gap-2 cursor-pointer shadow-[0_0_20px_rgba(102,255,0,0.4)]"
+                className="py-3 bg-accent text-black rounded-xl text-xs font-bold flex items-center justify-center gap-2 cursor-pointer shadow-glow"
               >
                 <Send className="w-4 h-4" /> 📲 Enviar Pedido a WhatsApp
               </button>

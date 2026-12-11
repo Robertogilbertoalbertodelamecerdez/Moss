@@ -510,14 +510,14 @@ export default function ModuloEstadisticas({
 
   return (
     <div className="space-y-6">
-      <div className="bg-[#111A10] border-2 border-[#66FF00]/50 rounded-3xl p-5 space-y-4 shadow-lg">
+      <div className="bg-panel border border-accent/50 rounded-2xl p-5 space-y-4 shadow-lg">
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div>
-            <h2 className="text-xl font-black text-white flex items-center gap-2">
-              <BarChart3 className="w-6 h-6 text-[#66FF00]" /> Estadísticas de {nombreAdminEnVista}
+            <h2 className="text-xl font-bold text-white flex items-center gap-2">
+              <BarChart3 className="w-6 h-6 text-accent" /> Estadísticas de {nombreAdminEnVista}
             </h2>
             <p className="text-xs text-gray-400">
-              Ciclo semanal: <b className="text-[#66FF00]">Lun {formatearFechaDMA(lunesSemanaActualISO).slice(0, 5)} al Dom {formatearFechaDMA(domingoSemanaActualISO).slice(0, 5)}</b>
+              Ciclo semanal: <b className="text-accent">Lun {formatearFechaDMA(lunesSemanaActualISO).slice(0, 5)} al Dom {formatearFechaDMA(domingoSemanaActualISO).slice(0, 5)}</b>
             </p>
           </div>
 
@@ -532,10 +532,10 @@ export default function ModuloEstadisticas({
               <button
                 key={p.id}
                 onClick={() => setPeriodo(p.id)}
-                className={`px-3.5 py-2 rounded-xl text-xs font-extrabold border cursor-pointer ${
+                className={`px-3.5 py-2 rounded-xl text-xs font-semibold border cursor-pointer ${
                   periodo === p.id
-                    ? "bg-[#66FF00] text-black border-[#66FF00]"
-                    : "bg-[#070B06] text-gray-300 border-[#2A4226]"
+                    ? "bg-accent text-black border-accent"
+                    : "bg-well text-gray-300 border-edge"
                 }`}
               >
                 {p.label}
@@ -547,7 +547,7 @@ export default function ModuloEstadisticas({
                 type="date"
                 value={fechaEspecifica}
                 onChange={(e) => setFechaEspecifica(e.target.value)}
-                className="bg-[#070B06] border border-[#66FF00] rounded-xl px-3 py-1.5 text-xs text-white"
+                className="bg-well border border-edge focus:border-accent/60 outline-none rounded-xl px-3 py-1.5 text-xs text-white"
               />
             )}
             {periodo === "mes" && (
@@ -555,13 +555,13 @@ export default function ModuloEstadisticas({
                 type="month"
                 value={mesEspecifico}
                 onChange={(e) => setMesEspecifico(e.target.value)}
-                className="bg-[#070B06] border border-[#66FF00] rounded-xl px-3 py-1.5 text-xs text-white"
+                className="bg-well border border-edge focus:border-accent/60 outline-none rounded-xl px-3 py-1.5 text-xs text-white"
               />
             )}
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-[#1E331A]">
+        <div className="flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-edge-soft">
           <div className="flex flex-wrap items-center gap-2">
             {[
               { id: "todos", label: "Todos (Total General)" },
@@ -573,8 +573,8 @@ export default function ModuloEstadisticas({
                 onClick={() => setFiltroTipoComprador(t.id)}
                 className={`px-3 py-1.5 rounded-xl text-xs font-bold border cursor-pointer ${
                   filtroTipoComprador === t.id
-                    ? "bg-[#66FF00] text-black border-[#66FF00]"
-                    : "bg-[#070B06] text-gray-300 border-[#2A4226]"
+                    ? "bg-accent text-black border-accent"
+                    : "bg-well text-gray-300 border-edge"
                 }`}
               >
                 {t.label}
@@ -593,10 +593,10 @@ export default function ModuloEstadisticas({
                     setSubAdminInspeccionadoId(subAdmins[0]?.id || "");
                   }
                 }}
-                className={`px-3.5 py-1.5 rounded-xl text-xs font-black border flex items-center gap-1.5 cursor-pointer ${
+                className={`px-3.5 py-1.5 rounded-xl text-xs font-bold border flex items-center gap-1.5 cursor-pointer ${
                   verPanelSubAdmins
                     ? "bg-amber-400 text-black border-amber-400"
-                    : "bg-[#070B06] text-amber-300 border-amber-500/60"
+                    : "bg-well text-amber-300 border-amber-500/60"
                 }`}
               >
                 <ShieldCheck className="w-4 h-4" />
@@ -609,10 +609,10 @@ export default function ModuloEstadisticas({
             <button
               type="button"
               onClick={() => setVerEstadisticasRevendedores(!verEstadisticasRevendedores)}
-              className={`px-3.5 py-1.5 rounded-xl text-xs font-extrabold border flex items-center gap-1.5 cursor-pointer ${
+              className={`px-3.5 py-1.5 rounded-xl text-xs font-semibold border flex items-center gap-1.5 cursor-pointer ${
                 verEstadisticasRevendedores
                   ? "bg-purple-500 text-white border-purple-400"
-                  : "bg-[#070B06] text-purple-300 border-purple-500/50"
+                  : "bg-well text-purple-300 border-purple-500/50"
               }`}
             >
               <Users className="w-4 h-4" />
@@ -624,7 +624,7 @@ export default function ModuloEstadisticas({
             <button
               type="button"
               onClick={() => setModalBonoAbierto(true)}
-              className="px-3.5 py-1.5 rounded-xl text-xs font-black bg-amber-400 hover:bg-amber-300 text-black flex items-center gap-1.5 cursor-pointer"
+              className="px-3.5 py-1.5 rounded-xl text-xs font-bold bg-amber-400 hover:bg-amber-300 text-black flex items-center gap-1.5 cursor-pointer"
             >
               <Trophy className="w-4 h-4" /> Bono Semanal (Top {cantidadGanadoresTop})
             </button>
@@ -632,8 +632,8 @@ export default function ModuloEstadisticas({
         </div>
 
         {esSuperAdmin && verPanelSubAdmins && (
-          <div className="bg-amber-950/30 border-2 border-amber-400 rounded-2xl p-3 flex flex-wrap items-center justify-between gap-2">
-            <span className="text-xs font-black text-amber-300">
+          <div className="bg-amber-950/30 border border-amber-400 rounded-2xl p-3 flex flex-wrap items-center justify-between gap-2">
+            <span className="text-xs font-bold text-amber-300">
               👑 Inspeccionando Panel, Fíe, Proveedores y Matrices de:
             </span>
             <div className="flex flex-wrap gap-2">
@@ -642,10 +642,10 @@ export default function ModuloEstadisticas({
                   key={sa.id}
                   type="button"
                   onClick={() => setSubAdminInspeccionadoId(sa.id)}
-                  className={`px-3.5 py-1.5 rounded-xl text-xs font-black cursor-pointer ${
+                  className={`px-3.5 py-1.5 rounded-xl text-xs font-bold cursor-pointer ${
                     subAdminInspeccionadoId === sa.id
                       ? "bg-amber-400 text-black"
-                      : "bg-[#070B06] text-amber-200 border border-amber-500/40"
+                      : "bg-well text-amber-200 border border-amber-500/40"
                   }`}
                 >
                   {sa.nombre} (📞 {sa.telefono})
@@ -658,37 +658,37 @@ export default function ModuloEstadisticas({
 
       {/* 5 TARJETAS COMPLETAS */}
       <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
-        <div className="bg-[#111A10] border border-[#233820] rounded-2xl p-4">
-          <p className="text-[10px] text-gray-400 font-bold uppercase">Cuentas Vendidas</p>
-          <p className="text-2xl font-black text-[#66FF00] mt-1">{ventasFiltradas.length}</p>
-          <p className="text-[10px] text-gray-400">Ingreso: Bs {totalVendidoPeriodo.toFixed(2)}</p>
+        <div className="bg-panel border border-edge-soft rounded-2xl p-4">
+          <p className="text-[11px] text-gray-400 font-bold uppercase">Cuentas Vendidas</p>
+          <p className="text-2xl font-bold text-accent mt-1">{ventasFiltradas.length}</p>
+          <p className="text-[11px] text-gray-400">Ingreso: Bs {totalVendidoPeriodo.toFixed(2)}</p>
         </div>
 
-        <div className="bg-[#111A10] border border-[#233820] rounded-2xl p-4">
-          <p className="text-[10px] text-gray-400 font-bold uppercase">Profit Real Ventas</p>
-          <p className="text-2xl font-black text-[#66FF00] mt-1">Bs {gananciaVentasPeriodo.toFixed(2)}</p>
-          <p className="text-[10px] text-gray-400">Neto c/Matrices: Bs {gananciaNetaContablePeriodo.toFixed(2)}</p>
+        <div className="bg-panel border border-edge-soft rounded-2xl p-4">
+          <p className="text-[11px] text-gray-400 font-bold uppercase">Profit Real Ventas</p>
+          <p className="text-2xl font-bold text-accent mt-1">Bs {gananciaVentasPeriodo.toFixed(2)}</p>
+          <p className="text-[11px] text-gray-400">Neto c/Matrices: Bs {gananciaNetaContablePeriodo.toFixed(2)}</p>
         </div>
 
-        <div className="bg-[#111A10] border border-amber-500/50 rounded-2xl p-4">
+        <div className="bg-panel border border-amber-500/50 rounded-2xl p-4">
           {adminEnVista !== "admin" ? (
             <>
-              <p className="text-[10px] text-amber-300 font-black uppercase">
+              <p className="text-[11px] text-amber-300 font-bold uppercase">
                 👑 Fiado de Mateus ({deudaPendienteFieAdminVista > 0 ? `Debe Bs ${deudaPendienteFieAdminVista.toFixed(0)}` : "Al día"})
               </p>
-              <p className="text-xl font-black text-white mt-1">Bs {fiadoDeMateusAdminVista.toFixed(2)}</p>
-              <p className="text-[10px] text-gray-300 mt-0.5">
+              <p className="text-xl font-bold text-white mt-1">Bs {fiadoDeMateusAdminVista.toFixed(2)}</p>
+              <p className="text-[11px] text-gray-300 mt-0.5">
                 Prov: <b className="text-orange-300">Bs {pagadoAProveedoresExternosAdminVista.toFixed(1)}</b> · Matrices:{" "}
                 <b className="text-purple-300">Bs {gastoEnMatricesAdminVista.toFixed(1)}</b>
               </p>
             </>
           ) : (
             <>
-              <p className="text-[10px] text-orange-300 font-black uppercase">🚚 Prov. & Matrices (Míos)</p>
-              <p className="text-xl font-black text-white mt-1">
+              <p className="text-[11px] text-orange-300 font-bold uppercase">🚚 Prov. & Matrices (Míos)</p>
+              <p className="text-xl font-bold text-white mt-1">
                 Bs {(pagadoAProveedoresExternosAdminVista + gastoEnMatricesAdminVista).toFixed(2)}
               </p>
-              <p className="text-[10px] text-gray-300 mt-0.5">
+              <p className="text-[11px] text-gray-300 mt-0.5">
                 Prov: <b className="text-orange-300">Bs {pagadoAProveedoresExternosAdminVista.toFixed(1)}</b> · Matrices:{" "}
                 <b className="text-purple-300">Bs {gastoEnMatricesAdminVista.toFixed(1)}</b>
               </p>
@@ -696,23 +696,23 @@ export default function ModuloEstadisticas({
           )}
         </div>
 
-        <div className="bg-[#111A10] border border-cyan-500/40 rounded-2xl p-4">
-          <p className="text-[10px] text-cyan-300 font-bold uppercase flex items-center gap-1">
+        <div className="bg-panel border border-cyan-500/40 rounded-2xl p-4">
+          <p className="text-[11px] text-cyan-300 font-bold uppercase flex items-center gap-1">
             <Sparkles className="w-3 h-3" /> Previsión (30d)
           </p>
-          <p className="text-2xl font-black text-cyan-300 mt-1">Bs {previsionMensualProfit.toFixed(2)}</p>
+          <p className="text-2xl font-bold text-cyan-300 mt-1">Bs {previsionMensualProfit.toFixed(2)}</p>
         </div>
 
-        <div className="bg-[#111A10] border-2 border-[#66FF00]/60 rounded-2xl p-4">
-          <p className="text-[10px] text-[#66FF00] font-bold uppercase">Saldo Billetera</p>
-          <p className="text-2xl font-black text-white mt-1">Bs {saldoTotalBilletera.toFixed(2)}</p>
+        <div className="bg-panel border border-accent/60 rounded-2xl p-4">
+          <p className="text-[11px] text-accent font-bold uppercase">Saldo Billetera</p>
+          <p className="text-2xl font-bold text-white mt-1">Bs {saldoTotalBilletera.toFixed(2)}</p>
         </div>
       </div>
 
       {/* GRÁFICA 1 + TOP PLATAFORMAS */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
-        <div className="lg:col-span-2 bg-[#111A10] border border-[#233820] rounded-2xl p-5 space-y-4">
-          <h3 className="text-sm font-black text-[#66FF00] uppercase flex items-center gap-2">
+        <div className="lg:col-span-2 bg-panel border border-edge-soft rounded-2xl p-5 space-y-4">
+          <h3 className="text-sm font-bold text-accent uppercase flex items-center gap-2">
             <TrendingUp className="w-4 h-4" /> Curva Bursátil de Profit ({nombreAdminEnVista})
           </h3>
 
@@ -721,13 +721,13 @@ export default function ModuloEstadisticas({
               <svg viewBox={`0 0 ${geoAdmin.svgWidth} ${geoAdmin.svgHeight}`} className="w-full h-52 select-none overflow-visible">
                 <defs>
                   <linearGradient id="mossStockGrad" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="0%" stopColor="#66FF00" stopOpacity="0.42" />
-                    <stop offset="100%" stopColor="#66FF00" stopOpacity="0.0" />
+                    <stop offset="0%" stopColor="#A3E635" stopOpacity="0.42" />
+                    <stop offset="100%" stopColor="#A3E635" stopOpacity="0.0" />
                   </linearGradient>
                 </defs>
                 {geoAdmin.rutaArea && <path d={geoAdmin.rutaArea} fill="url(#mossStockGrad)" />}
                 {geoAdmin.rutaReal && (
-                  <path d={geoAdmin.rutaReal} fill="none" stroke="#66FF00" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" />
+                  <path d={geoAdmin.rutaReal} fill="none" stroke="#A3E635" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" />
                 )}
                 {geoAdmin.rutaPred && (
                   <path d={geoAdmin.rutaPred} fill="none" stroke="#22D3EE" strokeWidth="2.5" strokeDasharray="6 4" strokeLinecap="round" />
@@ -739,8 +739,8 @@ export default function ModuloEstadisticas({
                     onClick={() => setPuntoActivoIdx(p.idx)}
                     className="cursor-pointer"
                   >
-                    <circle cx={p.x} cy={p.yGan} r="4.5" fill={p.esPrediccion ? "#22D3EE" : "#66FF00"} stroke="#070B06" strokeWidth="2" />
-                    <text x={p.x} y={p.yGan - 10} textAnchor="middle" fill="#66FF00" fontSize="9" fontWeight="bold">
+                    <circle cx={p.x} cy={p.yGan} r="4.5" fill={p.esPrediccion ? "#22D3EE" : "#A3E635"} stroke="#0B0C0E" strokeWidth="2" />
+                    <text x={p.x} y={p.yGan - 10} textAnchor="middle" fill="#A3E635" fontSize="9" fontWeight="bold">
                       {p.ganancia.toFixed(0)}
                     </text>
                     <text x={p.x} y={geoAdmin.svgHeight - 6} textAnchor="middle" fill="#9CA3AF" fontSize="9">
@@ -753,8 +753,8 @@ export default function ModuloEstadisticas({
           )}
         </div>
 
-        <div className="bg-[#111A10] border border-[#233820] rounded-2xl p-5 space-y-3">
-          <h3 className="text-sm font-black text-[#66FF00] uppercase flex items-center gap-2">
+        <div className="bg-panel border border-edge-soft rounded-2xl p-5 space-y-3">
+          <h3 className="text-sm font-bold text-accent uppercase flex items-center gap-2">
             <Award className="w-4 h-4" /> Cuentas Más Vendidas
           </h3>
           <div className="space-y-2.5 max-h-64 overflow-y-auto pr-1">
@@ -765,10 +765,10 @@ export default function ModuloEstadisticas({
                 <div key={p.nombre} className="space-y-1 text-xs">
                   <div className="flex justify-between font-bold">
                     <span className="text-white">#{idx + 1} {p.nombre}</span>
-                    <span className="text-[#66FF00]">{p.cantidad} cta(s) · Bs {p.monto.toFixed(2)}</span>
+                    <span className="text-accent">{p.cantidad} cta(s) · Bs {p.monto.toFixed(2)}</span>
                   </div>
-                  <div className="w-full h-2 bg-[#070B06] rounded-full overflow-hidden">
-                    <div className="h-full bg-[#66FF00]" style={{ width: `${pct}%` }} />
+                  <div className="w-full h-2 bg-well rounded-full overflow-hidden">
+                    <div className="h-full bg-accent" style={{ width: `${pct}%` }} />
                   </div>
                 </div>
               );
@@ -781,13 +781,13 @@ export default function ModuloEstadisticas({
       {/* ESTADÍSTICAS DE REVENDEDORES: CON SELECTOR DE REVENDEDOR Y TABLA RANKING  */}
       {/* ========================================================================= */}
       {verEstadisticasRevendedores && (
-        <div className="bg-[#111A10] border-2 border-purple-500/40 rounded-3xl p-5 space-y-4 shadow-lg animate-modal">
+        <div className="bg-panel border border-purple-500/40 rounded-2xl p-5 space-y-4 shadow-lg animate-modal">
           <div className="flex flex-wrap justify-between items-center gap-3">
             <div>
-              <h3 className="text-sm sm:text-base font-black text-purple-300 uppercase flex items-center gap-2">
+              <h3 className="text-sm sm:text-base font-bold text-purple-300 uppercase flex items-center gap-2">
                 <Users className="w-5 h-5 text-purple-400" /> Estadísticas de Revendedores ({nombreAdminEnVista})
               </h3>
-              <p className="text-[11px] text-gray-400">
+              <p className="text-xs text-gray-400">
                 Elige ver el Total General o selecciona a uno de tus revendedores para ver su rendimiento.
               </p>
             </div>
@@ -796,7 +796,7 @@ export default function ModuloEstadisticas({
               <select
                 value={revendedorSeleccionadoStatsId}
                 onChange={(e) => setRevendedorSeleccionadoStatsId(e.target.value)}
-                className="bg-[#070B06] border border-purple-400 rounded-xl px-3 py-1.5 text-xs text-purple-200 font-bold"
+                className="bg-well border border-purple-400 rounded-xl px-3 py-1.5 text-xs text-purple-200 font-bold"
               >
                 <option value="todos">📊 Todos los Revendedores ({revendedoresDelAdminVista.length})</option>
                 {revendedoresDelAdminVista.map((r) => (
@@ -816,10 +816,10 @@ export default function ModuloEstadisticas({
                   key={op.id}
                   type="button"
                   onClick={() => setPeriodoGraficaRev(op.id)}
-                  className={`px-3 py-1.5 rounded-xl text-xs font-extrabold border cursor-pointer ${
+                  className={`px-3 py-1.5 rounded-xl text-xs font-semibold border cursor-pointer ${
                     periodoGraficaRev === op.id
                       ? "bg-purple-500 text-white border-purple-400"
-                      : "bg-[#070B06] text-gray-300 border-[#2A4226]"
+                      : "bg-well text-gray-300 border-edge"
                   }`}
                 >
                   {op.label}
@@ -835,13 +835,13 @@ export default function ModuloEstadisticas({
             <div
               onClick={() => setModoMetricaRevendedores("para_mi")}
               className={`p-3.5 rounded-2xl border cursor-pointer ${
-                modoMetricaRevendedores === "para_mi" ? "bg-[#142611] border-2 border-[#66FF00]" : "bg-[#070B06] border-[#233820]"
+                modoMetricaRevendedores === "para_mi" ? "bg-accent/10 border border-accent/50" : "bg-well border-edge-soft"
               }`}
             >
-              <p className="text-[10px] font-black uppercase text-[#66FF00]">
+              <p className="text-[11px] font-bold uppercase text-accent">
                 🟢 1. Profit Generado para Mí ({totalVentasRevFiltro} vtas)
               </p>
-              <p className="text-xl font-black text-white mt-0.5">
+              <p className="text-xl font-bold text-white mt-0.5">
                 Bs {totalProfitParaMiRev.toFixed(2)}
               </p>
             </div>
@@ -849,35 +849,35 @@ export default function ModuloEstadisticas({
             <div
               onClick={() => setModoMetricaRevendedores("de_ellos")}
               className={`p-3.5 rounded-2xl border cursor-pointer ${
-                modoMetricaRevendedores === "de_ellos" ? "bg-purple-950/40 border-2 border-purple-400" : "bg-[#070B06] border-[#233820]"
+                modoMetricaRevendedores === "de_ellos" ? "bg-purple-950/40 border border-purple-400" : "bg-well border-edge-soft"
               }`}
             >
-              <p className="text-[10px] font-black uppercase text-purple-300">
+              <p className="text-[11px] font-bold uppercase text-purple-300">
                 🟣 2. Ganancia Neta del Revendedor
               </p>
-              <p className="text-xl font-black text-white mt-0.5">
+              <p className="text-xl font-bold text-white mt-0.5">
                 Bs {totalGananciaDeEllosRev.toFixed(2)}
               </p>
             </div>
 
-            <div className="p-3.5 rounded-2xl bg-[#070B06] border border-cyan-500/40">
-              <p className="text-[10px] font-black uppercase text-cyan-300">
+            <div className="p-3.5 rounded-2xl bg-well border border-cyan-500/40">
+              <p className="text-[11px] font-bold uppercase text-cyan-300">
                 🔮 Previsión Mensual (30d)
               </p>
-              <p className="text-xl font-black text-cyan-300 mt-0.5">
+              <p className="text-xl font-bold text-cyan-300 mt-0.5">
                 Bs {previsionRevendedores30d.toFixed(2)}
               </p>
             </div>
           </div>
 
           {geoRev.seleccionado && (
-            <div className="bg-[#070B06] border border-purple-500/50 rounded-2xl p-3 flex flex-wrap justify-between items-center gap-2 text-xs">
+            <div className="bg-well border border-purple-500/50 rounded-2xl p-3 flex flex-wrap justify-between items-center gap-2 text-xs">
               <span className="font-mono font-bold text-white">{formatearFechaDMA(geoRev.seleccionado.fecha)}</span>
               <span>Ventas: <b>{geoRev.seleccionado.ventas}</b></span>
-              <span className="text-[#66FF00] font-black">
+              <span className="text-accent font-bold">
                 🟢 Profit p/Admin: Bs {Number(geoRev.seleccionado.gananciaParaAdmin ?? geoRev.seleccionado.ganancia).toFixed(2)}
               </span>
-              <span className="text-purple-300 font-black">
+              <span className="text-purple-300 font-bold">
                 🟣 Ganancia Revendedor: Bs {Number(geoRev.seleccionado.gananciaDeEllos ?? geoRev.seleccionado.ganancia).toFixed(2)}
               </span>
             </div>
@@ -892,8 +892,8 @@ export default function ModuloEstadisticas({
               <svg viewBox={`0 0 ${geoRev.svgWidth} ${geoRev.svgHeight}`} className="w-full h-52 select-none overflow-visible">
                 <defs>
                   <linearGradient id="revStockGrad" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="0%" stopColor={modoMetricaRevendedores === "para_mi" ? "#66FF00" : "#A855F7"} stopOpacity="0.4" />
-                    <stop offset="100%" stopColor={modoMetricaRevendedores === "para_mi" ? "#66FF00" : "#A855F7"} stopOpacity="0.0" />
+                    <stop offset="0%" stopColor={modoMetricaRevendedores === "para_mi" ? "#A3E635" : "#A855F7"} stopOpacity="0.4" />
+                    <stop offset="100%" stopColor={modoMetricaRevendedores === "para_mi" ? "#A3E635" : "#A855F7"} stopOpacity="0.0" />
                   </linearGradient>
                 </defs>
                 {geoRev.rutaArea && <path d={geoRev.rutaArea} fill="url(#revStockGrad)" />}
@@ -901,7 +901,7 @@ export default function ModuloEstadisticas({
                   <path
                     d={geoRev.rutaReal}
                     fill="none"
-                    stroke={modoMetricaRevendedores === "para_mi" ? "#66FF00" : "#C084FC"}
+                    stroke={modoMetricaRevendedores === "para_mi" ? "#A3E635" : "#C084FC"}
                     strokeWidth="3"
                     strokeLinecap="round"
                   />
@@ -921,15 +921,15 @@ export default function ModuloEstadisticas({
                       cx={p.x}
                       cy={p.yGan}
                       r="4.5"
-                      fill={p.esPrediccion ? "#22D3EE" : modoMetricaRevendedores === "para_mi" ? "#66FF00" : "#C084FC"}
-                      stroke="#070B06"
+                      fill={p.esPrediccion ? "#22D3EE" : modoMetricaRevendedores === "para_mi" ? "#A3E635" : "#C084FC"}
+                      stroke="#0B0C0E"
                       strokeWidth="2"
                     />
                     <text
                       x={p.x}
                       y={p.yGan - 10}
                       textAnchor="middle"
-                      fill={p.esPrediccion ? "#67E8F9" : "#66FF00"}
+                      fill={p.esPrediccion ? "#67E8F9" : "#A3E635"}
                       fontSize="9"
                       fontWeight="bold"
                     >
@@ -957,15 +957,15 @@ export default function ModuloEstadisticas({
       {/* ========================================================================= */}
       {modalBonoAbierto && (
         <div className="fixed inset-0 bg-black/85 backdrop-blur-md flex items-center justify-center p-4 z-50 overflow-y-auto">
-          <div className="bg-[#111A10] border-2 border-amber-400 rounded-3xl p-6 max-w-2xl w-full space-y-4 max-h-[92vh] overflow-y-auto animate-modal">
-            <div className="flex justify-between items-center border-b border-[#233820] pb-3">
+          <div className="bg-panel border border-amber-400 rounded-2xl p-6 max-w-2xl w-full space-y-4 max-h-[92vh] overflow-y-auto animate-modal">
+            <div className="flex justify-between items-center border-b border-edge-soft pb-3">
               <div>
-                <h3 className="font-black text-amber-400 text-base flex items-center gap-2">
+                <h3 className="font-bold text-amber-400 text-base flex items-center gap-2">
                   <Trophy className="w-5 h-5" /> Ciclo Semanal (Lun {formatearFechaDMA(lunesSemanaActualISO).slice(0, 5)} al Dom {formatearFechaDMA(domingoSemanaActualISO).slice(0, 5)})
                 </h3>
-                <p className="text-[11px] text-gray-400">
+                <p className="text-xs text-gray-400">
                   Profit Total Revendedores:{" "}
-                  <b className="text-[#66FF00]">Bs {totalProfitSemanalRevendedores.toFixed(2)}</b> · Bono Total:{" "}
+                  <b className="text-accent">Bs {totalProfitSemanalRevendedores.toFixed(2)}</b> · Bono Total:{" "}
                   <b className="text-amber-300">Bs {totalBonoSemanalAPagar.toFixed(2)}</b>
                 </p>
               </div>
@@ -984,7 +984,7 @@ export default function ModuloEstadisticas({
             </div>
 
             {/* CONFIGURAR TOP 1 / TOP 2 / TOP 3 Y PORCENTAJES */}
-            <div className="bg-[#070B06] border border-[#233820] rounded-2xl p-3 flex flex-wrap items-center justify-between gap-2 text-xs">
+            <div className="bg-well border border-edge-soft rounded-2xl p-3 flex flex-wrap items-center justify-between gap-2 text-xs">
               <div className="flex gap-1.5">
                 {[
                   { n: 1, texto: "🥇 Solo Top 1" },
@@ -998,10 +998,10 @@ export default function ModuloEstadisticas({
                       setCantidadGanadoresTop(op.n);
                       localStorage.setItem("moss_top_count", String(op.n));
                     }}
-                    className={`px-3 py-1.5 rounded-xl font-extrabold border cursor-pointer ${
+                    className={`px-3 py-1.5 rounded-xl font-semibold border cursor-pointer ${
                       cantidadGanadoresTop === op.n
                         ? "bg-amber-400 text-black border-amber-400"
-                        : "bg-[#111A10] text-gray-300 border-[#2A4226]"
+                        : "bg-panel text-gray-300 border-edge"
                     }`}
                   >
                     {op.texto}
@@ -1019,7 +1019,7 @@ export default function ModuloEstadisticas({
                     setPctTop1(e.target.value);
                     localStorage.setItem("moss_pct_bono_1", e.target.value);
                   }}
-                  className="w-12 bg-[#111A10] border border-amber-400 rounded-lg p-1 text-center text-white font-black"
+                  className="w-12 bg-panel border border-amber-400 rounded-lg p-1 text-center text-white font-bold"
                 />
                 {cantidadGanadoresTop >= 2 && (
                   <>
@@ -1032,7 +1032,7 @@ export default function ModuloEstadisticas({
                         setPctTop2(e.target.value);
                         localStorage.setItem("moss_pct_bono_2", e.target.value);
                       }}
-                      className="w-12 bg-[#111A10] border border-gray-400 rounded-lg p-1 text-center text-white font-black"
+                      className="w-12 bg-panel border border-gray-400 rounded-lg p-1 text-center text-white font-bold"
                     />
                   </>
                 )}
@@ -1047,7 +1047,7 @@ export default function ModuloEstadisticas({
                         setPctTop3(e.target.value);
                         localStorage.setItem("moss_pct_bono_3", e.target.value);
                       }}
-                      className="w-12 bg-[#111A10] border border-orange-400 rounded-lg p-1 text-center text-white font-black"
+                      className="w-12 bg-panel border border-orange-400 rounded-lg p-1 text-center text-white font-bold"
                     />
                   </>
                 )}
@@ -1057,34 +1057,34 @@ export default function ModuloEstadisticas({
             {/* GANADORES DEL TOP 3 CON SU NOMBRE, TELÉFONO, VENTAS Y PROFIT GENERADO */}
             <div className="space-y-2.5">
               {ganadoresActivosPodio.length === 0 ? (
-                <p className="text-xs text-gray-400 bg-[#070B06] p-4 rounded-xl text-center">
+                <p className="text-xs text-gray-400 bg-well p-4 rounded-xl text-center">
                   Aún no hay ventas de revendedores entre el Lunes {formatearFechaDMA(lunesSemanaActualISO)} y el Domingo {formatearFechaDMA(domingoSemanaActualISO)}.
                 </p>
               ) : (
                 ganadoresActivosPodio.map((g) => (
                   <div
                     key={g.id}
-                    className="bg-[#070B06] border border-amber-400/60 rounded-2xl p-3.5 flex flex-wrap justify-between items-center gap-3 text-xs"
+                    className="bg-well border border-amber-400/60 rounded-2xl p-3.5 flex flex-wrap justify-between items-center gap-3 text-xs"
                   >
                     <div className="space-y-1">
                       <div className="flex flex-wrap items-center gap-2">
-                        <span className="px-2.5 py-0.5 rounded-full bg-amber-400 text-black font-black text-[11px]">
+                        <span className="px-2.5 py-0.5 rounded-full bg-amber-400 text-black font-bold text-xs">
                           {g.puesto === 1 ? "🥇 Puesto #1" : g.puesto === 2 ? "🥈 Puesto #2" : "🥉 Puesto #3"} ({g.ventasSemana} vtas)
                         </span>
-                        <span className="text-white font-black text-sm">
+                        <span className="text-white font-bold text-sm">
                           {g.nombre}
                         </span>
-                        <span className="text-[#66FF00] font-mono">
+                        <span className="text-accent font-mono">
                           📞 {g.telefono}
                         </span>
                       </div>
 
-                      <p className="text-gray-300 text-[11px]">
-                        Me generó de Profit: <b className="text-[#66FF00]">Bs {g.gananciaNetaParaAdmin.toFixed(2)}</b> · Ganancia de él:{" "}
+                      <p className="text-gray-300 text-xs">
+                        Me generó de Profit: <b className="text-accent">Bs {g.gananciaNetaParaAdmin.toFixed(2)}</b> · Ganancia de él:{" "}
                         <b className="text-purple-300">Bs {g.gananciaDelRevendedorSemana.toFixed(2)}</b>
                       </p>
 
-                      <p className="text-amber-300 font-black text-sm">
+                      <p className="text-amber-300 font-bold text-sm">
                         Bono {g.pctAplicado}%: Bs {g.bonoCalculado.toFixed(2)}
                       </p>
                     </div>
@@ -1096,7 +1096,7 @@ export default function ModuloEstadisticas({
                         className={`px-3 py-2 rounded-xl font-bold border flex items-center gap-1 cursor-pointer ${
                           g.mostrar_bono_semanal
                             ? "bg-purple-600 text-white border-purple-400"
-                            : "bg-[#111A10] text-gray-300 border-[#2A4226]"
+                            : "bg-panel text-gray-300 border-edge"
                         }`}
                         title="Mostrar cartel de felicidades en el portal del revendedor"
                       >
@@ -1107,7 +1107,7 @@ export default function ModuloEstadisticas({
                       <button
                         type="button"
                         onClick={() => pagarBonoAGanadorTop(g)}
-                        className={`px-4 py-2 rounded-xl font-black border flex items-center gap-1.5 cursor-pointer ${
+                        className={`px-4 py-2 rounded-xl font-bold border flex items-center gap-1.5 cursor-pointer ${
                           g.bono_semanal_pagado
                             ? "bg-green-900/50 text-green-300 border-green-500"
                             : "bg-amber-400 text-black border-amber-400"
@@ -1123,15 +1123,15 @@ export default function ModuloEstadisticas({
             </div>
 
             {/* RANKING COMPLETO DE TODOS LOS REVENDEDORES EN LA SEMANA */}
-            <div className="pt-3 border-t border-[#233820] space-y-2">
-              <h4 className="text-xs font-black uppercase text-gray-300">
+            <div className="pt-3 border-t border-edge-soft space-y-2">
+              <h4 className="text-xs font-bold uppercase text-gray-300">
                 📊 Tabla Completa de Revendedores esta Semana ({rankingSemanalBono.length})
               </h4>
               <div className="max-h-44 overflow-y-auto space-y-1.5 pr-1">
                 {rankingSemanalBono.map((r) => (
                   <div
                     key={r.id}
-                    className="bg-[#070B06] border border-[#1E331A] rounded-xl p-2.5 flex flex-wrap justify-between items-center gap-2 text-xs"
+                    className="bg-well border border-edge-soft rounded-xl p-2.5 flex flex-wrap justify-between items-center gap-2 text-xs"
                   >
                     <div>
                       <b className="text-white">#{r.puesto} {r.nombre}</b>{" "}
@@ -1139,7 +1139,7 @@ export default function ModuloEstadisticas({
                     </div>
                     <div className="flex items-center gap-3">
                       <span><b>{r.ventasSemana}</b> vtas</span>
-                      <span className="text-[#66FF00] font-bold">
+                      <span className="text-accent font-bold">
                         Me generó: Bs {r.gananciaNetaParaAdmin.toFixed(2)}
                       </span>
                       <span className="text-purple-300 font-bold">
@@ -1153,21 +1153,21 @@ export default function ModuloEstadisticas({
 
             {/* HISTORIAL DE BONOS PAGADOS */}
             {historialBonosPagados.length > 0 && (
-              <div className="pt-3 border-t border-[#233820] space-y-2">
-                <h4 className="text-xs font-black uppercase text-gray-400">
+              <div className="pt-3 border-t border-edge-soft space-y-2">
+                <h4 className="text-xs font-bold uppercase text-gray-400">
                   📜 Historial de Bonos Pagados ({historialBonosPagados.length})
                 </h4>
                 <div className="max-h-36 overflow-y-auto space-y-1.5">
                   {historialBonosPagados.map((b) => (
                     <div
                       key={b.id}
-                      className="bg-[#070B06] border border-[#1E331A] rounded-xl p-2 flex justify-between items-center text-xs"
+                      className="bg-well border border-edge-soft rounded-xl p-2 flex justify-between items-center text-xs"
                     >
                       <span className="truncate">
                         <b className="text-amber-300">{b.descripcion || b.tipo}</b> · {formatearFechaDMA(b.fecha)}
                       </span>
                       <div className="flex items-center gap-2 shrink-0">
-                        <span className="font-black text-white">Bs {Math.abs(Number(b.monto)).toFixed(2)}</span>
+                        <span className="font-bold text-white">Bs {Math.abs(Number(b.monto)).toFixed(2)}</span>
                         <button
                           type="button"
                           onClick={async () => {

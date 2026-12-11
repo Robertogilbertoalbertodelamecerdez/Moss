@@ -609,8 +609,8 @@ export default function ModuloConfig({
   return (
     <div className="space-y-6">
       {!esSuperAdmin && (
-        <div className="bg-[#111A10] border-2 border-amber-400/70 rounded-2xl p-5 space-y-2">
-          <h3 className="font-black text-amber-300 text-xs flex items-center gap-2">
+        <div className="bg-panel border border-amber-400/70 rounded-2xl p-5 space-y-2">
+          <h3 className="font-bold text-amber-300 text-xs flex items-center gap-2">
             <Phone className="w-4 h-4" /> Mi Número de Soporte (Sale en mis entregas y en las de mis revendedores)
           </h3>
           <div className="flex gap-2">
@@ -619,12 +619,12 @@ export default function ModuloConfig({
               value={miTelefonoSoporte}
               onChange={(e) => setMiTelefonoSoporte(e.target.value)}
               placeholder="Ej: 77635738"
-              className="flex-1 bg-[#070B06] border border-amber-400 rounded-xl p-2.5 text-white text-xs font-mono font-bold"
+              className="flex-1 bg-well border border-amber-400 rounded-xl p-2.5 text-white text-xs font-mono font-bold"
             />
             <button
               type="button"
               onClick={guardarMiTelefonoSoporteSubAdmin}
-              className="px-4 py-2 bg-amber-400 text-black font-black rounded-xl text-xs cursor-pointer"
+              className="px-4 py-2 bg-amber-400 text-black font-bold rounded-xl text-xs cursor-pointer"
             >
               Guardar Número
             </button>
@@ -633,36 +633,36 @@ export default function ModuloConfig({
       )}
 
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
-        <div className="bg-[#111A10] border-2 border-[#66FF00]/50 rounded-3xl p-5 flex items-center justify-between">
+        <div className="bg-panel border border-accent/50 rounded-2xl p-5 flex items-center justify-between">
           <div>
-            <h3 className="font-black text-white text-sm flex items-center gap-2">
-              <Tv className="w-4 h-4 text-[#66FF00]" /> Catálogo ({plataformasList.length})
+            <h3 className="font-bold text-white text-sm flex items-center gap-2">
+              <Tv className="w-4 h-4 text-accent" /> Catálogo ({plataformasList.length})
             </h3>
-            <p className="text-[11px] text-gray-400 mt-0.5">Precios y estado Renovable</p>
+            <p className="text-xs text-gray-400 mt-0.5">Precios y estado Renovable</p>
           </div>
-          <button onClick={() => setModalPlataformas(true)} className="px-3.5 py-2 bg-[#66FF00] text-black font-black rounded-xl text-xs cursor-pointer">
+          <button onClick={() => setModalPlataformas(true)} className="px-3.5 py-2 bg-accent text-black font-bold rounded-xl text-xs cursor-pointer">
             Abrir
           </button>
         </div>
 
-        <div className="bg-[#111A10] border-2 border-[#66FF00]/50 rounded-3xl p-5 flex items-center justify-between">
+        <div className="bg-panel border border-accent/50 rounded-2xl p-5 flex items-center justify-between">
           <div>
-            <h3 className="font-black text-white text-sm flex items-center gap-2">
-              <Truck className="w-4 h-4 text-[#66FF00]" /> Proveedores ({proveedores.length})
+            <h3 className="font-bold text-white text-sm flex items-center gap-2">
+              <Truck className="w-4 h-4 text-accent" /> Proveedores ({proveedores.length})
             </h3>
-            <p className="text-[11px] text-gray-400 mt-0.5">Sincronizados para todos</p>
+            <p className="text-xs text-gray-400 mt-0.5">Sincronizados para todos</p>
           </div>
-          <button onClick={() => setModalProveedores(true)} className="px-3.5 py-2 bg-[#66FF00] text-black font-black rounded-xl text-xs cursor-pointer">
+          <button onClick={() => setModalProveedores(true)} className="px-3.5 py-2 bg-accent text-black font-bold rounded-xl text-xs cursor-pointer">
             Abrir
           </button>
         </div>
 
-        <div className="bg-[#111A10] border-2 border-[#66FF00]/50 rounded-3xl p-5 flex items-center justify-between">
+        <div className="bg-panel border border-accent/50 rounded-2xl p-5 flex items-center justify-between">
           <div>
-            <h3 className="font-black text-white text-sm flex items-center gap-2">
-              <Users className="w-4 h-4 text-[#66FF00]" /> Revendedores
+            <h3 className="font-bold text-white text-sm flex items-center gap-2">
+              <Users className="w-4 h-4 text-accent" /> Revendedores
             </h3>
-            <p className="text-[11px] text-gray-400 mt-0.5">
+            <p className="text-xs text-gray-400 mt-0.5">
               {esSuperAdmin ? "Tuyos y de Marcus" : "Tus agentes de reventa"}
             </p>
           </div>
@@ -671,23 +671,23 @@ export default function ModuloConfig({
               setPropietarioRevFiltro(adminKeyActual);
               setModalRevendedores(true);
             }}
-            className="px-3.5 py-2 bg-[#66FF00] text-black font-black rounded-xl text-xs cursor-pointer"
+            className="px-3.5 py-2 bg-accent text-black font-bold rounded-xl text-xs cursor-pointer"
           >
             Abrir
           </button>
         </div>
 
         {esSuperAdmin && (
-          <div className="bg-[#111A10] border-2 border-amber-400/70 rounded-3xl p-5 flex items-center justify-between">
+          <div className="bg-panel border border-amber-400/70 rounded-2xl p-5 flex items-center justify-between">
             <div>
-              <h3 className="font-black text-amber-300 text-sm flex items-center gap-2">
+              <h3 className="font-bold text-amber-300 text-sm flex items-center gap-2">
                 <ShieldCheck className="w-4 h-4 text-amber-400" /> Usuarios Admin ({subAdmins.length})
               </h3>
-              <p className="text-[11px] text-gray-400 mt-0.5">Cobrar Fíe e Historial</p>
+              <p className="text-xs text-gray-400 mt-0.5">Cobrar Fíe e Historial</p>
             </div>
             <button
               onClick={() => setModalSubAdmins(true)}
-              className="px-3.5 py-2 bg-amber-400 text-black font-black rounded-xl text-xs cursor-pointer"
+              className="px-3.5 py-2 bg-amber-400 text-black font-bold rounded-xl text-xs cursor-pointer"
             >
               Administrar
             </button>
@@ -696,8 +696,8 @@ export default function ModuloConfig({
       </div>
 
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-        <div className="bg-[#111A10] border border-[#233820] rounded-2xl p-5 space-y-2">
-          <h3 className="font-black text-[#66FF00] text-xs flex items-center gap-2">
+        <div className="bg-panel border border-edge-soft rounded-2xl p-5 space-y-2">
+          <h3 className="font-bold text-accent text-xs flex items-center gap-2">
             <Link2 className="w-4 h-4" /> Link de Comunidad WhatsApp MOSS
           </h3>
           <div className="flex gap-2">
@@ -706,22 +706,22 @@ export default function ModuloConfig({
               value={linkWhatsappMoss}
               onChange={(e) => setLinkWhatsappMoss(e.target.value)}
               placeholder="https://chat.whatsapp.com/..."
-              className="flex-1 bg-[#070B06] border border-[#2A4226] rounded-xl p-2.5 text-white text-xs"
+              className="flex-1 bg-well border border-edge rounded-xl p-2.5 text-white text-xs"
             />
             <button
               onClick={async () => {
                 await guardarAjusteEnSupabase("link_whatsapp_moss", linkWhatsappMoss);
                 notificar("Link guardado");
               }}
-              className="px-4 py-2 bg-[#66FF00] text-black font-bold rounded-xl text-xs cursor-pointer"
+              className="px-4 py-2 bg-accent text-black font-bold rounded-xl text-xs cursor-pointer"
             >
               Guardar
             </button>
           </div>
         </div>
 
-        <div className="bg-[#111A10] border border-[#233820] rounded-2xl p-5 space-y-2">
-          <h3 className="font-black text-[#66FF00] text-xs flex items-center gap-2">
+        <div className="bg-panel border border-edge-soft rounded-2xl p-5 space-y-2">
+          <h3 className="font-bold text-accent text-xs flex items-center gap-2">
             <Wallet className="w-4 h-4" /> Nombre de Mi Billetera
           </h3>
           <div className="flex gap-2">
@@ -729,7 +729,7 @@ export default function ModuloConfig({
               type="text"
               value={nombreBilletera}
               onChange={(e) => setNombreBilletera(e.target.value)}
-              className="flex-1 bg-[#070B06] border border-[#2A4226] rounded-xl p-2.5 text-white text-xs"
+              className="flex-1 bg-well border border-edge rounded-xl p-2.5 text-white text-xs"
             />
             <button
               onClick={async () => {
@@ -744,7 +744,7 @@ export default function ModuloConfig({
                 await recargarTodo();
                 notificar("Billetera guardada");
               }}
-              className="px-4 py-2 bg-[#66FF00] text-black font-bold rounded-xl text-xs cursor-pointer"
+              className="px-4 py-2 bg-accent text-black font-bold rounded-xl text-xs cursor-pointer"
             >
               Guardar
             </button>
@@ -753,17 +753,17 @@ export default function ModuloConfig({
       </div>
 
       {esSuperAdmin && (
-        <div className="bg-[#111A10] border border-[#233820] rounded-2xl p-5 flex flex-wrap items-center justify-between gap-3">
+        <div className="bg-panel border border-edge-soft rounded-2xl p-5 flex flex-wrap items-center justify-between gap-3">
           <div>
-            <h2 className="text-sm font-bold text-[#66FF00] flex items-center gap-2">
+            <h2 className="text-sm font-bold text-accent flex items-center gap-2">
               <Settings className="w-4 h-4" /> Respaldo Total (Backup .JSON)
             </h2>
           </div>
           <div className="flex gap-2">
-            <button onClick={descargarBackup} className="px-4 py-2.5 bg-[#66FF00] text-black font-extrabold rounded-xl text-xs flex items-center gap-1.5 cursor-pointer">
+            <button onClick={descargarBackup} className="px-4 py-2.5 bg-accent text-black font-semibold rounded-xl text-xs flex items-center gap-1.5 cursor-pointer">
               <Download className="w-4 h-4" /> Descargar Backup
             </button>
-            <button onClick={() => fileInputRef.current?.click()} className="px-4 py-2.5 bg-[#1A2B18] text-[#66FF00] border border-[#66FF00]/50 font-extrabold rounded-xl text-xs flex items-center gap-1.5 cursor-pointer">
+            <button onClick={() => fileInputRef.current?.click()} className="px-4 py-2.5 bg-raised text-accent border border-accent/50 font-semibold rounded-xl text-xs flex items-center gap-1.5 cursor-pointer">
               <Upload className="w-4 h-4" /> {restaurando ? "Subiendo..." : "Restaurar Backup"}
             </button>
             <input ref={fileInputRef} type="file" accept=".json" onChange={handleSubirBackup} style={{ display: "none" }} />
@@ -774,10 +774,10 @@ export default function ModuloConfig({
       {/* MODAL USUARIOS ADMIN */}
       {modalSubAdmins && esSuperAdmin && (
         <div className="fixed inset-0 bg-black/85 flex items-center justify-center p-4 z-50 overflow-y-auto">
-          <div className="bg-[#111A10] border-2 border-amber-400 rounded-3xl p-6 max-w-3xl w-full space-y-4 max-h-[92vh] overflow-y-auto">
-            <div className="flex justify-between items-center border-b border-[#233820] pb-3">
+          <div className="bg-panel border border-amber-400 rounded-2xl p-6 max-w-3xl w-full space-y-4 max-h-[92vh] overflow-y-auto">
+            <div className="flex justify-between items-center border-b border-edge-soft pb-3">
               <div>
-                <h3 className="font-black text-amber-400 text-base flex items-center gap-2">
+                <h3 className="font-bold text-amber-400 text-base flex items-center gap-2">
                   <ShieldCheck className="w-5 h-5" /> Usuarios Admin Asociados & Liquidación de Deuda al Fíe
                 </h3>
               </div>
@@ -786,7 +786,7 @@ export default function ModuloConfig({
               </button>
             </div>
 
-            <form onSubmit={agregarSubAdmin} className="bg-[#070B06] border border-[#233820] rounded-2xl p-4 space-y-3">
+            <form onSubmit={agregarSubAdmin} className="bg-well border border-edge-soft rounded-2xl p-4 space-y-3">
               <p className="text-xs font-bold text-amber-300">+ Crear Nuevo Usuario Admin (Ej: Marcus)</p>
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
                 <input
@@ -794,33 +794,33 @@ export default function ModuloConfig({
                   placeholder="Nombre (Ej: Marcus) *"
                   value={nombreSubAdm}
                   onChange={(e) => setNombreSubAdm(e.target.value)}
-                  className="bg-[#111A10] border border-[#2A4226] rounded-xl p-2 text-xs text-white"
+                  className="bg-panel border border-edge rounded-xl p-2 text-xs text-white"
                 />
                 <input
                   type="text"
                   placeholder="Teléfono WhatsApp *"
                   value={telSubAdm}
                   onChange={(e) => setTelSubAdm(e.target.value)}
-                  className="bg-[#111A10] border border-[#2A4226] rounded-xl p-2 text-xs text-white"
+                  className="bg-panel border border-edge rounded-xl p-2 text-xs text-white"
                 />
                 <input
                   type="text"
                   placeholder="Usuario Login"
                   value={userSubAdm}
                   onChange={(e) => setUserSubAdm(e.target.value)}
-                  className="bg-[#111A10] border border-amber-400/60 rounded-xl p-2 text-xs text-white"
+                  className="bg-panel border border-amber-400/60 rounded-xl p-2 text-xs text-white"
                 />
                 <input
                   type="text"
                   placeholder="PIN / Contraseña"
                   value={pinSubAdm}
                   onChange={(e) => setPinSubAdm(e.target.value)}
-                  className="bg-[#111A10] border border-amber-400/60 rounded-xl p-2 text-xs text-white font-mono"
+                  className="bg-panel border border-amber-400/60 rounded-xl p-2 text-xs text-white font-mono"
                 />
               </div>
               <button
                 type="submit"
-                className="w-full py-2.5 bg-amber-400 hover:bg-amber-300 text-black font-black rounded-xl text-xs cursor-pointer"
+                className="w-full py-2.5 bg-amber-400 hover:bg-amber-300 text-black font-bold rounded-xl text-xs cursor-pointer"
               >
                 + Guardar Usuario Admin
               </button>
@@ -836,7 +836,7 @@ export default function ModuloConfig({
                 );
 
                 return (
-                  <div key={sa.id} className="bg-[#070B06] border-2 border-amber-500/50 p-4 rounded-2xl space-y-3 text-xs">
+                  <div key={sa.id} className="bg-well border border-amber-500/50 p-4 rounded-2xl space-y-3 text-xs">
                     {editSubAdm?.id === sa.id ? (
                       <div className="grid grid-cols-2 sm:grid-cols-5 gap-2 items-center">
                         <input
@@ -865,7 +865,7 @@ export default function ModuloConfig({
                         />
                         <button
                           onClick={guardarEdicionSubAdmin}
-                          className="py-1.5 bg-amber-400 text-black font-black rounded-lg cursor-pointer"
+                          className="py-1.5 bg-amber-400 text-black font-bold rounded-lg cursor-pointer"
                         >
                           Guardar
                         </button>
@@ -873,16 +873,16 @@ export default function ModuloConfig({
                     ) : (
                       <div className="flex flex-wrap justify-between items-center gap-3">
                         <div>
-                          <p className="font-black text-amber-300 text-base">
+                          <p className="font-bold text-amber-300 text-base">
                             👑 {sa.nombre} · <span className="text-white font-mono text-xs">📞 {sa.telefono}</span>
                           </p>
-                          <p className="text-gray-400 text-[11px] mt-0.5">
+                          <p className="text-gray-400 text-xs mt-0.5">
                             🔑 Usuario: <b className="text-white font-mono">{sa.usuario}</b> | PIN:{" "}
                             <b className="text-amber-300 font-mono">{sa.pin}</b>
                           </p>
                           <p className="mt-1.5 text-xs">
                             Deuda actual al fíe ({pendientesAlFie.length} ctas sin pagar):{" "}
-                            <b className={montoDeudaFie > 0 ? "text-amber-400 text-sm font-black" : "text-[#66FF00] font-black"}>
+                            <b className={montoDeudaFie > 0 ? "text-amber-400 text-sm font-bold" : "text-accent font-bold"}>
                               Bs {montoDeudaFie.toFixed(2)}
                             </b>
                           </p>
@@ -892,9 +892,9 @@ export default function ModuloConfig({
                           <button
                             type="button"
                             onClick={() => cerarDeudaAlFieSubAdmin(sa)}
-                            className={`px-3.5 py-2 rounded-xl font-black text-xs flex items-center gap-1 cursor-pointer ${
+                            className={`px-3.5 py-2 rounded-xl font-bold text-xs flex items-center gap-1 cursor-pointer ${
                               montoDeudaFie > 0
-                                ? "bg-[#66FF00] text-black shadow-[0_0_15px_rgba(102,255,0,0.4)]"
+                                ? "bg-accent text-black shadow-glow"
                                 : "bg-green-950/50 text-green-300 border border-green-600/40"
                             }`}
                           >
@@ -907,7 +907,7 @@ export default function ModuloConfig({
                           <button
                             type="button"
                             onClick={() => setSubAdminHistorialFie(sa)}
-                            className="px-3 py-2 bg-amber-400 text-black font-black rounded-xl text-xs flex items-center gap-1 cursor-pointer"
+                            className="px-3 py-2 bg-amber-400 text-black font-bold rounded-xl text-xs flex items-center gap-1 cursor-pointer"
                           >
                             <History className="w-4 h-4" /> Cuentas y Pagos ({todasAlFie.length})
                           </button>
@@ -940,13 +940,13 @@ export default function ModuloConfig({
       {/* MODAL DETALLE CUENTAS AL FÍE */}
       {subAdminHistorialFie && (
         <div className="fixed inset-0 bg-black/90 flex items-center justify-center p-4 z-[60] overflow-y-auto">
-          <div className="bg-[#111A10] border-2 border-amber-400 rounded-3xl p-6 max-w-2xl w-full space-y-4 max-h-[90vh] overflow-y-auto">
-            <div className="flex justify-between items-center border-b border-[#233820] pb-3">
+          <div className="bg-panel border border-amber-400 rounded-2xl p-6 max-w-2xl w-full space-y-4 max-h-[90vh] overflow-y-auto">
+            <div className="flex justify-between items-center border-b border-edge-soft pb-3">
               <div>
-                <h3 className="font-black text-amber-400 text-base flex items-center gap-2">
+                <h3 className="font-bold text-amber-400 text-base flex items-center gap-2">
                   <History className="w-5 h-5" /> Cuentas al Fíe y Pagos de {subAdminHistorialFie.nombre}
                 </h3>
-                <p className="text-[11px] text-gray-400">
+                <p className="text-xs text-gray-400">
                   Marca pagada o edita el precio en cada cuenta individual, y expande con la flecha ▼ los pagos de un mismo día.
                 </p>
               </div>
@@ -970,12 +970,12 @@ export default function ModuloConfig({
                       key={s.id}
                       className={`p-3 rounded-2xl border flex flex-wrap justify-between items-center gap-2 text-xs ${
                         estaPagada
-                          ? "bg-[#070B06] border-[#1E331A] opacity-80"
+                          ? "bg-well border-edge-soft opacity-80"
                           : "bg-amber-950/30 border-amber-400"
                       }`}
                     >
                       <div className="min-w-0">
-                        <span className="px-2 py-0.5 rounded bg-amber-400 text-black font-black text-[10px]">
+                        <span className="px-2 py-0.5 rounded bg-amber-400 text-black font-bold text-[11px]">
                           {s.plataforma}
                         </span>
                         <span className="ml-2 text-gray-400 font-mono">{formatearFechaDMA(s.fecha_venta)}</span>
@@ -992,19 +992,19 @@ export default function ModuloConfig({
                               step="0.5"
                               value={nuevoCostoFieInput}
                               onChange={(e) => setNuevoCostoFieInput(e.target.value)}
-                              className="w-20 bg-black border border-amber-400 rounded-lg p-1 text-center text-white font-black"
+                              className="w-20 bg-black border border-amber-400 rounded-lg p-1 text-center text-white font-bold"
                             />
                             <button
                               type="button"
                               onClick={() => guardarNuevoCostoFieCuenta(s.id)}
-                              className="px-2 py-1 bg-[#66FF00] text-black font-black rounded-lg cursor-pointer"
+                              className="px-2 py-1 bg-accent text-black font-bold rounded-lg cursor-pointer"
                             >
                               Guardar
                             </button>
                           </div>
                         ) : (
                           <>
-                            <span className="font-black text-amber-300 mr-1">
+                            <span className="font-bold text-amber-300 mr-1">
                               Bs {Number(s.costo_proveedor || 0).toFixed(2)}
                             </span>
                             <button
@@ -1013,7 +1013,7 @@ export default function ModuloConfig({
                                 setCuentaFieEditandoId(s.id);
                                 setNuevoCostoFieInput(String(s.costo_proveedor || 0));
                               }}
-                              className="px-2 py-1 bg-[#1A2B18] text-[#66FF00] border border-[#66FF00]/40 rounded-lg font-bold cursor-pointer"
+                              className="px-2 py-1 bg-raised text-accent border border-accent/40 rounded-lg font-bold cursor-pointer"
                             >
                               ✏️ Editar
                             </button>
@@ -1023,10 +1023,10 @@ export default function ModuloConfig({
                         <button
                           type="button"
                           onClick={() => togglePagadoCuentaIndividualFie(s)}
-                          className={`px-2.5 py-1 rounded-lg font-black cursor-pointer ${
+                          className={`px-2.5 py-1 rounded-lg font-bold cursor-pointer ${
                             estaPagada
                               ? "bg-green-900/50 text-green-300 border border-green-500/40"
-                              : "bg-[#66FF00] text-black"
+                              : "bg-accent text-black"
                           }`}
                         >
                           {estaPagada ? "✓ Pagada" : "Marcar Pagada"}
@@ -1039,15 +1039,15 @@ export default function ModuloConfig({
             </div>
 
             {pagosAgrupadosPorDia.length > 0 && (
-              <div className="space-y-2 pt-3 border-t border-[#233820]">
-                <h4 className="text-xs font-black uppercase text-cyan-300">
+              <div className="space-y-2 pt-3 border-t border-edge-soft">
+                <h4 className="text-xs font-bold uppercase text-cyan-300">
                   💵 Pagos / Abonos Recibidos por Día (Toca la flecha para expandir si hubo varios pagos)
                 </h4>
                 <div className="space-y-2 max-h-56 overflow-y-auto pr-1">
                   {pagosAgrupadosPorDia.map((grupo) => {
                     const expandido = Boolean(diasExpandidosFie[grupo.fecha]);
                     return (
-                      <div key={grupo.fecha} className="bg-[#070B06] border border-[#1E331A] rounded-2xl p-3 text-xs space-y-2">
+                      <div key={grupo.fecha} className="bg-well border border-edge-soft rounded-2xl p-3 text-xs space-y-2">
                         <div
                           onClick={() =>
                             setDiasExpandidosFie((prev) => ({ ...prev, [grupo.fecha]: !prev[grupo.fecha] }))
@@ -1063,22 +1063,22 @@ export default function ModuloConfig({
                             <span className="font-mono font-bold text-white">
                               {grupo.fecha === "sin-fecha" ? "Fecha" : formatearFechaDMA(grupo.fecha)}
                             </span>
-                            <span className="text-[10px] text-gray-400">
+                            <span className="text-[11px] text-gray-400">
                               ({grupo.items.length} {grupo.items.length === 1 ? "pago" : "pagos"})
                             </span>
                           </div>
-                          <span className="font-black text-[#66FF00]">
+                          <span className="font-bold text-accent">
                             +Bs {grupo.totalDia.toFixed(2)}
                           </span>
                         </div>
 
                         {expandido && (
-                          <div className="space-y-1.5 pl-6 pt-1 border-t border-[#162414]">
+                          <div className="space-y-1.5 pl-6 pt-1 border-t border-raised">
                             {grupo.items.map((pago) => (
-                              <div key={pago.id} className="flex justify-between items-center text-[11px]">
+                              <div key={pago.id} className="flex justify-between items-center text-xs">
                                 <span className="text-gray-300 truncate">{pago.descripcion}</span>
                                 <div className="flex items-center gap-2 shrink-0">
-                                  <span className="font-bold text-[#66FF00]">
+                                  <span className="font-bold text-accent">
                                     +Bs {Math.abs(Number(pago.monto || 0)).toFixed(2)}
                                   </span>
                                   <button
@@ -1109,10 +1109,10 @@ export default function ModuloConfig({
       {/* MODAL PLATAFORMAS (CON INTERRUPTOR RENOVABLE: SÍ / NO) */}
       {modalPlataformas && (
         <div className="fixed inset-0 bg-black/85 flex items-center justify-center p-4 z-50 overflow-y-auto">
-          <div className="bg-[#111A10] border-2 border-[#66FF00] rounded-3xl p-6 max-w-3xl w-full space-y-4 max-h-[92vh] overflow-y-auto">
-            <div className="flex justify-between items-center border-b border-[#233820] pb-3">
+          <div className="bg-panel border border-edge rounded-2xl shadow-2xl shadow-black/50 p-6 max-w-3xl w-full space-y-4 max-h-[92vh] overflow-y-auto">
+            <div className="flex justify-between items-center border-b border-edge-soft pb-3">
               <div>
-                <h3 className="font-black text-[#66FF00] text-base">
+                <h3 className="font-bold text-accent text-base">
                   Catálogo de Plataformas, Precios y Renovables ({plataformasList.length})
                 </h3>
               </div>
@@ -1121,13 +1121,13 @@ export default function ModuloConfig({
               </button>
             </div>
 
-            <form onSubmit={agregarNuevaPlataforma} className="bg-[#070B06] border border-[#233820] rounded-2xl p-3.5 space-y-3">
+            <form onSubmit={agregarNuevaPlataforma} className="bg-well border border-edge-soft rounded-2xl p-3.5 space-y-3">
               <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
                 <button
                   type="button"
                   onClick={() => seleccionarModoInvitacionCrear(false)}
                   className={`py-2 rounded-xl text-xs font-bold border cursor-pointer ${
-                    !esPorInvitacion ? "bg-[#66FF00] text-black border-[#66FF00]" : "bg-[#111A10] text-gray-300 border-[#2A4226]"
+                    !esPorInvitacion ? "bg-accent text-black border-accent" : "bg-panel text-gray-300 border-edge"
                   }`}
                 >
                   <KeyRound className="w-3.5 h-3.5 inline mr-1" /> Con Clave
@@ -1136,7 +1136,7 @@ export default function ModuloConfig({
                   type="button"
                   onClick={() => seleccionarModoInvitacionCrear(true)}
                   className={`py-2 rounded-xl text-xs font-bold border cursor-pointer ${
-                    esPorInvitacion ? "bg-[#66FF00] text-black border-[#66FF00]" : "bg-[#111A10] text-gray-300 border-[#2A4226]"
+                    esPorInvitacion ? "bg-accent text-black border-accent" : "bg-panel text-gray-300 border-edge"
                   }`}
                 >
                   <MailCheck className="w-3.5 h-3.5 inline mr-1" /> Por Invitación
@@ -1144,7 +1144,7 @@ export default function ModuloConfig({
                 <button
                   type="button"
                   onClick={() => setNuevaPlatRenovable(!nuevaPlatRenovable)}
-                  className={`col-span-2 sm:col-span-1 py-2 px-3 rounded-xl text-xs font-black border flex items-center justify-center gap-1.5 cursor-pointer ${
+                  className={`col-span-2 sm:col-span-1 py-2 px-3 rounded-xl text-xs font-bold border flex items-center justify-center gap-1.5 cursor-pointer ${
                     nuevaPlatRenovable
                       ? "bg-emerald-500/20 text-emerald-300 border-emerald-400"
                       : "bg-rose-950/60 text-rose-300 border-rose-500"
@@ -1167,7 +1167,7 @@ export default function ModuloConfig({
                       setNuevaPlatRenovable(false);
                     }
                   }}
-                  className="col-span-2 bg-[#111A10] border border-[#2A4226] rounded-xl p-2 text-xs text-white"
+                  className="col-span-2 bg-panel border border-edge rounded-xl p-2 text-xs text-white"
                 />
                 <input
                   type="number"
@@ -1175,7 +1175,7 @@ export default function ModuloConfig({
                   placeholder="Cupos"
                   value={nuevaPlatCupos}
                   onChange={(e) => setNuevaPlatCupos(e.target.value)}
-                  className="bg-[#111A10] border border-[#2A4226] rounded-xl p-2 text-xs text-white"
+                  className="bg-panel border border-edge rounded-xl p-2 text-xs text-white"
                 />
                 <input
                   type="number"
@@ -1183,7 +1183,7 @@ export default function ModuloConfig({
                   placeholder="Cliente Bs"
                   value={nuevaPlatPrecioCli}
                   onChange={(e) => setNuevaPlatPrecioCli(e.target.value)}
-                  className="bg-[#111A10] border border-[#66FF00] rounded-xl p-2 text-xs text-white font-bold"
+                  className="bg-panel border border-edge focus:border-accent/60 outline-none rounded-xl p-2 text-xs text-white font-bold"
                 />
                 <input
                   type="number"
@@ -1191,7 +1191,7 @@ export default function ModuloConfig({
                   placeholder="Rev. Bs"
                   value={nuevaPlatPrecioRev}
                   onChange={(e) => setNuevaPlatPrecioRev(e.target.value)}
-                  className="bg-[#111A10] border border-purple-500 rounded-xl p-2 text-xs text-white font-bold"
+                  className="bg-panel border border-purple-500 rounded-xl p-2 text-xs text-white font-bold"
                 />
                 <input
                   type="number"
@@ -1199,7 +1199,7 @@ export default function ModuloConfig({
                   placeholder="Marcus Bs"
                   value={nuevaPlatPrecioSubAdmin}
                   onChange={(e) => setNuevaPlatPrecioSubAdmin(e.target.value)}
-                  className="bg-[#111A10] border border-amber-400 rounded-xl p-2 text-xs text-amber-300 font-bold"
+                  className="bg-panel border border-amber-400 rounded-xl p-2 text-xs text-amber-300 font-bold"
                 />
               </div>
 
@@ -1223,7 +1223,7 @@ export default function ModuloConfig({
 
                 <button
                   type="submit"
-                  className="px-4 py-2 bg-[#66FF00] text-black font-extrabold rounded-xl text-xs cursor-pointer ml-auto"
+                  className="px-4 py-2 bg-accent text-black font-semibold rounded-xl text-xs cursor-pointer ml-auto"
                 >
                   + Agregar Nueva App
                 </button>
@@ -1235,7 +1235,7 @@ export default function ModuloConfig({
               placeholder="Buscar plataforma..."
               value={busquedaPlat}
               onChange={(e) => setBusquedaPlat(e.target.value)}
-              className="w-full bg-[#070B06] border border-[#2A4226] rounded-xl p-2.5 text-xs text-white"
+              className="w-full bg-well border border-edge rounded-xl p-2.5 text-xs text-white"
             />
 
             <div className="space-y-2.5 max-h-80 overflow-y-auto pr-1">
@@ -1249,60 +1249,60 @@ export default function ModuloConfig({
                 return (
                   <div
                     key={p.nombre}
-                    className={`bg-[#070B06] border rounded-2xl p-3.5 text-xs transition ${
-                      estaEditandoEsta ? "border-2 border-[#66FF00]" : "border-[#1E331A]"
+                    className={`bg-well border rounded-2xl p-3.5 text-xs transition ${
+                      estaEditandoEsta ? "border border-accent" : "border-edge-soft"
                     }`}
                   >
                     {estaEditandoEsta ? (
                       <div className="space-y-3">
                         <div className="grid grid-cols-2 sm:grid-cols-6 gap-2">
                           <div className="col-span-2">
-                            <label className="text-[10px] text-gray-400">Nombre Plataforma</label>
+                            <label className="text-[11px] text-gray-400">Nombre Plataforma</label>
                             <input
                               type="text"
                               value={platEditando.nombre}
                               onChange={(e) => setPlatEditando({ ...platEditando, nombre: e.target.value })}
-                              className="w-full mt-0.5 bg-[#111A10] border border-[#66FF00] rounded-lg p-2 text-xs text-white font-bold"
+                              className="w-full mt-0.5 bg-panel border border-edge focus:border-accent/60 outline-none rounded-lg p-2 text-xs text-white font-bold"
                             />
                           </div>
                           <div>
-                            <label className="text-[10px] text-gray-400">Cupos Matriz</label>
+                            <label className="text-[11px] text-gray-400">Cupos Matriz</label>
                             <input
                               type="number"
                               min="1"
                               value={platEditando.perfilesDefault}
                               onChange={(e) => setPlatEditando({ ...platEditando, perfilesDefault: e.target.value })}
-                              className="w-full mt-0.5 bg-[#111A10] border border-[#2A4226] rounded-lg p-2 text-xs text-white text-center"
+                              className="w-full mt-0.5 bg-panel border border-edge rounded-lg p-2 text-xs text-white text-center"
                             />
                           </div>
                           <div>
-                            <label className="text-[10px] text-[#66FF00] font-bold">Cliente (Bs)</label>
+                            <label className="text-[11px] text-accent font-bold">Cliente (Bs)</label>
                             <input
                               type="number"
                               step="0.5"
                               value={platEditando.precioCliente}
                               onChange={(e) => setPlatEditando({ ...platEditando, precioCliente: e.target.value })}
-                              className="w-full mt-0.5 bg-[#111A10] border border-[#66FF00] rounded-lg p-2 text-xs text-white font-bold text-center"
+                              className="w-full mt-0.5 bg-panel border border-edge focus:border-accent/60 outline-none rounded-lg p-2 text-xs text-white font-bold text-center"
                             />
                           </div>
                           <div>
-                            <label className="text-[10px] text-purple-300 font-bold">Revendedor (Bs)</label>
+                            <label className="text-[11px] text-purple-300 font-bold">Revendedor (Bs)</label>
                             <input
                               type="number"
                               step="0.5"
                               value={platEditando.precioRevendedor}
                               onChange={(e) => setPlatEditando({ ...platEditando, precioRevendedor: e.target.value })}
-                              className="w-full mt-0.5 bg-[#111A10] border border-purple-500 rounded-lg p-2 text-xs text-white font-bold text-center"
+                              className="w-full mt-0.5 bg-panel border border-purple-500 rounded-lg p-2 text-xs text-white font-bold text-center"
                             />
                           </div>
                           <div>
-                            <label className="text-[10px] text-amber-300 font-black">👑 Marcus (Bs)</label>
+                            <label className="text-[11px] text-amber-300 font-bold">👑 Marcus (Bs)</label>
                             <input
                               type="number"
                               step="0.5"
                               value={platEditando.precioSubAdmin}
                               onChange={(e) => setPlatEditando({ ...platEditando, precioSubAdmin: e.target.value })}
-                              className="w-full mt-0.5 bg-[#111A10] border-2 border-amber-400 rounded-lg p-2 text-xs text-amber-300 font-black text-center"
+                              className="w-full mt-0.5 bg-panel border border-amber-400 rounded-lg p-2 text-xs text-amber-300 font-bold text-center"
                             />
                           </div>
                         </div>
@@ -1313,7 +1313,7 @@ export default function ModuloConfig({
                             onClick={() =>
                               setPlatEditando({ ...platEditando, renovable: !platEditando.renovable })
                             }
-                            className={`px-3.5 py-1.5 rounded-xl font-black border flex items-center gap-1.5 cursor-pointer ${
+                            className={`px-3.5 py-1.5 rounded-xl font-bold border flex items-center gap-1.5 cursor-pointer ${
                               platEditando.renovable
                                 ? "bg-emerald-500 text-black border-emerald-300"
                                 : "bg-rose-950 text-rose-200 border-rose-500"
@@ -1334,7 +1334,7 @@ export default function ModuloConfig({
                             <button
                               type="button"
                               onClick={guardarEdicionPlataforma}
-                              className="px-4 py-1.5 bg-[#66FF00] text-black rounded-xl font-black flex items-center gap-1 cursor-pointer"
+                              className="px-4 py-1.5 bg-accent text-black rounded-xl font-bold flex items-center gap-1 cursor-pointer"
                             >
                               <Check className="w-4 h-4" /> Guardar Cambios
                             </button>
@@ -1349,7 +1349,7 @@ export default function ModuloConfig({
                               type="button"
                               disabled={idx === 0}
                               onClick={() => moverOrdenPlataforma(idx, -1)}
-                              className="p-0.5 bg-[#142012] hover:bg-[#66FF00] text-gray-300 hover:text-black rounded disabled:opacity-30 cursor-pointer"
+                              className="p-0.5 bg-raised hover:bg-accent text-gray-300 hover:text-black rounded disabled:opacity-30 cursor-pointer"
                             >
                               <ArrowUp className="w-3 h-3" />
                             </button>
@@ -1357,13 +1357,13 @@ export default function ModuloConfig({
                               type="button"
                               disabled={idx === plataformasList.length - 1}
                               onClick={() => moverOrdenPlataforma(idx, 1)}
-                              className="p-0.5 bg-[#142012] hover:bg-[#66FF00] text-gray-300 hover:text-black rounded disabled:opacity-30 cursor-pointer"
+                              className="p-0.5 bg-raised hover:bg-accent text-gray-300 hover:text-black rounded disabled:opacity-30 cursor-pointer"
                             >
                               <ArrowDown className="w-3 h-3" />
                             </button>
                           </div>
 
-                          <p className="font-black text-white text-sm">
+                          <p className="font-bold text-white text-sm">
                             #{idx + 1} {p.nombre}
                           </p>
                         </div>
@@ -1372,7 +1372,7 @@ export default function ModuloConfig({
                           <button
                             type="button"
                             onClick={() => toggleRenovableDirectoEnLista(p, idx)}
-                            className={`px-2.5 py-1 rounded-xl text-[11px] font-black border cursor-pointer ${
+                            className={`px-2.5 py-1 rounded-xl text-xs font-bold border cursor-pointer ${
                               esRenovableEsta
                                 ? "bg-emerald-950/60 text-emerald-300 border-emerald-500/50"
                                 : "bg-rose-950/70 text-rose-300 border-rose-500/60"
@@ -1381,20 +1381,20 @@ export default function ModuloConfig({
                             {esRenovableEsta ? "✓ Renovable" : "✕ No Renovable"}
                           </button>
 
-                          <span className="px-2 py-1 rounded-lg bg-[#122210] border border-[#66FF00]/40 text-[#66FF00] font-bold">
+                          <span className="px-2 py-1 rounded-lg bg-panel border border-accent/40 text-accent font-bold">
                             Cliente: Bs {p.precioCliente ?? 20}
                           </span>
                           <span className="px-2 py-1 rounded-lg bg-purple-950/50 border border-purple-500/40 text-purple-300 font-bold">
                             Rev: Bs {p.precioRevendedor ?? 10}
                           </span>
-                          <span className="px-2 py-1 rounded-lg bg-amber-950/50 border border-amber-400/50 text-amber-300 font-black">
+                          <span className="px-2 py-1 rounded-lg bg-amber-950/50 border border-amber-400/50 text-amber-300 font-bold">
                             👑 Marcus: Bs {p.precioSubAdmin ?? p.precioRevendedor ?? 10}
                           </span>
 
                           <button
                             type="button"
                             onClick={() => iniciarEdicionPlataforma(p, idx)}
-                            className="px-3 py-1.5 bg-[#66FF00] text-black font-black rounded-xl text-xs flex items-center gap-1 cursor-pointer"
+                            className="px-3 py-1.5 bg-accent text-black font-bold rounded-xl text-xs flex items-center gap-1 cursor-pointer"
                           >
                             <Edit3 className="w-3.5 h-3.5" /> Editar
                           </button>
@@ -1420,36 +1420,36 @@ export default function ModuloConfig({
       {/* MODAL PROVEEDORES */}
       {modalProveedores && (
         <div className="fixed inset-0 bg-black/85 flex items-center justify-center p-4 z-50">
-          <div className="bg-[#111A10] border-2 border-[#66FF00] rounded-3xl p-6 max-w-lg w-full space-y-4 max-h-[90vh] overflow-y-auto">
+          <div className="bg-panel border border-edge rounded-2xl shadow-2xl shadow-black/50 p-6 max-w-lg w-full space-y-4 max-h-[90vh] overflow-y-auto">
             <div className="flex justify-between items-center">
-              <h3 className="font-black text-[#66FF00]">Proveedores Compartidos ({proveedores.length})</h3>
+              <h3 className="font-bold text-accent">Proveedores Compartidos ({proveedores.length})</h3>
               <button onClick={() => setModalProveedores(false)} className="text-gray-400"><X className="w-5 h-5" /></button>
             </div>
             <form onSubmit={agregarProveedor} className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-              <input type="text" placeholder="Nombre" value={nombreProv} onChange={(e) => setNombreProv(e.target.value)} className="bg-[#070B06] border border-[#2A4226] rounded-xl p-2 text-xs text-white" />
-              <input type="text" placeholder="Teléfono" value={telProv} onChange={(e) => setTelProv(e.target.value)} className="bg-[#070B06] border border-[#2A4226] rounded-xl p-2 text-xs text-white" />
-              <button type="submit" className="bg-[#66FF00] text-black font-extrabold rounded-xl p-2 text-xs cursor-pointer">+ Agregar</button>
+              <input type="text" placeholder="Nombre" value={nombreProv} onChange={(e) => setNombreProv(e.target.value)} className="bg-well border border-edge rounded-xl p-2 text-xs text-white" />
+              <input type="text" placeholder="Teléfono" value={telProv} onChange={(e) => setTelProv(e.target.value)} className="bg-well border border-edge rounded-xl p-2 text-xs text-white" />
+              <button type="submit" className="bg-accent text-black font-semibold rounded-xl p-2 text-xs cursor-pointer">+ Agregar</button>
             </form>
-            <input type="text" placeholder="Buscar proveedor..." value={busquedaProv} onChange={(e) => setBusquedaProv(e.target.value)} className="w-full bg-[#070B06] border border-[#2A4226] rounded-xl p-2 text-xs text-white" />
+            <input type="text" placeholder="Buscar proveedor..." value={busquedaProv} onChange={(e) => setBusquedaProv(e.target.value)} className="w-full bg-well border border-edge rounded-xl p-2 text-xs text-white" />
             <div className="space-y-2 max-h-64 overflow-y-auto">
               {proveedores
                 .filter((p) => !busquedaProv.trim() || p.nombre.toLowerCase().includes(busquedaProv.toLowerCase()) || p.telefono.includes(busquedaProv))
                 .map((p) => (
-                  <div key={p.id} className="bg-[#070B06] border border-[#1E331A] p-2.5 rounded-xl flex justify-between items-center text-xs">
+                  <div key={p.id} className="bg-well border border-edge-soft p-2.5 rounded-xl flex justify-between items-center text-xs">
                     {editProv?.id === p.id ? (
                       <div className="flex gap-1.5 flex-1 mr-2">
-                        <input type="text" value={editProv.nombre} onChange={(e) => setEditProv({ ...editProv, nombre: e.target.value })} className="bg-black border border-[#66FF00] rounded px-2 py-1 text-xs text-white w-1/2" />
-                        <input type="text" value={editProv.telefono} onChange={(e) => setEditProv({ ...editProv, telefono: e.target.value })} className="bg-black border border-[#66FF00] rounded px-2 py-1 text-xs text-white w-1/2" />
-                        <button onClick={guardarEdicionProv} className="text-[#66FF00]"><Check className="w-4 h-4" /></button>
+                        <input type="text" value={editProv.nombre} onChange={(e) => setEditProv({ ...editProv, nombre: e.target.value })} className="bg-black border border-accent rounded px-2 py-1 text-xs text-white w-1/2" />
+                        <input type="text" value={editProv.telefono} onChange={(e) => setEditProv({ ...editProv, telefono: e.target.value })} className="bg-black border border-accent rounded px-2 py-1 text-xs text-white w-1/2" />
+                        <button onClick={guardarEdicionProv} className="text-accent"><Check className="w-4 h-4" /></button>
                       </div>
                     ) : (
                       <div>
                         <p className="font-bold text-white">{p.nombre}</p>
-                        <p className="text-[#66FF00] font-mono">📞 {p.telefono}</p>
+                        <p className="text-accent font-mono">📞 {p.telefono}</p>
                       </div>
                     )}
                     <div className="flex gap-2">
-                      <button onClick={() => setEditProv(p)} className="text-gray-400 hover:text-[#66FF00]"><Edit3 className="w-4 h-4" /></button>
+                      <button onClick={() => setEditProv(p)} className="text-gray-400 hover:text-accent"><Edit3 className="w-4 h-4" /></button>
                       <button onClick={async () => { await supabase.from("proveedores").delete().eq("id", p.id); await recargarTodo(); }} className="text-gray-500 hover:text-red-400"><Trash2 className="w-4 h-4" /></button>
                     </div>
                   </div>
@@ -1462,19 +1462,19 @@ export default function ModuloConfig({
       {/* MODAL REVENDEDORES */}
       {modalRevendedores && (
         <div className="fixed inset-0 bg-black/85 flex items-center justify-center p-4 z-50 overflow-y-auto">
-          <div className="bg-[#111A10] border-2 border-[#66FF00] rounded-3xl p-6 max-w-2xl w-full space-y-4 max-h-[92vh] overflow-y-auto">
+          <div className="bg-panel border border-edge rounded-2xl shadow-2xl shadow-black/50 p-6 max-w-2xl w-full space-y-4 max-h-[92vh] overflow-y-auto">
             <div className="flex justify-between items-center">
-              <h3 className="font-black text-[#66FF00]">Administrar Revendedores y Accesos</h3>
+              <h3 className="font-bold text-accent">Administrar Revendedores y Accesos</h3>
               <button onClick={() => setModalRevendedores(false)} className="text-gray-400"><X className="w-5 h-5" /></button>
             </div>
 
             {esSuperAdmin && (
-              <div className="flex flex-wrap gap-2 bg-[#070B06] p-2 rounded-2xl border border-[#233820]">
+              <div className="flex flex-wrap gap-2 bg-well p-2 rounded-2xl border border-edge-soft">
                 <button
                   type="button"
                   onClick={() => setPropietarioRevFiltro("admin")}
-                  className={`px-3.5 py-2 rounded-xl text-xs font-extrabold cursor-pointer ${
-                    propietarioRevFiltro === "admin" ? "bg-[#66FF00] text-black" : "text-gray-300"
+                  className={`px-3.5 py-2 rounded-xl text-xs font-semibold cursor-pointer ${
+                    propietarioRevFiltro === "admin" ? "bg-accent text-black" : "text-gray-300"
                   }`}
                 >
                   👑 Mis Revendedores (Mateus) ({revendedores.filter((r) => (r.admin_propietario || "admin") === "admin").length})
@@ -1484,7 +1484,7 @@ export default function ModuloConfig({
                     key={sa.id}
                     type="button"
                     onClick={() => setPropietarioRevFiltro(sa.id)}
-                    className={`px-3.5 py-2 rounded-xl text-xs font-extrabold cursor-pointer ${
+                    className={`px-3.5 py-2 rounded-xl text-xs font-semibold cursor-pointer ${
                       propietarioRevFiltro === sa.id ? "bg-amber-400 text-black" : "text-amber-300"
                     }`}
                   >
@@ -1494,19 +1494,19 @@ export default function ModuloConfig({
               </div>
             )}
 
-            <form onSubmit={agregarRevendedor} className="bg-[#070B06] border border-[#233820] rounded-2xl p-4 space-y-3">
+            <form onSubmit={agregarRevendedor} className="bg-well border border-edge-soft rounded-2xl p-4 space-y-3">
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-                <input type="text" placeholder="Nombre *" value={nombreRev} onChange={(e) => setNombreRev(e.target.value)} className="bg-[#111A10] border border-[#2A4226] rounded-xl p-2 text-xs text-white" />
-                <input type="text" placeholder="Teléfono *" value={telRev} onChange={(e) => setTelRev(e.target.value)} className="bg-[#111A10] border border-[#2A4226] rounded-xl p-2 text-xs text-white" />
-                <input type="text" placeholder="Usuario Login" value={userRev} onChange={(e) => setUserRev(e.target.value)} className="bg-[#111A10] border border-[#66FF00]/60 rounded-xl p-2 text-xs text-white" />
-                <input type="text" placeholder="PIN / Clave" value={pinRev} onChange={(e) => setPinRev(e.target.value)} className="bg-[#111A10] border border-[#66FF00]/60 rounded-xl p-2 text-xs text-white font-mono" />
+                <input type="text" placeholder="Nombre *" value={nombreRev} onChange={(e) => setNombreRev(e.target.value)} className="bg-panel border border-edge rounded-xl p-2 text-xs text-white" />
+                <input type="text" placeholder="Teléfono *" value={telRev} onChange={(e) => setTelRev(e.target.value)} className="bg-panel border border-edge rounded-xl p-2 text-xs text-white" />
+                <input type="text" placeholder="Usuario Login" value={userRev} onChange={(e) => setUserRev(e.target.value)} className="bg-panel border border-accent/60 rounded-xl p-2 text-xs text-white" />
+                <input type="text" placeholder="PIN / Clave" value={pinRev} onChange={(e) => setPinRev(e.target.value)} className="bg-panel border border-accent/60 rounded-xl p-2 text-xs text-white font-mono" />
               </div>
               <div className="flex flex-wrap justify-between items-center gap-2 pt-1">
                 <label className="flex items-center gap-2 text-xs text-gray-200 cursor-pointer">
                   <input type="checkbox" checked={stockPermRev} onChange={(e) => setStockPermRev(e.target.checked)} />
                   <span>📦 Habilitar apartado de Matrices</span>
                 </label>
-                <button type="submit" className="px-5 py-2 bg-[#66FF00] text-black font-extrabold rounded-xl text-xs cursor-pointer">
+                <button type="submit" className="px-5 py-2 bg-accent text-black font-semibold rounded-xl text-xs cursor-pointer">
                   + Crear Revendedor
                 </button>
               </div>
@@ -1514,37 +1514,37 @@ export default function ModuloConfig({
 
             <div className="space-y-2.5 max-h-72 overflow-y-auto">
               {revendedoresFiltradosModal.map((r) => (
-                <div key={r.id} className="bg-[#070B06] border border-[#1E331A] p-3 rounded-2xl space-y-2 text-xs">
+                <div key={r.id} className="bg-well border border-edge-soft p-3 rounded-2xl space-y-2 text-xs">
                   {editRev?.id === r.id ? (
                     <div className="grid grid-cols-2 sm:grid-cols-5 gap-2 items-center">
-                      <input type="text" value={editRev.nombre} onChange={(e) => setEditRev({ ...editRev, nombre: e.target.value })} className="bg-black border border-[#66FF00] rounded-lg p-1.5 text-xs text-white" />
-                      <input type="text" value={editRev.telefono} onChange={(e) => setEditRev({ ...editRev, telefono: e.target.value })} className="bg-black border border-[#66FF00] rounded-lg p-1.5 text-xs text-white" />
-                      <input type="text" value={editRev.usuario || ""} onChange={(e) => setEditRev({ ...editRev, usuario: e.target.value })} className="bg-black border border-[#66FF00] rounded-lg p-1.5 text-xs text-white" />
-                      <input type="text" value={editRev.pin || ""} onChange={(e) => setEditRev({ ...editRev, pin: e.target.value })} className="bg-black border border-[#66FF00] rounded-lg p-1.5 text-xs text-white font-mono" />
-                      <button onClick={guardarEdicionRev} className="py-1.5 bg-[#66FF00] text-black font-black rounded-lg text-xs cursor-pointer">
+                      <input type="text" value={editRev.nombre} onChange={(e) => setEditRev({ ...editRev, nombre: e.target.value })} className="bg-black border border-edge focus:border-accent/60 outline-none rounded-lg p-1.5 text-xs text-white" />
+                      <input type="text" value={editRev.telefono} onChange={(e) => setEditRev({ ...editRev, telefono: e.target.value })} className="bg-black border border-edge focus:border-accent/60 outline-none rounded-lg p-1.5 text-xs text-white" />
+                      <input type="text" value={editRev.usuario || ""} onChange={(e) => setEditRev({ ...editRev, usuario: e.target.value })} className="bg-black border border-edge focus:border-accent/60 outline-none rounded-lg p-1.5 text-xs text-white" />
+                      <input type="text" value={editRev.pin || ""} onChange={(e) => setEditRev({ ...editRev, pin: e.target.value })} className="bg-black border border-edge focus:border-accent/60 outline-none rounded-lg p-1.5 text-xs text-white font-mono" />
+                      <button onClick={guardarEdicionRev} className="py-1.5 bg-accent text-black font-bold rounded-lg text-xs cursor-pointer">
                         Guardar
                       </button>
                     </div>
                   ) : (
                     <div className="flex flex-wrap justify-between items-center gap-2">
                       <div>
-                        <p className="font-black text-white text-sm">{r.nombre} · <span className="text-[#66FF00] font-mono">📞 {r.telefono}</span></p>
-                        <p className="text-gray-400 text-[11px] mt-0.5">
-                          🔑 Usuario: <b className="text-white font-mono">{r.usuario || r.nombre.toLowerCase()}</b> | PIN: <b className="text-[#66FF00] font-mono">{r.pin || "1234"}</b>
+                        <p className="font-bold text-white text-sm">{r.nombre} · <span className="text-accent font-mono">📞 {r.telefono}</span></p>
+                        <p className="text-gray-400 text-xs mt-0.5">
+                          🔑 Usuario: <b className="text-white font-mono">{r.usuario || r.nombre.toLowerCase()}</b> | PIN: <b className="text-accent font-mono">{r.pin || "1234"}</b>
                         </p>
                       </div>
 
                       <div className="flex items-center gap-2">
                         <button
                           onClick={() => togglePermisoStockRevendedor(r)}
-                          className={`px-2.5 py-1 rounded-xl text-[11px] font-extrabold border flex items-center gap-1 cursor-pointer ${
-                            r.puede_ver_matrices ? "bg-[#66FF00]/20 text-[#66FF00] border-[#66FF00]" : "bg-gray-900 text-gray-400 border-gray-700"
+                          className={`px-2.5 py-1 rounded-xl text-xs font-semibold border flex items-center gap-1 cursor-pointer ${
+                            r.puede_ver_matrices ? "bg-accent/20 text-accent border-accent" : "bg-gray-900 text-gray-400 border-gray-700"
                           }`}
                         >
                           <Layers className="w-3.5 h-3.5" />
                           {r.puede_ver_matrices ? "✓ Acceso a Stock" : "Sin Stock"}
                         </button>
-                        <button onClick={() => setEditRev({ ...r, usuario: r.usuario || r.nombre.toLowerCase(), pin: r.pin || "1234" })} className="p-1.5 text-gray-400 hover:text-[#66FF00]">
+                        <button onClick={() => setEditRev({ ...r, usuario: r.usuario || r.nombre.toLowerCase(), pin: r.pin || "1234" })} className="p-1.5 text-gray-400 hover:text-accent">
                           <Edit3 className="w-4 h-4" />
                         </button>
                         <button onClick={async () => { await supabase.from("revendedores").delete().eq("id", r.id); await recargarTodo(); }} className="p-1.5 text-gray-500 hover:text-red-400">

@@ -247,8 +247,8 @@ export default function ModuloRenovaciones({
       <div className="flex flex-wrap gap-2">
         <button
           onClick={() => setSubTab("por_avisar")}
-          className={`px-4 py-2.5 rounded-xl text-xs font-extrabold border cursor-pointer ${
-            subTab === "por_avisar" ? "bg-[#66FF00] text-black border-[#66FF00]" : "bg-[#111A10] text-gray-300 border-[#233820]"
+          className={`px-4 py-2.5 rounded-xl text-xs font-semibold border cursor-pointer ${
+            subTab === "por_avisar" ? "bg-accent text-black border-accent" : "bg-panel text-gray-300 border-edge-soft"
           }`}
         >
           ⏳ No Avisados Hoy / Mañana ({listaPorAvisar.length})
@@ -256,8 +256,8 @@ export default function ModuloRenovaciones({
 
         <button
           onClick={() => setSubTab("avisados")}
-          className={`px-4 py-2.5 rounded-xl text-xs font-extrabold border cursor-pointer ${
-            subTab === "avisados" ? "bg-emerald-500 text-black border-emerald-400" : "bg-[#111A10] text-emerald-300 border-emerald-600/40"
+          className={`px-4 py-2.5 rounded-xl text-xs font-semibold border cursor-pointer ${
+            subTab === "avisados" ? "bg-emerald-500 text-black border-emerald-400" : "bg-panel text-emerald-300 border-emerald-600/40"
           }`}
         >
           ✓ Ya Avisados ({listaAvisados.length})
@@ -265,10 +265,10 @@ export default function ModuloRenovaciones({
 
         <button
           onClick={() => setSubTab("lote_revendedores")}
-          className={`px-4 py-2.5 rounded-xl text-xs font-extrabold border flex items-center gap-1.5 cursor-pointer ${
+          className={`px-4 py-2.5 rounded-xl text-xs font-semibold border flex items-center gap-1.5 cursor-pointer ${
             subTab === "lote_revendedores"
               ? "bg-purple-500 text-white border-purple-400"
-              : "bg-[#111A10] text-purple-300 border-purple-600/40"
+              : "bg-panel text-purple-300 border-purple-600/40"
           }`}
         >
           <Users className="w-4 h-4" /> Avisar Lote a Revendedores ({lotesPorRevendedor.length})
@@ -276,10 +276,10 @@ export default function ModuloRenovaciones({
 
         <button
           onClick={() => setSubTab("proveedores_largos")}
-          className={`px-4 py-2.5 rounded-xl text-xs font-extrabold border flex items-center gap-1.5 cursor-pointer ${
+          className={`px-4 py-2.5 rounded-xl text-xs font-semibold border flex items-center gap-1.5 cursor-pointer ${
             subTab === "proveedores_largos"
               ? "bg-amber-400 text-black border-amber-400"
-              : "bg-[#111A10] text-amber-300 border-amber-500/50"
+              : "bg-panel text-amber-300 border-amber-500/50"
           }`}
         >
           <Truck className="w-4 h-4" /> Pagos a Proveedor Planes Largos ({subsProveedorPorRenovar.length})
@@ -289,7 +289,7 @@ export default function ModuloRenovaciones({
       {subTab === "proveedores_largos" ? (
         <div className="space-y-3">
           {subsProveedorPorRenovar.length === 0 ? (
-            <div className="bg-[#111A10] border border-[#233820] rounded-2xl p-8 text-center text-gray-400 text-xs">
+            <div className="bg-panel border border-edge-soft rounded-2xl p-8 text-center text-gray-400 text-xs">
               No tienes pagos intermedios a proveedores para Hoy o Mañana.
             </div>
           ) : (
@@ -299,11 +299,11 @@ export default function ModuloRenovaciones({
               return (
                 <div
                   key={s.id}
-                  className="bg-[#111A10] border-2 border-amber-400/70 rounded-2xl p-4 flex flex-wrap justify-between items-center gap-3"
+                  className="bg-panel border border-amber-400/70 rounded-2xl p-4 flex flex-wrap justify-between items-center gap-3"
                 >
                   <div className="space-y-1">
                     <div className="flex items-center gap-2">
-                      <span className="px-2.5 py-0.5 text-xs font-black rounded-full bg-amber-400 text-black">
+                      <span className="px-2.5 py-0.5 text-xs font-bold rounded-full bg-amber-400 text-black">
                         📦 {s.plataforma} · Prov: {s.nombre_proveedor || "Proveedor"}
                       </span>
                       <span className="text-xs font-bold text-red-400">
@@ -312,7 +312,7 @@ export default function ModuloRenovaciones({
                     </div>
                     <p className="text-sm font-bold text-white">
                       Cliente: {s.nombre_cliente} (📞 {s.telefono_cliente}) · Correo:{" "}
-                      <span className="text-[#66FF00] font-mono">{s.correo_cuenta}</span>
+                      <span className="text-accent font-mono">{s.correo_cuenta}</span>
                     </p>
                     <p className="text-xs text-gray-300">
                       Plan {diasTot}d (Corte {formatearFechaDMA(s.fecha_corte)}) · Pago proveedor: {s.meses_pagados_proveedor || 1}M (Corte {formatearFechaDMA(s.fecha_renovacion_proveedor)}).
@@ -322,13 +322,13 @@ export default function ModuloRenovaciones({
                   <div className="flex flex-wrap gap-2">
                     <button
                       onClick={() => avanzarCicloProveedor(s, 1)}
-                      className="px-3.5 py-2 bg-[#66FF00] text-black font-black rounded-xl text-xs cursor-pointer"
+                      className="px-3.5 py-2 bg-accent text-black font-bold rounded-xl text-xs cursor-pointer"
                     >
                       ✅ Ya pagué +1 Mes (+30d)
                     </button>
                     <button
                       onClick={() => avanzarCicloProveedor(s, 3)}
-                      className="px-3.5 py-2 bg-amber-400 text-black font-black rounded-xl text-xs cursor-pointer"
+                      className="px-3.5 py-2 bg-amber-400 text-black font-bold rounded-xl text-xs cursor-pointer"
                     >
                       ✅ Ya pagué +3 Meses (+90d)
                     </button>
@@ -341,20 +341,20 @@ export default function ModuloRenovaciones({
       ) : subTab === "lote_revendedores" ? (
         <div className="space-y-4">
           {lotesPorRevendedor.length === 0 ? (
-            <div className="bg-[#111A10] border border-[#233820] rounded-2xl p-8 text-center text-gray-400 text-xs">
+            <div className="bg-panel border border-edge-soft rounded-2xl p-8 text-center text-gray-400 text-xs">
               Ningún revendedor tiene cuentas que venzan Hoy o Mañana.
             </div>
           ) : (
             lotesPorRevendedor.map(({ revendedor: rev, cuentas }) => {
               const msgLote = generarMensajeLoteRenovacionRevendedor(rev.nombre, cuentas);
               return (
-                <div key={rev.id} className="bg-[#111A10] border-2 border-purple-500/60 rounded-3xl p-5 space-y-3">
+                <div key={rev.id} className="bg-panel border border-purple-500/60 rounded-2xl p-5 space-y-3">
                   <div className="flex flex-wrap justify-between items-center gap-3">
                     <div>
-                      <span className="px-2.5 py-0.5 text-xs font-black rounded-full bg-purple-950 text-purple-300 border border-purple-500/40">
+                      <span className="px-2.5 py-0.5 text-xs font-bold rounded-full bg-purple-950 text-purple-300 border border-purple-500/40">
                         🤝 Revendedor: {rev.nombre} (📞 {rev.telefono})
                       </span>
-                      <h3 className="text-base font-black text-white mt-1">
+                      <h3 className="text-base font-bold text-white mt-1">
                         Lote de Hoy y Mañana: {cuentas.length} cuenta(s)
                       </h3>
                     </div>
@@ -365,14 +365,14 @@ export default function ModuloRenovaciones({
                           navigator.clipboard.writeText(msgLote);
                           notificar(`¡Lote de ${cuentas.length} cuentas copiado!`);
                         }}
-                        className="px-4 py-2.5 bg-[#1A2B18] text-[#66FF00] border border-[#66FF00]/50 font-black rounded-xl text-xs flex items-center gap-1.5 cursor-pointer"
+                        className="px-4 py-2.5 bg-raised text-accent border border-accent/50 font-bold rounded-xl text-xs flex items-center gap-1.5 cursor-pointer"
                       >
                         <Copy className="w-4 h-4" /> Copiar Lote
                       </button>
 
                       <button
                         onClick={() => enviarWhatsappDirecto(rev.telefono, msgLote)}
-                        className="px-4 py-2.5 bg-[#66FF00] text-black font-black rounded-xl text-xs flex items-center gap-1.5 cursor-pointer"
+                        className="px-4 py-2.5 bg-accent text-black font-bold rounded-xl text-xs flex items-center gap-1.5 cursor-pointer"
                       >
                         <Send className="w-4 h-4" /> 📲 Avisar Lote WhatsApp
                       </button>
@@ -386,7 +386,7 @@ export default function ModuloRenovaciones({
       ) : (
         <div className="space-y-3">
           {listaMostrar.length === 0 ? (
-            <div className="bg-[#111A10] border border-[#233820] rounded-2xl p-8 text-center text-gray-400 text-xs">
+            <div className="bg-panel border border-edge-soft rounded-2xl p-8 text-center text-gray-400 text-xs">
               No hay cuentas que venzan Hoy o Mañana en esta bandeja.
             </div>
           ) : (
@@ -398,19 +398,19 @@ export default function ModuloRenovaciones({
               const esDeProveedor = s.origen === "proveedor" && !matEnlazada;
 
               return (
-                <div key={s.id} className="bg-[#111A10] border border-[#233820] rounded-2xl p-4 space-y-3">
+                <div key={s.id} className="bg-panel border border-edge-soft rounded-2xl p-4 space-y-3">
                   <div className="flex flex-wrap justify-between items-start gap-2">
                     <div className="space-y-1">
                       <div className="flex flex-wrap items-center gap-2">
-                        <span className="px-2 py-0.5 text-xs font-bold rounded bg-[#66FF00]/20 text-[#66FF00]">{s.plataforma}</span>
+                        <span className="px-2 py-0.5 text-xs font-bold rounded bg-accent/20 text-accent">{s.plataforma}</span>
                         <span className="text-xs font-bold text-orange-400">{textoDias}</span>
                         {s.tipo_comprador === "revendedor" && (
-                          <span className="px-2 py-0.5 text-[10px] font-black rounded-full bg-purple-950 text-purple-300 border border-purple-500/40">
+                          <span className="px-2 py-0.5 text-[11px] font-bold rounded-full bg-purple-950 text-purple-300 border border-purple-500/40">
                             🤝 Rev: {s.nombre_cliente}
                           </span>
                         )}
                         <span
-                          className={`px-2 py-0.5 text-[10px] font-black rounded-full ${
+                          className={`px-2 py-0.5 text-[11px] font-bold rounded-full ${
                             s.avisado_renovacion
                               ? "bg-emerald-500 text-black"
                               : "bg-orange-950 text-orange-300 border border-orange-500"
@@ -422,7 +422,7 @@ export default function ModuloRenovaciones({
 
                       <h3 className="font-bold text-base mt-1">
                         {s.nombre_cliente_final || s.nombre_cliente} —{" "}
-                        <span className="text-[#66FF00] font-mono">
+                        <span className="text-accent font-mono">
                           {s.telefono_cliente_final || s.telefono_cliente}
                         </span>
                       </h3>
@@ -450,7 +450,7 @@ export default function ModuloRenovaciones({
                           navigator.clipboard.writeText(msgCorto);
                           notificar("Aviso corto de renovación copiado");
                         }}
-                        className="px-3 py-1.5 bg-[#1A2B18] text-[#66FF00] border border-[#66FF00]/40 rounded-xl text-xs font-bold flex items-center gap-1 cursor-pointer"
+                        className="px-3 py-1.5 bg-raised text-accent border border-accent/40 rounded-xl text-xs font-bold flex items-center gap-1 cursor-pointer"
                       >
                         <Copy className="w-3.5 h-3.5" /> Copiar Aviso
                       </button>
@@ -459,17 +459,17 @@ export default function ModuloRenovaciones({
                         onClick={() =>
                           enviarWhatsappDirecto(s.telefono_cliente_final || s.telefono_cliente, msgCorto)
                         }
-                        className="px-3 py-1.5 bg-[#66FF00] text-black rounded-xl text-xs font-black flex items-center gap-1 cursor-pointer"
+                        className="px-3 py-1.5 bg-accent text-black rounded-xl text-xs font-bold flex items-center gap-1 cursor-pointer"
                       >
                         <Send className="w-3.5 h-3.5" /> 📲 Enviar a WhatsApp
                       </button>
                     </div>
                   </div>
 
-                  <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-[#1E331A]">
+                  <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-edge-soft">
                     <button
                       onClick={() => marcarComoAvisado(s, !s.avisado_renovacion)}
-                      className={`px-3 py-1.5 rounded-xl text-xs font-black flex items-center gap-1 cursor-pointer ${
+                      className={`px-3 py-1.5 rounded-xl text-xs font-bold flex items-center gap-1 cursor-pointer ${
                         s.avisado_renovacion
                           ? "bg-orange-950 text-orange-300 border border-orange-500"
                           : "bg-emerald-500 text-black"
@@ -481,7 +481,7 @@ export default function ModuloRenovaciones({
 
                     <button
                       onClick={() => abrirModalRenovar(s)}
-                      className="px-3 py-1.5 bg-[#66FF00] text-black rounded-xl text-xs font-extrabold flex items-center gap-1 cursor-pointer"
+                      className="px-3 py-1.5 bg-accent text-black rounded-xl text-xs font-semibold flex items-center gap-1 cursor-pointer"
                     >
                       <RefreshCw className="w-3.5 h-3.5" /> Renovar (Sube de 1ro al Directorio)
                     </button>
@@ -509,9 +509,9 @@ export default function ModuloRenovaciones({
 
       {subRenovar && (
         <div className="fixed inset-0 bg-black/85 flex items-center justify-center p-4 z-50 overflow-y-auto">
-          <form onSubmit={confirmarRenovacion} className="bg-[#111A10] border-2 border-[#66FF00] rounded-3xl p-6 max-w-lg w-full space-y-4">
-            <div className="flex justify-between items-center border-b border-[#233820] pb-2">
-              <h3 className="font-black text-[#66FF00]">Renovar {subRenovar.plataforma} — {subRenovar.nombre_cliente}</h3>
+          <form onSubmit={confirmarRenovacion} className="bg-panel border border-edge rounded-2xl shadow-2xl shadow-black/50 p-6 max-w-lg w-full space-y-4">
+            <div className="flex justify-between items-center border-b border-edge-soft pb-2">
+              <h3 className="font-bold text-accent">Renovar {subRenovar.plataforma} — {subRenovar.nombre_cliente}</h3>
               <button type="button" onClick={() => setSubRenovar(null)} className="text-gray-400"><X className="w-5 h-5" /></button>
             </div>
 
@@ -525,10 +525,10 @@ export default function ModuloRenovaciones({
                   key={op.id}
                   type="button"
                   onClick={() => setOrigenRenovacion(op.id)}
-                  className={`py-2 px-2 rounded-xl text-xs font-black border cursor-pointer ${
+                  className={`py-2 px-2 rounded-xl text-xs font-bold border cursor-pointer ${
                     origenRenovacion === op.id
-                      ? "bg-[#66FF00] text-black border-[#66FF00]"
-                      : "bg-[#070B06] text-gray-300 border-[#2A4226]"
+                      ? "bg-accent text-black border-accent"
+                      : "bg-well text-gray-300 border-edge"
                   }`}
                 >
                   {op.label}
@@ -537,18 +537,18 @@ export default function ModuloRenovaciones({
             </div>
 
             {origenRenovacion === "misma" && (
-              <div className="bg-[#070B06] border border-[#233820] rounded-xl p-3 text-xs text-gray-300">
+              <div className="bg-well border border-edge-soft rounded-xl p-3 text-xs text-gray-300">
                 Se mantendrá en la cuenta actual: <b className="text-white font-mono">{subRenovar.correo_cuenta}</b> ({subRenovar.nombre_perfil}).
               </div>
             )}
 
             {origenRenovacion === "otra_matriz" && (
-              <div className="bg-[#070B06] border border-[#66FF00]/50 rounded-xl p-3 space-y-2">
-                <label className="text-xs font-bold text-[#66FF00]">Selecciona Matriz de Stock con cupo libre:</label>
+              <div className="bg-well border border-accent/50 rounded-xl p-3 space-y-2">
+                <label className="text-xs font-bold text-accent">Selecciona Matriz de Stock con cupo libre:</label>
                 <select
                   value={nuevaMatrizId}
                   onChange={(e) => setNuevaMatrizId(e.target.value)}
-                  className="w-full bg-[#111A10] border border-[#66FF00] rounded-xl p-2 text-xs text-white font-bold"
+                  className="w-full bg-panel border border-edge focus:border-accent/60 outline-none rounded-xl p-2 text-xs text-white font-bold"
                 >
                   <option value="">-- Selecciona Matriz --</option>
                   {matrices
@@ -571,11 +571,11 @@ export default function ModuloRenovaciones({
             )}
 
             {origenRenovacion === "proveedor" && (
-              <div className="bg-[#070B06] border border-amber-400/60 rounded-xl p-3 space-y-2.5">
+              <div className="bg-well border border-amber-400/60 rounded-xl p-3 space-y-2.5">
                 <select
                   value={provIdRenov || proveedores[0]?.id || ""}
                   onChange={(e) => setProvIdRenov(e.target.value)}
-                  className="w-full bg-[#111A10] border border-[#2A4226] rounded-xl p-2 text-xs text-white"
+                  className="w-full bg-panel border border-edge rounded-xl p-2 text-xs text-white"
                 >
                   {proveedores.map((p) => (
                     <option key={p.id} value={p.id}>{p.nombre} — 📞 {p.telefono}</option>
@@ -594,7 +594,7 @@ export default function ModuloRenovaciones({
                     if (ext.perfil) setProvPerfil(ext.perfil);
                     if (ext.pin) setProvPin(ext.pin);
                   }}
-                  className="w-full bg-[#111A10] border border-[#233820] rounded-lg p-2 text-xs text-white"
+                  className="w-full bg-panel border border-edge-soft rounded-lg p-2 text-xs text-white"
                 />
 
                 <div className="grid grid-cols-2 gap-2">
@@ -603,21 +603,21 @@ export default function ModuloRenovaciones({
                     placeholder="Nuevo Correo *"
                     value={provCorreo}
                     onChange={(e) => setProvCorreo(e.target.value)}
-                    className="bg-[#111A10] border border-amber-400 rounded-lg p-2 text-xs text-white"
+                    className="bg-panel border border-amber-400 rounded-lg p-2 text-xs text-white"
                   />
                   <input
                     type="text"
                     placeholder="Nueva Clave"
                     value={provPass}
                     onChange={(e) => setProvPass(e.target.value)}
-                    className="bg-[#111A10] border border-amber-400 rounded-lg p-2 text-xs text-white"
+                    className="bg-panel border border-amber-400 rounded-lg p-2 text-xs text-white"
                   />
                   <input
                     type="text"
                     placeholder="Perfil"
                     value={provPerfil}
                     onChange={(e) => setProvPerfil(e.target.value)}
-                    className="bg-[#111A10] border border-[#2A4226] rounded-lg p-2 text-xs text-white"
+                    className="bg-panel border border-edge rounded-lg p-2 text-xs text-white"
                   />
                   <input
                     type="number"
@@ -625,7 +625,7 @@ export default function ModuloRenovaciones({
                     placeholder="Costo Proveedor (Bs)"
                     value={costoProv}
                     onChange={(e) => setCostoProv(e.target.value)}
-                    className="bg-[#111A10] border border-orange-500/60 rounded-lg p-2 text-xs text-white"
+                    className="bg-panel border border-orange-500/60 rounded-lg p-2 text-xs text-white"
                   />
                 </div>
               </div>
@@ -633,22 +633,22 @@ export default function ModuloRenovaciones({
 
             <div className="grid grid-cols-2 gap-2">
               <div>
-                <label className="text-[11px] text-[#66FF00] font-bold">Precio Cobrado (Bs)</label>
+                <label className="text-xs text-accent font-bold">Precio Cobrado (Bs)</label>
                 <input
                   type="number"
                   step="0.01"
                   value={precioRenovacion}
                   onChange={(e) => setPrecioRenovacion(e.target.value)}
-                  className="w-full mt-1 bg-[#070B06] border border-[#66FF00] rounded-xl p-2 text-white font-bold text-xs"
+                  className="w-full mt-1 bg-well border border-edge focus:border-accent/60 outline-none rounded-xl p-2 text-white font-bold text-xs"
                   placeholder="Precio Bs"
                 />
               </div>
               <div>
-                <label className="text-[11px] text-gray-400">Duración</label>
+                <label className="text-xs text-gray-400">Duración</label>
                 <select
                   value={mesesRenovacion}
                   onChange={(e) => setMesesRenovacion(e.target.value)}
-                  className="w-full mt-1 bg-[#070B06] border border-[#2A4226] rounded-xl p-2 text-white text-xs"
+                  className="w-full mt-1 bg-well border border-edge rounded-xl p-2 text-white text-xs"
                 >
                   <option value={1}>1 Mes (+30d)</option>
                   <option value={2}>2 Meses (+60d)</option>
@@ -663,7 +663,7 @@ export default function ModuloRenovaciones({
               <button type="button" onClick={() => setSubRenovar(null)} className="flex-1 py-2.5 bg-gray-800 rounded-xl text-xs font-bold">
                 Cancelar
               </button>
-              <button type="submit" className="flex-1 py-2.5 bg-[#66FF00] text-black rounded-xl text-xs font-extrabold cursor-pointer">
+              <button type="submit" className="flex-1 py-2.5 bg-accent text-black rounded-xl text-xs font-semibold cursor-pointer">
                 Confirmar Renovación
               </button>
             </div>

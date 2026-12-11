@@ -862,11 +862,11 @@ export default function PortalRevendedor({
   return (
     <div className="space-y-5">
       {bloqueadoPorDeuda && (
-        <div className="bg-red-950/80 border-2 border-red-500 rounded-3xl p-4 flex flex-wrap items-center justify-between gap-3">
+        <div className="bg-red-950/80 border border-red-500 rounded-2xl p-4 flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3">
             <AlertCircle className="w-6 h-6 text-red-400 shrink-0" />
             <div>
-              <h3 className="text-sm font-black text-white">
+              <h3 className="text-sm font-bold text-white">
                 ⛔ Límite alcanzado: Tienes {cuentasSinPagarAlAdmin.length} cuentas pendientes de pago (Bs {deudaPendienteAdmin.toFixed(2)})
               </h3>
               <p className="text-xs text-red-200">
@@ -878,25 +878,25 @@ export default function PortalRevendedor({
       )}
 
       {revendedor.mostrar_bono_semanal && (
-        <div className="bg-gradient-to-r from-amber-500/20 via-yellow-500/15 to-[#111A10] border-2 border-amber-400 rounded-3xl p-5 flex flex-wrap items-center justify-between gap-4">
+        <div className="bg-gradient-to-r from-amber-500/20 via-yellow-500/15 to-panel border border-amber-400 rounded-2xl p-5 flex flex-wrap items-center justify-between gap-4">
           <div className="flex items-center gap-3">
             <div className="w-12 h-12 rounded-2xl bg-amber-400 text-black flex items-center justify-center shrink-0">
               <Trophy className="w-7 h-7" />
             </div>
             <div>
-              <span className="px-2.5 py-0.5 text-[10px] font-black uppercase rounded-full bg-amber-400 text-black">
+              <span className="px-2.5 py-0.5 text-[11px] font-bold uppercase rounded-full bg-amber-400 text-black">
                 🏆 Premio Semanal Activo
               </span>
-              <h3 className="text-base sm:text-lg font-black text-white mt-1">
+              <h3 className="text-base sm:text-lg font-bold text-white mt-1">
                 ¡Felicidades {revendedor.nombre}! Tienes un bono semanal asignado de{" "}
                 <b className="text-amber-300">Bs {Number(revendedor.monto_bono_semanal || 0).toFixed(2)}</b>.
               </h3>
             </div>
           </div>
           <span
-            className={`px-4 py-2 rounded-xl text-xs font-black ${
+            className={`px-4 py-2 rounded-xl text-xs font-bold ${
               revendedor.bono_semanal_pagado
-                ? "bg-[#66FF00] text-black"
+                ? "bg-accent text-black"
                 : "bg-amber-950 text-amber-300 border border-amber-400"
             }`}
           >
@@ -905,9 +905,9 @@ export default function PortalRevendedor({
         </div>
       )}
 
-      <div className="flex flex-wrap items-center justify-between gap-2 bg-[#0E170D]/90 px-4 py-2.5 rounded-2xl border border-[#233820]">
+      <div className="flex flex-wrap items-center justify-between gap-2 bg-panel/90 px-4 py-2.5 rounded-2xl border border-edge-soft">
         <span className="text-xs text-gray-400 font-bold flex items-center gap-1.5">
-          <Calendar className="w-3.5 h-3.5 text-[#66FF00]" /> Mis métricas superiores mostrando:
+          <Calendar className="w-3.5 h-3.5 text-accent" /> Mis métricas superiores mostrando:
         </span>
         <div className="flex flex-wrap gap-1.5">
           {[
@@ -920,10 +920,10 @@ export default function PortalRevendedor({
               key={op.id}
               type="button"
               onClick={() => setFiltroTarjetasRev(op.id)}
-              className={`px-3 py-1 rounded-xl text-xs font-extrabold border transition cursor-pointer ${
+              className={`px-3 py-1 rounded-xl text-xs font-semibold border transition cursor-pointer ${
                 filtroTarjetasRev === op.id
-                  ? "bg-[#66FF00] text-black border-[#66FF00]"
-                  : "bg-[#070B06] text-gray-300 border-[#2A4226] hover:border-[#66FF00]/50"
+                  ? "bg-accent text-black border-accent"
+                  : "bg-well text-gray-300 border-edge hover:border-accent/50"
               }`}
             >
               {op.label}
@@ -933,53 +933,53 @@ export default function PortalRevendedor({
       </div>
 
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-        <div className="bg-[#111A10] border border-[#233820] rounded-2xl p-4">
-          <p className="text-[11px] text-gray-400 uppercase font-bold">Total Cobrado ({etiquetaFiltroRev})</p>
-          <p className="text-2xl font-black text-white mt-1">Bs {cobradoPeriodoTop.toFixed(2)}</p>
-          <p className="text-[10px] text-gray-500">{misVentasTarjetasTop.length} venta(s) / renov.</p>
+        <div className="bg-panel border border-edge-soft rounded-2xl p-4">
+          <p className="text-xs text-gray-400 uppercase font-bold">Total Cobrado ({etiquetaFiltroRev})</p>
+          <p className="text-2xl font-bold text-white mt-1">Bs {cobradoPeriodoTop.toFixed(2)}</p>
+          <p className="text-[11px] text-gray-500">{misVentasTarjetasTop.length} venta(s) / renov.</p>
         </div>
 
-        <div className="bg-[#111A10] border border-[#233820] rounded-2xl p-4">
-          <p className="text-[11px] text-gray-400 uppercase font-bold">Mi Costo Base ({etiquetaFiltroRev})</p>
-          <p className="text-2xl font-black text-orange-300 mt-1">Bs {costoAdminPeriodoTop.toFixed(2)}</p>
-          <p className={`text-[10px] font-bold ${bloqueadoPorDeuda ? "text-red-400" : "text-amber-300"}`}>
+        <div className="bg-panel border border-edge-soft rounded-2xl p-4">
+          <p className="text-xs text-gray-400 uppercase font-bold">Mi Costo Base ({etiquetaFiltroRev})</p>
+          <p className="text-2xl font-bold text-orange-300 mt-1">Bs {costoAdminPeriodoTop.toFixed(2)}</p>
+          <p className={`text-[11px] font-bold ${bloqueadoPorDeuda ? "text-red-400" : "text-amber-300"}`}>
             Sin pagar: {cuentasSinPagarAlAdmin.length}/3 máx (Bs {deudaPendienteAdmin.toFixed(0)})
           </p>
         </div>
 
-        <div className="bg-[#111A10] border border-[#233820] rounded-2xl p-4">
-          <p className="text-[11px] text-[#66FF00] uppercase font-extrabold">Mi Ganancia Neta ({etiquetaFiltroRev})</p>
-          <p className={`text-2xl font-black mt-1 ${gananciaNetaPeriodoTop >= 0 ? "text-[#66FF00]" : "text-red-400"}`}>
+        <div className="bg-panel border border-edge-soft rounded-2xl p-4">
+          <p className="text-xs text-accent uppercase font-semibold">Mi Ganancia Neta ({etiquetaFiltroRev})</p>
+          <p className={`text-2xl font-bold mt-1 ${gananciaNetaPeriodoTop >= 0 ? "text-accent" : "text-red-400"}`}>
             Bs {gananciaNetaPeriodoTop.toFixed(2)}
           </p>
-          <p className="text-[10px] text-cyan-300 font-bold">
+          <p className="text-[11px] text-cyan-300 font-bold">
             Previsión 30d: Bs {previsionMensualRev.toFixed(0)}
           </p>
         </div>
 
-        <div className="bg-[#111A10] border-2 border-[#66FF00] rounded-2xl p-4 flex flex-col justify-between">
+        <div className="bg-panel border border-accent rounded-2xl p-4 flex flex-col justify-between">
           <div>
-            <p className="text-[11px] text-[#66FF00] uppercase font-extrabold">
+            <p className="text-xs text-accent uppercase font-semibold">
               Saldo en {revendedor.nombre_billetera || "Mi Billetera"}
             </p>
-            <p className="text-2xl font-black text-white mt-1">Bs {saldoBilleteraRevendedor.toFixed(2)}</p>
+            <p className="text-2xl font-bold text-white mt-1">Bs {saldoBilleteraRevendedor.toFixed(2)}</p>
           </div>
           <button
             type="button"
             onClick={() => setModalAjusteBanca(true)}
-            className="mt-2 py-1.5 px-2.5 bg-[#66FF00] hover:bg-[#52cc00] text-black font-black rounded-lg text-[11px] cursor-pointer transition"
+            className="mt-2 py-1.5 px-2.5 bg-accent hover:bg-accent-strong text-black font-bold rounded-lg text-xs cursor-pointer transition"
           >
             + Registrar Gasto / Ingreso
           </button>
         </div>
       </div>
 
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 bg-[#0E170D] p-2 rounded-2xl border border-[#264023]">
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 bg-panel p-2 rounded-2xl border border-edge">
         <button
           type="button"
           onClick={() => setTabRev("ventas")}
-          className={`py-2.5 px-3 rounded-xl text-xs font-extrabold flex items-center justify-center gap-1.5 cursor-pointer ${
-            tabRev === "ventas" ? "bg-[#66FF00] text-black" : "text-gray-300"
+          className={`py-2.5 px-3 rounded-xl text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer ${
+            tabRev === "ventas" ? "bg-accent text-black" : "text-gray-300"
           }`}
         >
           <PlusCircle className="w-4 h-4" /> Ventas ({misVentas.length})
@@ -988,8 +988,8 @@ export default function PortalRevendedor({
         <button
           type="button"
           onClick={() => setTabRev("directorio")}
-          className={`py-2.5 px-3 rounded-xl text-xs font-extrabold flex items-center justify-center gap-1.5 cursor-pointer ${
-            tabRev === "directorio" ? "bg-[#66FF00] text-black" : "text-gray-300"
+          className={`py-2.5 px-3 rounded-xl text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer ${
+            tabRev === "directorio" ? "bg-accent text-black" : "text-gray-300"
           }`}
         >
           <FolderSearch className="w-4 h-4" /> Mi Directorio
@@ -998,8 +998,8 @@ export default function PortalRevendedor({
         <button
           type="button"
           onClick={() => setTabRev("renovaciones")}
-          className={`py-2.5 px-3 rounded-xl text-xs font-extrabold flex items-center justify-center gap-1.5 cursor-pointer ${
-            tabRev === "renovaciones" ? "bg-[#66FF00] text-black" : "text-gray-300"
+          className={`py-2.5 px-3 rounded-xl text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer ${
+            tabRev === "renovaciones" ? "bg-accent text-black" : "text-gray-300"
           }`}
         >
           <BellRing className="w-4 h-4" /> Renovaciones ({misRenovaciones.length})
@@ -1008,8 +1008,8 @@ export default function PortalRevendedor({
         <button
           type="button"
           onClick={() => setTabRev("estadisticas")}
-          className={`py-2.5 px-3 rounded-xl text-xs font-extrabold flex items-center justify-center gap-1.5 cursor-pointer ${
-            tabRev === "estadisticas" ? "bg-[#66FF00] text-black" : "text-gray-300"
+          className={`py-2.5 px-3 rounded-xl text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer ${
+            tabRev === "estadisticas" ? "bg-accent text-black" : "text-gray-300"
           }`}
         >
           <BarChart3 className="w-4 h-4" /> Estadísticas y Banca
@@ -1019,9 +1019,9 @@ export default function PortalRevendedor({
       {/* PESTAÑA 1: VENTAS */}
       {tabRev === "ventas" && (
         <div className="space-y-5">
-          <div className="bg-gradient-to-r from-[#162914] via-[#101D0E] to-[#0B140A] border-2 border-[#66FF00]/60 rounded-3xl p-5 flex flex-col md:flex-row items-center justify-between gap-4">
+          <div className="bg-panel border border-accent/60 rounded-2xl p-5 flex flex-col md:flex-row items-center justify-between gap-4">
             <div className="space-y-2.5 text-center md:text-left">
-              <h2 className="text-xl sm:text-2xl font-black text-white">
+              <h2 className="text-xl sm:text-2xl font-bold text-white">
                 Selecciona una plataforma o registra una nueva venta
               </h2>
               <p className="text-xs text-gray-400">
@@ -1040,18 +1040,18 @@ export default function PortalRevendedor({
                       onClick={() => abrirModalNuevaVenta(p.nombre)}
                       className={`px-3 py-2 rounded-xl border text-xs font-bold transition flex items-center gap-2 cursor-pointer ${
                         libres > 0
-                          ? "bg-[#11240F] hover:bg-[#66FF00] text-white hover:text-black border-[#66FF00]"
-                          : "bg-[#070A07]/70 text-gray-500 border-gray-800 opacity-70"
+                          ? "bg-panel hover:bg-accent text-white hover:text-black border-accent"
+                          : "bg-well/70 text-gray-500 border-gray-800 opacity-70"
                       }`}
                     >
                       <span>{p.nombre}</span>
-                      <span className="text-[10px] opacity-80">Bs {precioRevPlat}</span>
+                      <span className="text-[11px] opacity-80">Bs {precioRevPlat}</span>
                       {libres > 0 ? (
-                        <span className="px-2 py-0.5 rounded-lg text-[10px] font-black bg-[#66FF00] text-black">
+                        <span className="px-2 py-0.5 rounded-lg text-[11px] font-bold bg-accent text-black">
                           ● {libres} {libres === 1 ? "cupo" : "cupos"}
                         </span>
                       ) : (
-                        <span className="px-2 py-0.5 rounded-lg text-[10px] font-semibold bg-gray-900 text-gray-500">
+                        <span className="px-2 py-0.5 rounded-lg text-[11px] font-semibold bg-gray-900 text-gray-500">
                           0 cupos
                         </span>
                       )}
@@ -1065,14 +1065,14 @@ export default function PortalRevendedor({
               type="button"
               disabled={bloqueadoPorDeuda}
               onClick={() => abrirModalNuevaVenta(null)}
-              className="w-full md:w-auto px-7 py-4 bg-gradient-to-r from-[#66FF00] to-[#4CE600] disabled:bg-gray-800 disabled:text-gray-500 text-black font-black text-sm rounded-2xl shadow-[0_0_25px_rgba(102,255,0,0.4)] flex items-center justify-center gap-2 shrink-0 cursor-pointer"
+              className="w-full md:w-auto px-7 py-4 bg-accent disabled:bg-gray-800 disabled:text-gray-500 text-black font-bold text-sm rounded-2xl shadow-glow flex items-center justify-center gap-2 shrink-0 cursor-pointer"
             >
               <PlusCircle className="w-5 h-5" /> {bloqueadoPorDeuda ? "Bloqueado" : "+ Nueva Venta"}
             </button>
           </div>
 
-          <div className="bg-[#111A10] border border-[#233820] rounded-2xl p-5 space-y-4">
-            <h3 className="font-extrabold text-sm text-[#66FF00] uppercase">
+          <div className="bg-panel border border-edge-soft rounded-2xl p-5 space-y-4">
+            <h3 className="font-semibold text-sm text-accent uppercase">
               Últimas Ventas ({misVentas.length})
             </h3>
 
@@ -1090,59 +1090,59 @@ export default function PortalRevendedor({
                   return (
                     <div
                       key={s.id}
-                      className="bg-[#070B06] border border-[#1E331A] rounded-2xl p-3.5 flex flex-col justify-between gap-3"
+                      className="bg-well border border-edge-soft rounded-2xl p-3.5 flex flex-col justify-between gap-3"
                     >
                       <div className="space-y-1">
                         <div className="flex flex-wrap items-center justify-between gap-1.5">
                           <div className="flex items-center gap-1.5">
-                            <span className="px-2 py-0.5 text-[10px] font-extrabold rounded-full bg-[#66FF00]/20 text-[#66FF00]">
+                            <span className="px-2 py-0.5 text-[11px] font-semibold rounded-full bg-accent/20 text-accent">
                               {s.plataforma}
                             </span>
-                            <span className="text-[10px] text-gray-400 font-mono">
+                            <span className="text-[11px] text-gray-400 font-mono">
                               {formatearFechaDMA(s.fecha_venta)}
                             </span>
                           </div>
-                          <span className="text-[11px] font-black text-orange-300">
+                          <span className="text-xs font-bold text-orange-300">
                             A cobrar: Bs {Number(s.precio_venta || 0).toFixed(2)}
                           </span>
                         </div>
 
                         <p className="text-xs font-bold text-white">
                           Cliente: {s.nombre_cliente_final || "Sin nombre"} ·{" "}
-                          <span className="text-[#66FF00] font-mono">
+                          <span className="text-accent font-mono">
                             {s.telefono_cliente_final || "S/N"}
                           </span>
                         </p>
 
-                        <p className="text-[11px] text-gray-400 truncate font-mono">
+                        <p className="text-xs text-gray-400 truncate font-mono">
                           {s.correo_cuenta}
                         </p>
 
-                        <p className="text-[11px] text-gray-500">
+                        <p className="text-xs text-gray-500">
                           Plan: {diasPlan}d · Vence: {formatearFechaDMA(s.fecha_corte)}
                           {Number(s.precio_venta_revendedor) > 0 && (
-                            <span className="text-[#66FF00] font-bold ml-2">
+                            <span className="text-accent font-bold ml-2">
                               Ganancia: +Bs {ganEsta.toFixed(2)}
                             </span>
                           )}
                         </p>
                       </div>
 
-                      <div className="flex gap-2 pt-2 border-t border-[#162414]">
+                      <div className="flex gap-2 pt-2 border-t border-raised">
                         <button
                           type="button"
                           onClick={() => {
                             navigator.clipboard.writeText(msgObj.completo);
                             notificar("¡Mensaje de entrega copiado!");
                           }}
-                          className="flex-1 py-2 px-2.5 bg-[#66FF00] hover:bg-[#52cc00] text-black font-black rounded-xl text-xs flex items-center justify-center gap-1 cursor-pointer"
+                          className="flex-1 py-2 px-2.5 bg-accent hover:bg-accent-strong text-black font-bold rounded-xl text-xs flex items-center justify-center gap-1 cursor-pointer"
                         >
                           <Copy className="w-3.5 h-3.5" /> Copiar Mensaje
                         </button>
                         <button
                           type="button"
                           onClick={() => setMensajeModal(msgObj)}
-                          className="py-2 px-3 bg-[#1A2B18] text-[#66FF00] border border-[#66FF00]/40 font-bold rounded-xl text-xs flex items-center justify-center gap-1 cursor-pointer"
+                          className="py-2 px-3 bg-raised text-accent border border-accent/40 font-bold rounded-xl text-xs flex items-center justify-center gap-1 cursor-pointer"
                         >
                           <MessageSquare className="w-3.5 h-3.5" /> Ver
                         </button>
@@ -1159,21 +1159,21 @@ export default function PortalRevendedor({
       {/* PESTAÑA 2: MI DIRECTORIO */}
       {tabRev === "directorio" && (
         <div className="space-y-4">
-          <div className="bg-[#111A10] border border-[#233820] rounded-2xl p-4 space-y-3">
+          <div className="bg-panel border border-edge-soft rounded-2xl p-4 space-y-3">
             <div className="grid grid-cols-1 sm:grid-cols-4 gap-2.5">
               <div className="relative sm:col-span-2">
-                <Search className="w-4 h-4 text-[#66FF00] absolute left-3.5 top-3" />
+                <Search className="w-4 h-4 text-accent absolute left-3.5 top-3" />
                 <input
                   type="text"
                   placeholder="Buscar por cliente, teléfono, plataforma o correo..."
                   value={busqueda}
                   onChange={(e) => setBusqueda(e.target.value)}
-                  className="w-full bg-[#070B06] border border-[#2A4226] rounded-xl pl-10 pr-3 py-2 text-xs text-white"
+                  className="w-full bg-well border border-edge rounded-xl pl-10 pr-3 py-2 text-xs text-white"
                 />
               </div>
 
               <div>
-                <label className="text-[10px] text-[#66FF00] font-bold block mb-0.5">
+                <label className="text-[11px] text-accent font-bold block mb-0.5">
                   Filtrar por Día de Venta
                 </label>
                 <div className="flex items-center gap-1.5">
@@ -1181,7 +1181,7 @@ export default function PortalRevendedor({
                     type="date"
                     value={filtroDiaDirectorio}
                     onChange={(e) => setFiltroDiaDirectorio(e.target.value)}
-                    className="w-full bg-[#070B06] border border-[#66FF00]/60 rounded-xl px-2.5 py-1.5 text-xs text-white"
+                    className="w-full bg-well border border-accent/60 rounded-xl px-2.5 py-1.5 text-xs text-white"
                   />
                   {filtroDiaDirectorio && (
                     <button
@@ -1196,13 +1196,13 @@ export default function PortalRevendedor({
               </div>
 
               <div>
-                <label className="text-[10px] text-gray-400 font-bold block mb-0.5">
+                <label className="text-[11px] text-gray-400 font-bold block mb-0.5">
                   Plataforma
                 </label>
                 <select
                   value={filtroPlataformaDir}
                   onChange={(e) => setFiltroPlataformaDir(e.target.value)}
-                  className="w-full bg-[#070B06] border border-[#2A4226] rounded-xl px-2.5 py-1.5 text-xs text-white font-bold"
+                  className="w-full bg-well border border-edge rounded-xl px-2.5 py-1.5 text-xs text-white font-bold"
                 >
                   <option value="Todas">Todas</option>
                   {catalogoActivo.map((p) => (
@@ -1217,7 +1217,7 @@ export default function PortalRevendedor({
 
           <div className="space-y-3">
             {ventasDirectorioFiltradas.length === 0 ? (
-              <div className="bg-[#111A10] border border-[#233820] rounded-2xl p-8 text-center text-gray-400 text-xs">
+              <div className="bg-panel border border-edge-soft rounded-2xl p-8 text-center text-gray-400 text-xs">
                 No hay cuentas que coincidan con el filtro seleccionado.
               </div>
             ) : (
@@ -1235,37 +1235,37 @@ export default function PortalRevendedor({
                     className={`border rounded-2xl p-4 space-y-3 ${
                       estaVencida
                         ? "bg-gray-900/75 border-gray-700 opacity-75"
-                        : "bg-[#111A10] border-[#233820]"
+                        : "bg-panel border-edge-soft"
                     }`}
                   >
                     <div className="flex flex-wrap justify-between items-start gap-2">
                       <div className="space-y-1">
                         <div className="flex flex-wrap items-center gap-2">
-                          <span className="px-2.5 py-0.5 text-xs font-black rounded-full bg-[#66FF00]/20 text-[#66FF00]">
+                          <span className="px-2.5 py-0.5 text-xs font-bold rounded-full bg-accent/20 text-accent">
                             {s.plataforma}
                           </span>
-                          <span className="text-[11px] text-gray-400 font-mono">
+                          <span className="text-xs text-gray-400 font-mono">
                             Venta: {formatearFechaDMA(s.fecha_venta)}
                           </span>
-                          <span className="px-2 py-0.5 text-[10px] font-bold rounded-full bg-gray-800 text-gray-300">
+                          <span className="px-2 py-0.5 text-[11px] font-bold rounded-full bg-gray-800 text-gray-300">
                             ⏳ Plan: {diasPlan}d
                           </span>
                           {estaVencida && (
-                            <span className="px-2 py-0.5 text-[10px] font-black rounded-full bg-gray-700 text-gray-200">
+                            <span className="px-2 py-0.5 text-[11px] font-bold rounded-full bg-gray-700 text-gray-200">
                               Vencida
                             </span>
                           )}
                           {s.estado === "No Renovo" && (
-                            <span className="px-2 py-0.5 text-[10px] font-bold rounded-full bg-gray-800 text-gray-400">
+                            <span className="px-2 py-0.5 text-[11px] font-bold rounded-full bg-gray-800 text-gray-400">
                               No renovó
                             </span>
                           )}
                           {s.pagado_al_admin === false ? (
-                            <span className="px-2 py-0.5 text-[10px] font-extrabold rounded-full bg-amber-500 text-black">
+                            <span className="px-2 py-0.5 text-[11px] font-semibold rounded-full bg-amber-500 text-black">
                               ⏳ Por pagar: Bs {Number(s.precio_venta || 0).toFixed(2)}
                             </span>
                           ) : (
-                            <span className="px-2 py-0.5 text-[10px] font-bold rounded-full bg-green-900/50 text-green-300">
+                            <span className="px-2 py-0.5 text-[11px] font-bold rounded-full bg-green-900/50 text-green-300">
                               ✓ Pagado
                             </span>
                           )}
@@ -1273,7 +1273,7 @@ export default function PortalRevendedor({
 
                         <p className="text-sm font-bold text-white pt-0.5">
                           {s.nombre_cliente_final || "Sin nombre"} —{" "}
-                          <span className="text-[#66FF00] font-mono">
+                          <span className="text-accent font-mono">
                             {s.telefono_cliente_final || "S/N"}
                           </span>
                         </p>
@@ -1299,17 +1299,17 @@ export default function PortalRevendedor({
                           Cobrado: <b className="text-white">Bs {Number(s.precio_venta_revendedor || 0).toFixed(2)}</b>
                         </p>
                         {Number(s.precio_venta_revendedor) > 0 && (
-                          <p className="text-[#66FF00] font-black">
+                          <p className="text-accent font-bold">
                             Ganancia: +Bs {ganIndividual.toFixed(2)}
                           </p>
                         )}
-                        <p className={`text-[11px] font-bold ${dias < 0 ? "text-gray-400" : dias <= 1 ? "text-orange-400" : "text-gray-400"}`}>
+                        <p className={`text-xs font-bold ${dias < 0 ? "text-gray-400" : dias <= 1 ? "text-orange-400" : "text-gray-400"}`}>
                           Corte: {formatearFechaDMA(s.fecha_corte)} ({dias < 0 ? `Venció hace ${Math.abs(dias)}d` : dias === 0 ? "Hoy" : `${dias}d`})
                         </p>
                       </div>
                     </div>
 
-                    <div className="flex flex-wrap gap-2 pt-2 border-t border-[#1E331A]">
+                    <div className="flex flex-wrap gap-2 pt-2 border-t border-edge-soft">
                       <button
                         type="button"
                         onClick={() => {
@@ -1317,7 +1317,7 @@ export default function PortalRevendedor({
                           navigator.clipboard.writeText(m.completo);
                           notificar("¡Mensaje copiado!");
                         }}
-                        className="px-3 py-1.5 bg-[#66FF00] text-black font-extrabold rounded-xl text-xs flex items-center gap-1 cursor-pointer"
+                        className="px-3 py-1.5 bg-accent text-black font-semibold rounded-xl text-xs flex items-center gap-1 cursor-pointer"
                       >
                         <Copy className="w-3.5 h-3.5" /> Copiar Mensaje
                       </button>
@@ -1325,9 +1325,9 @@ export default function PortalRevendedor({
                       <button
                         type="button"
                         onClick={() => abrirModalEditarVentaDir(s)}
-                        className="px-3 py-1.5 bg-[#1A2B18] text-white border border-[#66FF00]/40 font-bold rounded-xl text-xs flex items-center gap-1 cursor-pointer"
+                        className="px-3 py-1.5 bg-raised text-white border border-accent/40 font-bold rounded-xl text-xs flex items-center gap-1 cursor-pointer"
                       >
-                        <Edit3 className="w-3.5 h-3.5 text-[#66FF00]" /> Editar
+                        <Edit3 className="w-3.5 h-3.5 text-accent" /> Editar
                       </button>
 
                       {puedeRenovarEsta && (
@@ -1343,7 +1343,7 @@ export default function PortalRevendedor({
                             setPrecioBaseRenovarRev(String(obtenerPrecioFijoRevendedor(s.plataforma, 1)));
                             setPrecioCobradoRenovarRev(String(s.precio_venta_revendedor || ""));
                           }}
-                          className="px-3 py-1.5 bg-amber-400 text-black font-black rounded-xl text-xs flex items-center gap-1 cursor-pointer"
+                          className="px-3 py-1.5 bg-amber-400 text-black font-bold rounded-xl text-xs flex items-center gap-1 cursor-pointer"
                         >
                           <RefreshCw className="w-3.5 h-3.5" /> Renovar
                         </button>
@@ -1361,7 +1361,7 @@ export default function PortalRevendedor({
       {tabRev === "renovaciones" && (
         <div className="space-y-3">
           {misRenovaciones.length === 0 ? (
-            <div className="bg-[#111A10] border border-[#233820] rounded-2xl p-8 text-center text-gray-400 text-xs">
+            <div className="bg-panel border border-edge-soft rounded-2xl p-8 text-center text-gray-400 text-xs">
               No tienes cuentas renovables que venzan Hoy o en 1 día.
             </div>
           ) : (
@@ -1373,11 +1373,11 @@ export default function PortalRevendedor({
               return (
                 <div
                   key={s.id}
-                  className="bg-[#111A10] border border-[#233820] rounded-2xl p-4 space-y-3"
+                  className="bg-panel border border-edge-soft rounded-2xl p-4 space-y-3"
                 >
                   <div className="flex flex-wrap justify-between items-start gap-2">
                     <div>
-                      <span className="px-2 py-0.5 text-xs font-bold rounded bg-[#66FF00]/20 text-[#66FF00]">
+                      <span className="px-2 py-0.5 text-xs font-bold rounded bg-accent/20 text-accent">
                         {s.plataforma}
                       </span>
                       <span className="ml-2 text-xs font-bold text-orange-400">{textoDias}</span>
@@ -1392,10 +1392,10 @@ export default function PortalRevendedor({
                       <button
                         type="button"
                         onClick={() => marcarAvisadoRevendedor(s, !s.avisado_renovacion)}
-                        className={`px-3 py-1.5 rounded-xl text-xs font-black flex items-center gap-1 cursor-pointer border ${
+                        className={`px-3 py-1.5 rounded-xl text-xs font-bold flex items-center gap-1 cursor-pointer border ${
                           s.avisado_renovacion
                             ? "bg-emerald-500 text-black border-emerald-300"
-                            : "bg-[#070B06] text-gray-300 border-[#2A4226] hover:border-emerald-400"
+                            : "bg-well text-gray-300 border-edge hover:border-emerald-400"
                         }`}
                       >
                         <Check className="w-3.5 h-3.5" />
@@ -1405,7 +1405,7 @@ export default function PortalRevendedor({
                       <button
                         type="button"
                         onClick={() => enviarWhatsappDirecto(s.telefono_cliente_final, msgCorto)}
-                        className="px-3 py-1.5 bg-[#66FF00] text-black font-extrabold rounded-xl text-xs flex items-center gap-1 cursor-pointer"
+                        className="px-3 py-1.5 bg-accent text-black font-semibold rounded-xl text-xs flex items-center gap-1 cursor-pointer"
                       >
                         <Send className="w-3.5 h-3.5" /> WhatsApp
                       </button>
@@ -1422,23 +1422,23 @@ export default function PortalRevendedor({
                           setPrecioBaseRenovarRev(String(obtenerPrecioFijoRevendedor(s.plataforma, 1)));
                           setPrecioCobradoRenovarRev(String(s.precio_venta_revendedor || ""));
                         }}
-                        className="px-3 py-1.5 bg-amber-400 text-black font-black rounded-xl text-xs flex items-center gap-1 cursor-pointer"
+                        className="px-3 py-1.5 bg-amber-400 text-black font-bold rounded-xl text-xs flex items-center gap-1 cursor-pointer"
                       >
                         <RefreshCw className="w-3.5 h-3.5" /> Renovar
                       </button>
                     </div>
                   </div>
 
-                  <div className="flex justify-end pt-2 border-t border-[#1E331A]">
+                  <div className="flex justify-end pt-2 border-t border-edge-soft">
                     {confirmarNoRenuevaRevId === s.id ? (
                       <div className="flex items-center gap-2">
-                        <span className="text-[11px] text-red-300 font-bold">
+                        <span className="text-xs text-red-300 font-bold">
                           ¿Quitar de renovaciones y dejar solo en Directorio?
                         </span>
                         <button
                           type="button"
                           onClick={() => ejecutarNoVaARenovarRevendedor(s)}
-                          className="px-2.5 py-1 bg-red-600 text-white rounded-lg text-xs font-black cursor-pointer"
+                          className="px-2.5 py-1 bg-red-600 text-white rounded-lg text-xs font-bold cursor-pointer"
                         >
                           Sí
                         </button>
@@ -1470,7 +1470,7 @@ export default function PortalRevendedor({
       {/* PESTAÑA 4: ESTADÍSTICAS Y BANCA */}
       {tabRev === "estadisticas" && (
         <div className="space-y-5">
-          <div className="bg-[#111A10] border border-[#233820] rounded-2xl p-4 flex flex-wrap items-center justify-between gap-3">
+          <div className="bg-panel border border-edge-soft rounded-2xl p-4 flex flex-wrap items-center justify-between gap-3">
             <div className="flex flex-wrap gap-2">
               {[
                 { id: "dia", label: "Por Día" },
@@ -1486,8 +1486,8 @@ export default function PortalRevendedor({
                   }}
                   className={`px-3 py-1.5 rounded-xl text-xs font-bold border cursor-pointer ${
                     periodoEst === p.id
-                      ? "bg-[#66FF00] text-black border-[#66FF00]"
-                      : "bg-[#070B06] text-gray-300 border-[#2A4226]"
+                      ? "bg-accent text-black border-accent"
+                      : "bg-well text-gray-300 border-edge"
                   }`}
                 >
                   {p.label}
@@ -1498,7 +1498,7 @@ export default function PortalRevendedor({
                   type="date"
                   value={fechaDiaEst}
                   onChange={(e) => setFechaDiaEst(e.target.value)}
-                  className="bg-[#070B06] border border-[#66FF00] rounded-xl px-2.5 py-1 text-xs text-white"
+                  className="bg-well border border-edge focus:border-accent/60 outline-none rounded-xl px-2.5 py-1 text-xs text-white"
                 />
               )}
               {periodoEst === "mes" && (
@@ -1506,7 +1506,7 @@ export default function PortalRevendedor({
                   type="month"
                   value={mesEst}
                   onChange={(e) => setMesEst(e.target.value)}
-                  className="bg-[#070B06] border border-[#66FF00] rounded-xl px-2.5 py-1 text-xs text-white"
+                  className="bg-well border border-edge focus:border-accent/60 outline-none rounded-xl px-2.5 py-1 text-xs text-white"
                 />
               )}
             </div>
@@ -1517,27 +1517,27 @@ export default function PortalRevendedor({
                 value={nombreBanca}
                 onChange={(e) => setNombreBanca(e.target.value)}
                 placeholder="Nombre de tu billetera"
-                className="bg-[#070B06] border border-[#2A4226] rounded-xl px-3 py-1.5 text-xs text-white"
+                className="bg-well border border-edge rounded-xl px-3 py-1.5 text-xs text-white"
               />
               <button
                 onClick={guardarNombreBilleteraRev}
-                className="px-3 py-1.5 bg-[#66FF00] text-black font-bold rounded-xl text-xs cursor-pointer"
+                className="px-3 py-1.5 bg-accent text-black font-bold rounded-xl text-xs cursor-pointer"
               >
                 Renombrar Banca
               </button>
             </div>
           </div>
 
-          <div className="bg-[#111A10] border border-[#233820] rounded-2xl p-5 space-y-4">
-            <h3 className="text-sm font-black text-[#66FF00] uppercase flex items-center gap-2">
+          <div className="bg-panel border border-edge-soft rounded-2xl p-5 space-y-4">
+            <h3 className="text-sm font-bold text-accent uppercase flex items-center gap-2">
               <TrendingUp className="w-4 h-4" /> Mi Curva Bursátil de Ganancias & Predicción IA
             </h3>
 
             {puntoSeleccionado && (
-              <div className="bg-[#070B06] border border-[#66FF00]/60 rounded-2xl p-3 flex flex-wrap justify-between items-center gap-2 text-xs text-white">
+              <div className="bg-well border border-accent/60 rounded-2xl p-3 flex flex-wrap justify-between items-center gap-2 text-xs text-white">
                 <span className="font-mono font-bold">{formatearFechaDMA(puntoSeleccionado.fecha)}</span>
                 <span>Ventas: <b>{puntoSeleccionado.ventas}</b></span>
-                <span className="text-[#66FF00] font-black">
+                <span className="text-accent font-bold">
                   Ganancia: Bs {puntoSeleccionado.ganancia.toFixed(2)}
                 </span>
               </div>
@@ -1548,7 +1548,7 @@ export default function PortalRevendedor({
                 <svg viewBox={`0 0 ${svgWidth} ${svgHeight}`} className="w-full h-52 select-none overflow-visible">
                   {rutaAreaReal && <path d={rutaAreaReal} fill="rgba(102,255,0,0.18)" />}
                   {rutaLineaReal && (
-                    <path d={rutaLineaReal} fill="none" stroke="#66FF00" strokeWidth="3" strokeLinecap="round" />
+                    <path d={rutaLineaReal} fill="none" stroke="#A3E635" strokeWidth="3" strokeLinecap="round" />
                   )}
                   {rutaLineaPrediccion && (
                     <path d={rutaLineaPrediccion} fill="none" stroke="#22D3EE" strokeWidth="2.5" strokeDasharray="6 4" />
@@ -1561,8 +1561,8 @@ export default function PortalRevendedor({
                       className="cursor-pointer"
                     >
                       <circle cx={p.x} cy={p.yGan} r="16" fill="transparent" />
-                      <circle cx={p.x} cy={p.yGan} r="4.5" fill={p.esPrediccion ? "#22D3EE" : "#66FF00"} stroke="#070B06" strokeWidth="2" />
-                      <text x={p.x} y={p.yGan - 10} textAnchor="middle" fill="#66FF00" fontSize="9" fontWeight="bold">
+                      <circle cx={p.x} cy={p.yGan} r="4.5" fill={p.esPrediccion ? "#22D3EE" : "#A3E635"} stroke="#0B0C0E" strokeWidth="2" />
+                      <text x={p.x} y={p.yGan - 10} textAnchor="middle" fill="#A3E635" fontSize="9" fontWeight="bold">
                         {p.ganancia.toFixed(0)}
                       </text>
                       <text x={p.x} y={svgHeight - 6} textAnchor="middle" fill="#9CA3AF" fontSize="9">
@@ -1575,15 +1575,15 @@ export default function PortalRevendedor({
             )}
           </div>
 
-          <div className="bg-[#111A10] border border-[#233820] rounded-2xl p-5 space-y-3">
+          <div className="bg-panel border border-edge-soft rounded-2xl p-5 space-y-3">
             <div className="flex justify-between items-center">
-              <h3 className="text-sm font-black text-[#66FF00] uppercase flex items-center gap-2">
+              <h3 className="text-sm font-bold text-accent uppercase flex items-center gap-2">
                 <Wallet className="w-4 h-4" /> Gastos y Movimientos en {revendedor.nombre_billetera || "Mi Billetera"}
               </h3>
               <button
                 type="button"
                 onClick={() => setModalAjusteBanca(true)}
-                className="px-3.5 py-1.5 bg-[#66FF00] text-black font-extrabold rounded-xl text-xs cursor-pointer"
+                className="px-3.5 py-1.5 bg-accent text-black font-semibold rounded-xl text-xs cursor-pointer"
               >
                 + Nuevo Gasto / Ingreso
               </button>
@@ -1600,13 +1600,13 @@ export default function PortalRevendedor({
                   return (
                     <div
                       key={m.id}
-                      className="bg-[#070B06] border border-[#1E331A] rounded-xl p-2.5 text-xs space-y-2"
+                      className="bg-well border border-edge-soft rounded-xl p-2.5 text-xs space-y-2"
                     >
                       {estaEditandoEste ? (
                         <div className="space-y-2">
                           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                             <div>
-                              <label className="text-[10px] text-gray-400">
+                              <label className="text-[11px] text-gray-400">
                                 Monto (Negativo - gasto, Positivo + ingreso)
                               </label>
                               <input
@@ -1618,11 +1618,11 @@ export default function PortalRevendedor({
                                     monto: limpiarMontoConSigno(e.target.value)
                                   })
                                 }
-                                className="w-full mt-0.5 bg-[#111A10] border border-[#66FF00] rounded-lg p-1.5 text-white font-bold"
+                                className="w-full mt-0.5 bg-panel border border-edge focus:border-accent/60 outline-none rounded-lg p-1.5 text-white font-bold"
                               />
                             </div>
                             <div>
-                              <label className="text-[10px] text-gray-400">Descripción / Motivo</label>
+                              <label className="text-[11px] text-gray-400">Descripción / Motivo</label>
                               <input
                                 type="text"
                                 value={movEditandoRev.descripcion || ""}
@@ -1632,7 +1632,7 @@ export default function PortalRevendedor({
                                     descripcion: e.target.value
                                   })
                                 }
-                                className="w-full mt-0.5 bg-[#111A10] border border-[#2A4226] rounded-lg p-1.5 text-white"
+                                className="w-full mt-0.5 bg-panel border border-edge rounded-lg p-1.5 text-white"
                               />
                             </div>
                           </div>
@@ -1647,7 +1647,7 @@ export default function PortalRevendedor({
                             <button
                               type="button"
                               onClick={guardarEdicionMovimientoRevendedor}
-                              className="px-3.5 py-1 bg-[#66FF00] text-black rounded-lg font-black cursor-pointer"
+                              className="px-3.5 py-1 bg-accent text-black rounded-lg font-bold cursor-pointer"
                             >
                               Guardar
                             </button>
@@ -1660,13 +1660,13 @@ export default function PortalRevendedor({
                             <span className="text-gray-300">{m.descripcion}</span>
                           </div>
                           <div className="flex items-center gap-2 shrink-0">
-                            <span className={`font-black ${Number(m.monto) >= 0 ? "text-[#66FF00]" : "text-red-400"}`}>
+                            <span className={`font-bold ${Number(m.monto) >= 0 ? "text-accent" : "text-red-400"}`}>
                               {Number(m.monto) >= 0 ? `+Bs ${Number(m.monto).toFixed(2)}` : `-Bs ${Math.abs(Number(m.monto)).toFixed(2)}`}
                             </span>
                             <button
                               type="button"
                               onClick={() => setMovEditandoRev(m)}
-                              className="text-gray-400 hover:text-[#66FF00] cursor-pointer"
+                              className="text-gray-400 hover:text-accent cursor-pointer"
                               title="Editar monto o motivo"
                             >
                               <Edit3 className="w-3.5 h-3.5" />
@@ -1699,10 +1699,10 @@ export default function PortalRevendedor({
         <div className="fixed inset-0 bg-black/85 flex items-center justify-center p-4 z-50 overflow-y-auto">
           <form
             onSubmit={registrarVentaRevendedor}
-            className="bg-[#111A10] border-2 border-[#66FF00] rounded-3xl p-6 max-w-md w-full space-y-4 animate-modal"
+            className="bg-panel border border-edge rounded-2xl shadow-2xl shadow-black/50 p-6 max-w-md w-full space-y-4 animate-modal"
           >
-            <div className="flex justify-between items-center border-b border-[#233820] pb-2.5">
-              <h3 className="font-black text-[#66FF00] text-base">
+            <div className="flex justify-between items-center border-b border-edge-soft pb-2.5">
+              <h3 className="font-bold text-accent text-base">
                 + Nueva Venta ({revendedor.nombre})
               </h3>
               <button type="button" onClick={() => setModalNuevaVentaRev(false)} className="text-gray-400">
@@ -1711,7 +1711,7 @@ export default function PortalRevendedor({
             </div>
 
             <div>
-              <label className="text-xs text-[#66FF00] font-bold">Plataforma y Cupos Disponibles</label>
+              <label className="text-xs text-accent font-bold">Plataforma y Cupos Disponibles</label>
               <select
                 value={plataformaSel}
                 onChange={(e) => {
@@ -1720,7 +1720,7 @@ export default function PortalRevendedor({
                   setPrecioQueMePagaRev(String(obtenerPrecioFijoRevendedor(nuevaPlat, mesesVenta)));
                   setPrecioCobradoClienteFinal(String(obtenerPrecioSugeridoCliente(nuevaPlat, mesesVenta)));
                 }}
-                className="w-full mt-1 bg-[#070B06] border border-[#66FF00] rounded-xl p-2.5 text-xs text-white font-bold"
+                className="w-full mt-1 bg-well border border-edge focus:border-accent/60 outline-none rounded-xl p-2.5 text-xs text-white font-bold"
               >
                 {catalogoActivo.map((p) => {
                   const libres = contarCuposLibresPlataforma(p.nombre);
@@ -1734,7 +1734,7 @@ export default function PortalRevendedor({
               </select>
             </div>
 
-            <div className="bg-[#0B120A] border border-[#233820] rounded-2xl p-3 space-y-2">
+            <div className="bg-well border border-edge-soft rounded-2xl p-3 space-y-2">
               <div className="flex gap-1">
                 {[
                   { valor: 1, texto: "1M (30d)" },
@@ -1747,10 +1747,10 @@ export default function PortalRevendedor({
                     key={op.valor}
                     type="button"
                     onClick={() => cambiarMesesNuevaVenta(op.valor)}
-                    className={`flex-1 py-1.5 rounded-xl text-[10px] font-extrabold border cursor-pointer ${
+                    className={`flex-1 py-1.5 rounded-xl text-[11px] font-semibold border cursor-pointer ${
                       Number(mesesVenta) === op.valor
-                        ? "bg-[#66FF00] text-black border-[#66FF00]"
-                        : "bg-[#070B06] text-gray-300 border-[#2A4226]"
+                        ? "bg-accent text-black border-accent"
+                        : "bg-well text-gray-300 border-edge"
                     }`}
                   >
                     {op.texto}
@@ -1759,32 +1759,32 @@ export default function PortalRevendedor({
               </div>
               <div className="grid grid-cols-2 gap-2">
                 <div>
-                  <label className="text-[10px] text-gray-400">Meses</label>
+                  <label className="text-[11px] text-gray-400">Meses</label>
                   <input
                     type="number"
                     min="1"
                     value={mesesVenta}
                     onChange={(e) => cambiarMesesNuevaVenta(e.target.value)}
-                    className="w-full mt-0.5 bg-[#070B06] border border-[#2A4226] rounded-lg p-1.5 text-xs text-white text-center font-bold"
+                    className="w-full mt-0.5 bg-well border border-edge rounded-lg p-1.5 text-xs text-white text-center font-bold"
                   />
                 </div>
                 <div>
-                  <label className="text-[10px] text-[#66FF00] font-bold">Días</label>
+                  <label className="text-[11px] text-accent font-bold">Días</label>
                   <input
                     type="number"
                     min="1"
                     value={diasVenta}
                     onChange={(e) => cambiarDiasNuevaVenta(e.target.value)}
-                    className="w-full mt-0.5 bg-[#070B06] border border-[#66FF00] rounded-lg p-1.5 text-xs text-white text-center font-black"
+                    className="w-full mt-0.5 bg-well border border-edge focus:border-accent/60 outline-none rounded-lg p-1.5 text-xs text-white text-center font-bold"
                   />
                 </div>
               </div>
             </div>
 
             {esInvVentaActual && (
-              <div className="bg-[#0B120A] border border-cyan-500/40 rounded-2xl p-3 space-y-2">
+              <div className="bg-well border border-cyan-500/40 rounded-2xl p-3 space-y-2">
                 <div>
-                  <label className="text-[11px] text-cyan-300 font-bold">
+                  <label className="text-xs text-cyan-300 font-bold">
                     {esSpotifyInvVentaActual ? "📧 Correo del Cliente Spotify *" : "📧 Correo de Activación *"}
                   </label>
                   <input
@@ -1792,12 +1792,12 @@ export default function PortalRevendedor({
                     placeholder="cliente@gmail.com"
                     value={correoClienteInv}
                     onChange={(e) => setCorreoClienteInv(e.target.value)}
-                    className="w-full mt-1 bg-[#070B06] border border-cyan-500/60 rounded-lg p-2 text-xs text-white"
+                    className="w-full mt-1 bg-well border border-cyan-500/60 rounded-lg p-2 text-xs text-white"
                   />
                 </div>
                 {esSpotifyInvVentaActual && (
                   <div>
-                    <label className="text-[11px] text-[#66FF00] font-bold">
+                    <label className="text-xs text-accent font-bold">
                       👤 Nombre del Perfil en Spotify *
                     </label>
                     <input
@@ -1805,7 +1805,7 @@ export default function PortalRevendedor({
                       placeholder="Ej: Nombre del cliente o Perfil 1"
                       value={nombrePerfilSpotify}
                       onChange={(e) => setNombrePerfilSpotify(e.target.value)}
-                      className="w-full mt-1 bg-[#070B06] border border-[#66FF00] rounded-lg p-2 text-xs text-white"
+                      className="w-full mt-1 bg-well border border-edge focus:border-accent/60 outline-none rounded-lg p-2 text-xs text-white"
                     />
                   </div>
                 )}
@@ -1820,7 +1820,7 @@ export default function PortalRevendedor({
                   placeholder="Nombre del cliente"
                   value={nomClienteFinal}
                   onChange={(e) => setNomClienteFinal(e.target.value)}
-                  className="w-full mt-1 bg-[#070B06] border border-[#2A4226] rounded-xl p-2 text-xs text-white"
+                  className="w-full mt-1 bg-well border border-edge rounded-xl p-2 text-xs text-white"
                 />
               </div>
               <div>
@@ -1830,32 +1830,32 @@ export default function PortalRevendedor({
                   placeholder="Ej: 77012345"
                   value={telClienteFinal}
                   onChange={(e) => setTelClienteFinal(e.target.value)}
-                  className="w-full mt-1 bg-[#070B06] border border-[#2A4226] rounded-xl p-2 text-xs text-white"
+                  className="w-full mt-1 bg-well border border-edge rounded-xl p-2 text-xs text-white"
                 />
               </div>
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
               <div>
-                <label className="text-xs text-amber-300 font-black">
+                <label className="text-xs text-amber-300 font-bold">
                   Precio Fijo que me pagas (Editable si hay descuento) *
                 </label>
                 <input
                   type="text"
                   value={precioQueMePagaRev}
                   onChange={(e) => setPrecioQueMePagaRev(limpiarMontoConSigno(e.target.value))}
-                  className="w-full mt-1 bg-[#070B06] border-2 border-amber-400 rounded-xl p-2 text-xs text-amber-300 font-black"
+                  className="w-full mt-1 bg-well border border-amber-400 rounded-xl p-2 text-xs text-amber-300 font-bold"
                 />
               </div>
               <div>
-                <label className="text-xs text-[#66FF00] font-bold">
+                <label className="text-xs text-accent font-bold">
                   A cuánto se lo vendiste al cliente (Bs)
                 </label>
                 <input
                   type="text"
                   value={precioCobradoClienteFinal}
                   onChange={(e) => setPrecioCobradoClienteFinal(limpiarMontoConSigno(e.target.value))}
-                  className="w-full mt-1 bg-[#070B06] border border-[#66FF00] rounded-xl p-2 text-xs text-white font-bold"
+                  className="w-full mt-1 bg-well border border-edge focus:border-accent/60 outline-none rounded-xl p-2 text-xs text-white font-bold"
                 />
               </div>
             </div>
@@ -1871,7 +1871,7 @@ export default function PortalRevendedor({
               <button
                 type="submit"
                 disabled={guardandoVenta}
-                className="flex-1 py-2.5 bg-[#66FF00] text-black rounded-xl text-xs font-black cursor-pointer"
+                className="flex-1 py-2.5 bg-accent text-black rounded-xl text-xs font-bold cursor-pointer"
               >
                 {guardandoVenta ? "Registrando..." : "Registrar y Generar Mensaje"}
               </button>
@@ -1885,10 +1885,10 @@ export default function PortalRevendedor({
         <div className="fixed inset-0 bg-black/85 flex items-center justify-center p-4 z-50">
           <form
             onSubmit={guardarEdicionVentaDir}
-            className="bg-[#111A10] border-2 border-[#66FF00] rounded-3xl p-6 max-w-md w-full space-y-4 animate-modal"
+            className="bg-panel border border-edge rounded-2xl shadow-2xl shadow-black/50 p-6 max-w-md w-full space-y-4 animate-modal"
           >
-            <div className="flex justify-between items-center border-b border-[#233820] pb-2">
-              <h3 className="font-black text-[#66FF00] text-sm">
+            <div className="flex justify-between items-center border-b border-edge-soft pb-2">
+              <h3 className="font-bold text-accent text-sm">
                 Editar Venta — {subEditarRev.plataforma}
               </h3>
               <button type="button" onClick={() => setSubEditarRev(null)} className="text-gray-400">
@@ -1903,7 +1903,7 @@ export default function PortalRevendedor({
                   type="text"
                   value={nomEditDir}
                   onChange={(e) => setNomEditDir(e.target.value)}
-                  className="w-full mt-1 bg-[#070B06] border border-[#2A4226] rounded-xl p-2 text-xs text-white"
+                  className="w-full mt-1 bg-well border border-edge rounded-xl p-2 text-xs text-white"
                 />
               </div>
               <div>
@@ -1912,7 +1912,7 @@ export default function PortalRevendedor({
                   type="text"
                   value={telEditDir}
                   onChange={(e) => setTelEditDir(e.target.value)}
-                  className="w-full mt-1 bg-[#070B06] border border-[#2A4226] rounded-xl p-2 text-xs text-white"
+                  className="w-full mt-1 bg-well border border-edge rounded-xl p-2 text-xs text-white"
                 />
               </div>
               <div>
@@ -1921,16 +1921,16 @@ export default function PortalRevendedor({
                   type="text"
                   value={precioBaseEditDir}
                   onChange={(e) => setPrecioBaseEditDir(limpiarMontoConSigno(e.target.value))}
-                  className="w-full mt-1 bg-[#070B06] border border-amber-400 rounded-xl p-2 text-xs text-amber-300 font-bold"
+                  className="w-full mt-1 bg-well border border-amber-400 rounded-xl p-2 text-xs text-amber-300 font-bold"
                 />
               </div>
               <div>
-                <label className="text-xs text-[#66FF00] font-bold">Cobrado al Cliente (Bs)</label>
+                <label className="text-xs text-accent font-bold">Cobrado al Cliente (Bs)</label>
                 <input
                   type="text"
                   value={precioCobroEditDir}
                   onChange={(e) => setPrecioCobroEditDir(limpiarMontoConSigno(e.target.value))}
-                  className="w-full mt-1 bg-[#070B06] border border-[#66FF00] rounded-xl p-2 text-xs text-white font-bold"
+                  className="w-full mt-1 bg-well border border-edge focus:border-accent/60 outline-none rounded-xl p-2 text-xs text-white font-bold"
                 />
               </div>
             </div>
@@ -1938,12 +1938,12 @@ export default function PortalRevendedor({
             {!String(subEditarRev.plataforma || "").toLowerCase().includes("chat") &&
               !String(subEditarRev.plataforma || "").toLowerCase().includes("gpt") && (
                 <div>
-                  <label className="text-xs text-[#66FF00] font-bold">PIN / Dato</label>
+                  <label className="text-xs text-accent font-bold">PIN / Dato</label>
                   <input
                     type="text"
                     value={pinEditDir}
                     onChange={(e) => setPinEditDir(e.target.value)}
-                    className="w-full mt-1 bg-[#070B06] border border-[#66FF00] rounded-xl p-2 text-xs text-white font-mono"
+                    className="w-full mt-1 bg-well border border-edge focus:border-accent/60 outline-none rounded-xl p-2 text-xs text-white font-mono"
                   />
                 </div>
               )}
@@ -1958,7 +1958,7 @@ export default function PortalRevendedor({
               </button>
               <button
                 type="submit"
-                className="flex-1 py-2.5 bg-[#66FF00] text-black rounded-xl text-xs font-black cursor-pointer"
+                className="flex-1 py-2.5 bg-accent text-black rounded-xl text-xs font-bold cursor-pointer"
               >
                 Guardar Cambios
               </button>
@@ -1972,10 +1972,10 @@ export default function PortalRevendedor({
         <div className="fixed inset-0 bg-black/85 backdrop-blur-sm flex items-center justify-center p-4 z-50">
           <form
             onSubmit={registrarMovimientoPropio}
-            className="bg-[#111A10] border-2 border-[#66FF00] rounded-3xl p-6 max-w-sm w-full space-y-4 animate-modal"
+            className="bg-panel border border-edge rounded-2xl shadow-2xl shadow-black/50 p-6 max-w-sm w-full space-y-4 animate-modal"
           >
             <div className="flex justify-between items-center">
-              <h3 className="font-black text-[#66FF00] text-sm flex items-center gap-2">
+              <h3 className="font-bold text-accent text-sm flex items-center gap-2">
                 <Wallet className="w-4 h-4" /> Ajustar Saldo en {revendedor.nombre_billetera || "Mi Billetera"}
               </h3>
               <button type="button" onClick={() => setModalAjusteBanca(false)} className="text-gray-400 hover:text-white">
@@ -1987,10 +1987,10 @@ export default function PortalRevendedor({
               <button
                 type="button"
                 onClick={() => setTipoMovBanca("gasto")}
-                className={`py-2.5 rounded-xl text-xs font-extrabold border cursor-pointer ${
+                className={`py-2.5 rounded-xl text-xs font-semibold border cursor-pointer ${
                   tipoMovBanca === "gasto"
                     ? "bg-red-600 text-white border-red-400"
-                    : "bg-[#070B06] text-gray-300 border-[#2A4226]"
+                    : "bg-well text-gray-300 border-edge"
                 }`}
               >
                 ➖ Gasto / Retiro (-)
@@ -1998,10 +1998,10 @@ export default function PortalRevendedor({
               <button
                 type="button"
                 onClick={() => setTipoMovBanca("ingreso")}
-                className={`py-2.5 rounded-xl text-xs font-extrabold border cursor-pointer ${
+                className={`py-2.5 rounded-xl text-xs font-semibold border cursor-pointer ${
                   tipoMovBanca === "ingreso"
-                    ? "bg-[#66FF00] text-black border-[#66FF00]"
-                    : "bg-[#070B06] text-gray-300 border-[#2A4226]"
+                    ? "bg-accent text-black border-accent"
+                    : "bg-well text-gray-300 border-edge"
                 }`}
               >
                 ➕ Ingreso Extra (+)
@@ -2016,7 +2016,7 @@ export default function PortalRevendedor({
                 placeholder={tipoMovBanca === "gasto" ? "Ej: 15 o -15" : "Ej: 20 o +20"}
                 value={montoBanca}
                 onChange={(e) => setMontoBanca(limpiarMontoConSigno(e.target.value))}
-                className="w-full mt-1 bg-[#070B06] border border-[#66FF00] rounded-xl p-2.5 text-sm text-white font-bold"
+                className="w-full mt-1 bg-well border border-edge focus:border-accent/60 outline-none rounded-xl p-2.5 text-sm text-white font-bold"
               />
             </div>
 
@@ -2027,7 +2027,7 @@ export default function PortalRevendedor({
                 placeholder="Ej: Soda, retiro o pago"
                 value={descBanca}
                 onChange={(e) => setDescBanca(e.target.value)}
-                className="w-full mt-1 bg-[#070B06] border border-[#2A4226] rounded-xl p-2.5 text-xs text-white"
+                className="w-full mt-1 bg-well border border-edge rounded-xl p-2.5 text-xs text-white"
               />
             </div>
 
@@ -2041,7 +2041,7 @@ export default function PortalRevendedor({
               </button>
               <button
                 type="submit"
-                className="flex-1 py-2.5 bg-[#66FF00] text-black rounded-xl text-xs font-extrabold cursor-pointer"
+                className="flex-1 py-2.5 bg-accent text-black rounded-xl text-xs font-semibold cursor-pointer"
               >
                 Guardar
               </button>
@@ -2055,10 +2055,10 @@ export default function PortalRevendedor({
         <div className="fixed inset-0 bg-black/85 flex items-center justify-center p-4 z-50">
           <form
             onSubmit={confirmarRenovacionPorRevendedor}
-            className="bg-[#111A10] border-2 border-amber-400 rounded-3xl p-6 max-w-md w-full space-y-4 animate-modal"
+            className="bg-panel border border-amber-400 rounded-2xl p-6 max-w-md w-full space-y-4 animate-modal"
           >
-            <div className="flex justify-between items-center border-b border-[#233820] pb-2">
-              <h3 className="font-black text-amber-400 text-base">
+            <div className="flex justify-between items-center border-b border-edge-soft pb-2">
+              <h3 className="font-bold text-amber-400 text-base">
                 Renovar {subRenovarRev.plataforma}
               </h3>
               <button type="button" onClick={() => setSubRenovarRev(null)} className="text-gray-400">
@@ -2083,10 +2083,10 @@ export default function PortalRevendedor({
                       String(obtenerPrecioFijoRevendedor(subRenovarRev.plataforma, op.valor))
                     );
                   }}
-                  className={`flex-1 py-2 rounded-xl text-[10px] font-extrabold border cursor-pointer ${
+                  className={`flex-1 py-2 rounded-xl text-[11px] font-semibold border cursor-pointer ${
                     Number(mesesRenovarRev) === op.valor
                       ? "bg-amber-400 text-black border-amber-400"
-                      : "bg-[#070B06] text-gray-300 border-[#2A4226]"
+                      : "bg-well text-gray-300 border-edge"
                   }`}
                 >
                   {op.texto}
@@ -2096,7 +2096,7 @@ export default function PortalRevendedor({
 
             <div className="grid grid-cols-2 gap-2">
               <div>
-                <label className="text-[10px] text-gray-400">Días</label>
+                <label className="text-[11px] text-gray-400">Días</label>
                 <input
                   type="number"
                   min="1"
@@ -2110,28 +2110,28 @@ export default function PortalRevendedor({
                       String(obtenerPrecioFijoRevendedor(subRenovarRev.plataforma, mAprox))
                     );
                   }}
-                  className="w-full mt-0.5 bg-[#070B06] border border-[#2A4226] rounded-xl p-2 text-xs text-white text-center font-bold"
+                  className="w-full mt-0.5 bg-well border border-edge rounded-xl p-2 text-xs text-white text-center font-bold"
                 />
               </div>
               <div>
-                <label className="text-[10px] text-amber-300 font-bold">Precio a pagar (Bs)</label>
+                <label className="text-[11px] text-amber-300 font-bold">Precio a pagar (Bs)</label>
                 <input
                   type="text"
                   value={precioBaseRenovarRev}
                   onChange={(e) => setPrecioBaseRenovarRev(limpiarMontoConSigno(e.target.value))}
-                  className="w-full mt-0.5 bg-[#070B06] border border-amber-400 rounded-xl p-2 text-xs text-amber-300 text-center font-black"
+                  className="w-full mt-0.5 bg-well border border-amber-400 rounded-xl p-2 text-xs text-amber-300 text-center font-bold"
                 />
               </div>
             </div>
 
             <div>
-              <label className="text-[10px] text-[#66FF00] font-bold">Cobrado al cliente (Bs)</label>
+              <label className="text-[11px] text-accent font-bold">Cobrado al cliente (Bs)</label>
               <input
                 type="text"
                 placeholder="Precio cobrado al cliente (Bs)"
                 value={precioCobradoRenovarRev}
                 onChange={(e) => setPrecioCobradoRenovarRev(limpiarMontoConSigno(e.target.value))}
-                className="w-full mt-0.5 bg-[#070B06] border border-[#66FF00] rounded-xl p-2 text-xs text-white font-bold text-center"
+                className="w-full mt-0.5 bg-well border border-edge focus:border-accent/60 outline-none rounded-xl p-2 text-xs text-white font-bold text-center"
               />
             </div>
 
@@ -2139,7 +2139,7 @@ export default function PortalRevendedor({
               <button type="button" onClick={() => setSubRenovarRev(null)} className="flex-1 py-2.5 bg-gray-800 rounded-xl text-xs font-bold">
                 Cancelar
               </button>
-              <button type="submit" disabled={guardandoRenovRev} className="flex-1 py-2.5 bg-amber-400 text-black rounded-xl text-xs font-black cursor-pointer">
+              <button type="submit" disabled={guardandoRenovRev} className="flex-1 py-2.5 bg-amber-400 text-black rounded-xl text-xs font-bold cursor-pointer">
                 {guardandoRenovRev ? "Renovando..." : "Confirmar Renovación"}
               </button>
             </div>
@@ -2150,9 +2150,9 @@ export default function PortalRevendedor({
       {/* MODAL MENSAJE PARA COPIAR / ENVIAR */}
       {mensajeModal && (
         <div className="fixed inset-0 bg-black/85 flex items-center justify-center p-4 z-50">
-          <div className="bg-[#111A10] border-2 border-[#66FF00] rounded-3xl p-6 max-w-lg w-full space-y-4">
+          <div className="bg-panel border border-edge rounded-2xl shadow-2xl shadow-black/50 p-6 max-w-lg w-full space-y-4">
             <div className="flex justify-between items-center">
-              <h3 className="text-[#66FF00] font-black text-sm flex items-center gap-2">
+              <h3 className="text-accent font-bold text-sm flex items-center gap-2">
                 <CheckCircle2 className="w-5 h-5" /> Datos Listos para Entregar
               </h3>
               <button onClick={() => setMensajeModal(null)} className="text-gray-400">
@@ -2163,7 +2163,7 @@ export default function PortalRevendedor({
               readOnly
               rows={10}
               value={mensajeModal.completo}
-              className="w-full bg-[#070B06] border border-[#2A4226] rounded-2xl p-3 text-xs text-white font-mono"
+              className="w-full bg-well border border-edge rounded-2xl p-3 text-xs text-white font-mono"
             />
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
               <button
@@ -2171,7 +2171,7 @@ export default function PortalRevendedor({
                   navigator.clipboard.writeText(mensajeModal.completo);
                   notificar("¡Copiado!");
                 }}
-                className="py-3 bg-[#1A2B18] text-[#66FF00] border border-[#66FF00]/50 rounded-xl text-xs font-extrabold flex items-center justify-center gap-1.5 cursor-pointer"
+                className="py-3 bg-raised text-accent border border-accent/50 rounded-xl text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer"
               >
                 <Copy className="w-4 h-4" /> Copiar Mensaje
               </button>
@@ -2182,7 +2182,7 @@ export default function PortalRevendedor({
                     mensajeModal.completo
                   )
                 }
-                className="py-3 bg-[#66FF00] text-black rounded-xl text-xs font-black flex items-center justify-center gap-1.5 cursor-pointer shadow-[0_0_20px_rgba(102,255,0,0.4)]"
+                className="py-3 bg-accent text-black rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer shadow-glow"
               >
                 <Send className="w-4 h-4" /> 📲 Enviar Pedido por WhatsApp
               </button>
