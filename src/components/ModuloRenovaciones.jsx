@@ -21,7 +21,8 @@ import {
   X,
   Users,
   Truck,
-  Send
+  Send,
+  Layers
 } from "lucide-react";
 
 export default function ModuloRenovaciones({
@@ -66,7 +67,6 @@ export default function ModuloRenovaciones({
     (s) => !s.en_papelera && estaActiva(s.estado)
   );
 
-  // Solo vencen Hoy (0) o en 1 día (1)
   const subsPorVencer = subsActivasTodas
     .filter((s) => {
       const d = calcularDias(s.fecha_corte);
@@ -235,19 +235,6 @@ export default function ModuloRenovaciones({
       }
     ]);
 
-    if (origenRenovacion === "proveedor" && Number(costoProv) > 0) {
-      await supabase.from("movimientos_yolo").insert([
-        {
-          admin_propietario: subRenovar.admin_propietario || "admin",
-          tipo: "Costo Proveedor",
-          monto: -Math.abs(Number(costoProv)),
-          afecta_ganancia_neta: true,
-          descripcion: `Costo renovación proveedor ${subRenovar.plataforma} (${subRenovar.nombre_cliente})`,
-          referencia_id: subRenovar.id
-        }
-      ]);
-    }
-
     setSubRenovar(null);
     await recargarTodo();
     notificar(`¡Renovado hasta ${formatearFechaDMA(nuevaFechaCorte)}! Ya aparece de primero en tu Directorio.`);
@@ -264,7 +251,7 @@ export default function ModuloRenovaciones({
             subTab === "por_avisar" ? "bg-[#66FF00] text-black border-[#66FF00]" : "bg-[#111A10] text-gray-300 border-[#233820]"
           }`}
         >
-          ⏳ No Avisados Hoy / 1 Día ({listaPorAvisar.length})
+          ⏳ No Avisados Hoy / Mañana ({listaPorAvisar.length})
         </button>
 
         <button
@@ -284,7 +271,7 @@ export default function ModuloRenovaciones({
               : "bg-[#111A10] text-purple-300 border-purple-600/40"
           }`}
         >
-          <Users className="w-4 h-4" /> Lote por Revendedor ({lotesPorRevendedor.length})
+          <Users className="w-4 h-4" /> Avisar Lote a Revendedores ({lotesPorRevendedor.length})
         </button>
 
         <button
@@ -303,7 +290,7 @@ export default function ModuloRenovaciones({
         <div className="space-y-3">
           {subsProveedorPorRenovar.length === 0 ? (
             <div className="bg-[#111A10] border border-[#233820] rounded-2xl p-8 text-center text-gray-400 text-xs">
-              No tienes pagos intermedios a proveedores para Hoy o 1 día.
+              No tienes pagos intermedios a proveedores para Hoy o Mañana.
             </div>
           ) : (
             subsProveedorPorRenovar.map((s) => {
@@ -328,9 +315,7 @@ export default function ModuloRenovaciones({
                       <span className="text-[#66FF00] font-mono">{s.correo_cuenta}</span>
                     </p>
                     <p className="text-xs text-gray-300">
-                      El cliente pagó <b>{diasTot} días</b> (Vence el {formatearFechaDMA(s.fecha_corte)}), pero al proveedor le pagaste{" "}
-                      <b className="text-amber-300">{s.meses_pagados_proveedor || 1} mes(es)</b> (Vence el{" "}
-                      <b>{formatearFechaDMA(s.fecha_renovacion_proveedor)}</b>).
+                      Plan {diasTot}d (Corte {formatearFechaDMA(s.fecha_corte)}) · Pago proveedor: {s.meses_pagados_proveedor || 1}M (Corte {formatearFechaDMA(s.fecha_renovacion_proveedor)}).
                     </p>
                   </div>
 
@@ -339,7 +324,7 @@ export default function ModuloRenovaciones({
                       onClick={() => avanzarCicloProveedor(s, 1)}
                       className="px-3.5 py-2 bg-[#66FF00] text-black font-black rounded-xl text-xs cursor-pointer"
                     >
-                      ✅ Ya pagué +1 Mes al Proveedor (+30d)
+                      ✅ Ya pagué +1 Mes (+30d)
                     </button>
                     <button
                       onClick={() => avanzarCicloProveedor(s, 3)}
@@ -357,7 +342,7 @@ export default function ModuloRenovaciones({
         <div className="space-y-4">
           {lotesPorRevendedor.length === 0 ? (
             <div className="bg-[#111A10] border border-[#233820] rounded-2xl p-8 text-center text-gray-400 text-xs">
-              Ningún revendedor tiene cuentas que venzan Hoy o en 1 día.
+              Ningún revendedor tiene cuentas que venzan Hoy o Mañana.
             </div>
           ) : (
             lotesPorRevendedor.map(({ revendedor: rev, cuentas }) => {
@@ -370,7 +355,7 @@ export default function ModuloRenovaciones({
                         🤝 Revendedor: {rev.nombre} (📞 {rev.telefono})
                       </span>
                       <h3 className="text-base font-black text-white mt-1">
-                        Tiene {cuentas.length} cuenta(s) por vencer (Hoy / 1 día)
+                        Lote de Hoy y Mañana: {cuentas.length} cuenta(s)
                       </h3>
                     </div>
 
@@ -378,7 +363,7 @@ export default function ModuloRenovaciones({
                       <button
                         onClick={() => {
                           navigator.clipboard.writeText(msgLote);
-                          notificar(`¡Lista de ${cuentas.length} cuentas copiada!`);
+                          notificar(`¡Lote de ${cuentas.length} cuentas copiado!`);
                         }}
                         className="px-4 py-2.5 bg-[#1A2B18] text-[#66FF00] border border-[#66FF00]/50 font-black rounded-xl text-xs flex items-center gap-1.5 cursor-pointer"
                       >
@@ -389,7 +374,7 @@ export default function ModuloRenovaciones({
                         onClick={() => enviarWhatsappDirecto(rev.telefono, msgLote)}
                         className="px-4 py-2.5 bg-[#66FF00] text-black font-black rounded-xl text-xs flex items-center gap-1.5 cursor-pointer"
                       >
-                        <Send className="w-4 h-4" /> 📲 Enviar Lote a su WhatsApp
+                        <Send className="w-4 h-4" /> 📲 Avisar Lote WhatsApp
                       </button>
                     </div>
                   </div>
@@ -402,34 +387,60 @@ export default function ModuloRenovaciones({
         <div className="space-y-3">
           {listaMostrar.length === 0 ? (
             <div className="bg-[#111A10] border border-[#233820] rounded-2xl p-8 text-center text-gray-400 text-xs">
-              No hay cuentas que venzan Hoy o en 1 día en esta bandeja.
+              No hay cuentas que venzan Hoy o Mañana en esta bandeja.
             </div>
           ) : (
             listaMostrar.map((s) => {
               const dias = calcularDias(s.fecha_corte);
-              const textoDias = dias === 0 ? "¡Vence HOY!" : "Vence en 1 día";
+              const textoDias = dias === 0 ? "¡Vence HOY!" : "Vence Mañana (1d)";
               const msgCorto = generarMensajeRenovacionCorto(s, textoDias);
+              const matEnlazada = s.matriz_id ? matrices.find((m) => m.id === s.matriz_id) : null;
+              const esDeProveedor = s.origen === "proveedor" && !matEnlazada;
 
               return (
                 <div key={s.id} className="bg-[#111A10] border border-[#233820] rounded-2xl p-4 space-y-3">
                   <div className="flex flex-wrap justify-between items-start gap-2">
-                    <div>
-                      <span className="px-2 py-0.5 text-xs font-bold rounded bg-[#66FF00]/20 text-[#66FF00]">{s.plataforma}</span>
-                      <span className="ml-2 text-xs font-bold text-orange-400">{textoDias}</span>
-                      <span
-                        className={`ml-2 px-2 py-0.5 text-[10px] font-black rounded-full ${
-                          s.avisado_renovacion
-                            ? "bg-emerald-500 text-black"
-                            : "bg-orange-950 text-orange-300 border border-orange-500"
-                        }`}
-                      >
-                        {s.avisado_renovacion ? "✓ Ya Avisado" : "⏳ No Avisado"}
-                      </span>
+                    <div className="space-y-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="px-2 py-0.5 text-xs font-bold rounded bg-[#66FF00]/20 text-[#66FF00]">{s.plataforma}</span>
+                        <span className="text-xs font-bold text-orange-400">{textoDias}</span>
+                        {s.tipo_comprador === "revendedor" && (
+                          <span className="px-2 py-0.5 text-[10px] font-black rounded-full bg-purple-950 text-purple-300 border border-purple-500/40">
+                            🤝 Rev: {s.nombre_cliente}
+                          </span>
+                        )}
+                        <span
+                          className={`px-2 py-0.5 text-[10px] font-black rounded-full ${
+                            s.avisado_renovacion
+                              ? "bg-emerald-500 text-black"
+                              : "bg-orange-950 text-orange-300 border border-orange-500"
+                          }`}
+                        >
+                          {s.avisado_renovacion ? "✓ Ya Avisado" : "⏳ No Avisado"}
+                        </span>
+                      </div>
+
                       <h3 className="font-bold text-base mt-1">
-                        {s.nombre_cliente} — <span className="text-[#66FF00] font-mono">{s.telefono_cliente}</span>
+                        {s.nombre_cliente_final || s.nombre_cliente} —{" "}
+                        <span className="text-[#66FF00] font-mono">
+                          {s.telefono_cliente_final || s.telefono_cliente}
+                        </span>
                       </h3>
+
                       <p className="text-xs text-gray-300">
-                        Cuenta: <b className="text-white">{s.correo_cuenta}</b> ({s.nombre_perfil}) · Corte: {formatearFechaDMA(s.fecha_corte)}
+                        Cuenta: <b className="text-white font-mono">{s.correo_cuenta}</b> ({s.nombre_perfil}) · Corte: {formatearFechaDMA(s.fecha_corte)}
+                      </p>
+
+                      <p className="text-xs font-bold">
+                        {matEnlazada ? (
+                          <span className="text-cyan-300 inline-flex items-center gap-1">
+                            <Layers className="w-3.5 h-3.5" /> Enlazada a Matriz: <b className="font-mono">{matEnlazada.correo}</b> · Matriz vence: <b>{formatearFechaDMA(matEnlazada.fecha_corte_matriz)}</b>
+                          </span>
+                        ) : esDeProveedor ? (
+                          <span className="text-amber-300 inline-flex items-center gap-1">
+                            <Truck className="w-3.5 h-3.5" /> Origen: <b>Proveedor ({s.nombre_proveedor || "Externo"})</b>
+                          </span>
+                        ) : null}
                       </p>
                     </div>
 
@@ -445,7 +456,9 @@ export default function ModuloRenovaciones({
                       </button>
 
                       <button
-                        onClick={() => enviarWhatsappDirecto(s.telefono_cliente, msgCorto)}
+                        onClick={() =>
+                          enviarWhatsappDirecto(s.telefono_cliente_final || s.telefono_cliente, msgCorto)
+                        }
                         className="px-3 py-1.5 bg-[#66FF00] text-black rounded-xl text-xs font-black flex items-center gap-1 cursor-pointer"
                       >
                         <Send className="w-3.5 h-3.5" /> 📲 Enviar a WhatsApp

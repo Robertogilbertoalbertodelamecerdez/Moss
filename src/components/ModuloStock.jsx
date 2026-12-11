@@ -1,5 +1,5 @@
 "use client";
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useMemo } from "react";
 import { supabase, PLATAFORMAS, formatearFechaDMA, extraerFechaLocalISO } from "@/config";
 import { extraerDatosProveedor } from "@/utils/extractorProveedor";
 import {
@@ -33,8 +33,8 @@ import {
   RefreshCw,
   ChevronDown,
   ChevronUp,
-  MessageSquare,
-  ShoppingBag
+  ShoppingBag,
+  Share2
 } from "lucide-react";
 
 const esPlataformaNoRenovableDefecto = (nombrePlat = "") => {
@@ -67,7 +67,6 @@ export default function ModuloStock({
   const [modalNuevoProv, setModalNuevoProv] = useState(false);
   const [matrizEditar, setMatrizEditar] = useState(null);
 
-  // Matrices colapsadas por defecto; se expanden solo al hacer clic
   const [matricesExpandidas, setMatricesExpandidas] = useState({});
   const [matricesHabilitadasRev, setMatricesHabilitadasRev] = useState({});
 
@@ -83,7 +82,6 @@ export default function ModuloStock({
   const [textoNotasEditModal, setTextoNotasEditModal] = useState("");
 
   const [vistaPropietarioStock, setVistaPropietarioStock] = useState(adminKeyActual);
-  // 'activas' | 'por_vencer' | 'vencidas' | 'papelera'
   const [estadoVistaMatriz, setEstadoVistaMatriz] = useState("activas");
   const [confirmarEliminarMatrizId, setConfirmarEliminarMatrizId] = useState(null);
   const [confirmarBorrarPerfilId, setConfirmarBorrarPerfilId] = useState(null);
@@ -91,7 +89,17 @@ export default function ModuloStock({
   const [busquedaStock, setBusquedaStock] = useState("");
   const [filtroPlatStock, setFiltroPlatStock] = useState("Todas");
 
-  // Modal vender cupo / cuenta Spotify Invitación desde Stock
+  // Modal Revender perfil de una matriz (muestra vencimiento de la matriz y del cliente previo)
+  const [modalRevenderAbierto, setModalRevenderAbierto] = useState(false);
+  const [matrizRevenderSelId, setMatrizRevenderSelId] = useState("");
+  const [perfilRevenderSelId, setPerfilRevenderSelId] = useState("");
+  const [clienteNuevoRevender, setClienteNuevoRevender] = useState("");
+  const [telNuevoRevender, setTelNuevoRevender] = useState("");
+  const [precioRevenderInput, setPrecioRevenderInput] = useState("");
+  const [diasRevenderInput, setDiasRevenderInput] = useState(30);
+  const [guardandoRevender, setGuardandoRevender] = useState(false);
+
+  // Modal vender cupo / Spotify Invitación desde Stock
   const [ventaMatrizModal, setVentaMatrizModal] = useState(null);
   const [clienteVentaMat, setClienteVentaMat] = useState("");
   const [telVentaMat, setTelVentaMat] = useState("");
@@ -197,6 +205,22 @@ export default function ModuloStock({
     return !esPlataformaNoRenovableDefecto(nombrePlat);
   };
 
+  const marcarNoRenuevaYLiberarCupo = async (perfil, matriz, subOcup) => {
+    if (!perfil) return;
+    await supabase.from("perfiles_matriz").update({ ocupado: false, caido: false }).eq("id", perfil.id);
+    if (subOcup) {
+      await supabase
+        .from("suscripciones")
+        .update({ estado: "No Renovo", perfil_id: null })
+        .eq("id", subOcup.id);
+    }
+    if (perfilModal?.perfil?.id === perfil.id) {
+      setPerfilModal(null);
+    }
+    await recargarTodo();
+    notificar(`✓ Marcado como No renueva y cupo liberado en ${perfil.nombre_perfil}`);
+  };
+
   const liberarPorVencerHoyO1Dia = async (matriz) => {
     const perfiles = matriz.perfiles_matriz || [];
     let liberados = 0;
@@ -277,6 +301,158 @@ export default function ModuloStock({
     return { costoMatriz, recuperado, balance, cantVendidos: ventasDeEstaMatriz.length };
   };
 
+  const abrirModalRevenderGeneral = () => {
+    const disponibles = matrices.filter((m) => !m.en_papelera);
+    const primeraMat = disponibles[0];
+    const primerPerfil = primeraMat?.perfiles_matriz?.[0];
+    setMatrizRevenderSelId(primeraMat?.id || "");
+    setPerfilRevenderSelId(primerPerfil?.id || "");
+    setClienteNuevoRevender("");
+    setTelNuevoRevender("");
+    setPrecioRevenderInput("20");
+    setDiasRevenderInput(30);
+    setModalRevenderAbierto(true);
+  };
+
+  const matrizRevenderActiva = useMemo(
+    () => matrices.find((m) => m.id === matrizRevenderSelId) || null,
+    [matrices, matrizRevenderSelId]
+  );
+
+  const subAnteriorEnPerfilRevender = useMemo(() => {
+    if (!perfilRevenderSelId) return null;
+    return (
+      suscripciones.find(
+        (s) => s.perfil_id === perfilRevenderSelId && !s.en_papelera && s.estado !== "Reembolsada"
+      ) || null
+    );
+  }, [suscripciones, perfilRevenderSelId]);
+
+  const confirmarRevenderPerfilSeleccionado = async (e) => {
+    e.preventDefault();
+    if (!matrizRevenderActiva || !perfilRevenderSelId) {
+      return notificar("Selecciona una matriz y un perfil", "error");
+    }
+    if (!clienteNuevoRevender.trim() || !telNuevoRevender.trim()) {
+      return notificar("Completa nombre y teléfono del nuevo cliente", "error");
+    }
+
+    const slot = (matrizRevenderActiva.perfiles_matriz || []).find(
+      (p) => p.id === perfilRevenderSelId
+    );
+    if (!slot) return notificar("Perfil no encontrado", "error");
+
+    setGuardandoRevender(true);
+    try {
+      const diasTot = Math.max(1, Number(diasRevenderInput || 30));
+      const mesesTot = Math.max(1, Math.round(diasTot / 30));
+      const montoCob = Number(precioRevenderInput || 0);
+
+      const hoyStr = new Intl.DateTimeFormat("en-CA", {
+        timeZone: "America/La_Paz",
+        year: "numeric",
+        month: "2-digit",
+        day: "2-digit"
+      }).format(new Date());
+
+      const fCorteObj = new Date(hoyStr + "T12:00:00");
+      fCorteObj.setDate(fCorteObj.getDate() + diasTot);
+      const fechaCorteStr = fCorteObj.toISOString().split("T")[0];
+
+      if (subAnteriorEnPerfilRevender) {
+        await supabase
+          .from("suscripciones")
+          .update({ estado: "Revendida", perfil_id: null })
+          .eq("id", subAnteriorEnPerfilRevender.id);
+      }
+
+      await supabase.from("clientes").upsert(
+        [{ telefono: telNuevoRevender.trim(), nombre: clienteNuevoRevender.trim() }],
+        { onConflict: "telefono" }
+      );
+
+      const { data: nuevaSub, error: errSub } = await supabase
+        .from("suscripciones")
+        .insert([
+          {
+            admin_propietario: matrizRevenderActiva.admin_propietario || adminKeyActual,
+            tipo_comprador: "cliente",
+            telefono_cliente: telNuevoRevender.trim(),
+            nombre_cliente: clienteNuevoRevender.trim(),
+            plataforma: matrizRevenderActiva.plataforma,
+            tipo_cuenta: "1 Dispositivo",
+            origen: "stock",
+            matriz_id: matrizRevenderActiva.id,
+            perfil_id: slot.id,
+            proveedor_id: matrizRevenderActiva.proveedor_id || null,
+            nombre_proveedor: matrizRevenderActiva.nombre_proveedor || null,
+            telefono_proveedor: matrizRevenderActiva.telefono_proveedor || null,
+            correo_cuenta: matrizRevenderActiva.correo,
+            password_cuenta: matrizRevenderActiva.password || "",
+            nombre_perfil: slot.nombre_perfil,
+            pin_perfil: slot.pin || "",
+            costo_proveedor: 0,
+            precio_venta: montoCob,
+            pagado_al_admin: true,
+            meses_contratados: mesesTot,
+            dias_totales: diasTot,
+            fecha_venta: hoyStr,
+            fecha_corte: fechaCorteStr,
+            estado: "Activa"
+          }
+        ])
+        .select()
+        .single();
+
+      if (errSub) throw errSub;
+
+      await supabase.from("perfiles_matriz").update({ ocupado: true, caido: false }).eq("id", slot.id);
+
+      await supabase.from("movimientos_yolo").insert([
+        {
+          admin_propietario: matrizRevenderActiva.admin_propietario || adminKeyActual,
+          tipo: "Ingreso Venta",
+          monto: Math.abs(montoCob),
+          afecta_ganancia_neta: true,
+          descripcion: `Reventa ${matrizRevenderActiva.plataforma} (${slot.nombre_perfil}) a ${clienteNuevoRevender.trim()}`,
+          referencia_id: nuevaSub.id
+        }
+      ]);
+
+      const msg = generarMensajeEntrega(
+        clienteNuevoRevender.trim(),
+        telNuevoRevender.trim(),
+        [
+          {
+            plataforma: matrizRevenderActiva.plataforma,
+            tipoCuenta: "1 Dispositivo",
+            correoFinal: matrizRevenderActiva.correo,
+            passFinal: matrizRevenderActiva.password,
+            perfilFinal: slot.nombre_perfil,
+            pinFinal: slot.pin,
+            meses: mesesTot,
+            diasTotales: diasTot,
+            fechaCorte: fechaCorteStr,
+            precioVenta: montoCob
+          }
+        ],
+        "",
+        null,
+        false,
+        ""
+      );
+
+      setModalRevenderAbierto(false);
+      setMensajeReemplazoListo(msg);
+      await recargarTodo();
+      notificar(`¡${slot.nombre_perfil} revendido a ${clienteNuevoRevender.trim()}!`);
+    } catch (err) {
+      notificar("Error al revender: " + err.message, "error");
+    } finally {
+      setGuardandoRevender(false);
+    }
+  };
+
   const abrirModalVenderDesdeMatriz = (matriz) => {
     const cfg = plataformasList.find(
       (p) => String(p.nombre || "").toLowerCase() === String(matriz.plataforma || "").toLowerCase()
@@ -314,13 +490,12 @@ export default function ModuloStock({
       const mesesTot = Math.max(1, Math.round(diasTot / 30));
       const montoCob = Number(precioVentaMat || 0);
 
-      const hoy = new Date();
       const fechaVentaStr = new Intl.DateTimeFormat("en-CA", {
         timeZone: "America/La_Paz",
         year: "numeric",
         month: "2-digit",
         day: "2-digit"
-      }).format(hoy);
+      }).format(new Date());
 
       const fCorteObj = new Date(fechaVentaStr + "T12:00:00");
       fCorteObj.setDate(fCorteObj.getDate() + diasTot);
@@ -922,7 +1097,7 @@ export default function ModuloStock({
   const matricesPorVencerLista = sinPapelera
     .filter((m) => {
       const d = calcularDiasRestantes(m.fecha_corte_matriz);
-      return d >= 0 && d <= 5;
+      return d >= 0 && d <= 3;
     })
     .sort((a, b) => calcularDiasRestantes(a.fecha_corte_matriz) - calcularDiasRestantes(b.fecha_corte_matriz));
   const matricesNoVencidasLista = sinPapelera.filter((m) => calcularDiasRestantes(m.fecha_corte_matriz) >= 0);
@@ -937,7 +1112,7 @@ export default function ModuloStock({
       ? matricesPorVencerLista
       : matricesNoVencidasLista;
 
-  const resumenGlobalMatrices = React.useMemo(() => {
+  const resumenGlobalMatrices = useMemo(() => {
     let inversionTotal = 0;
     let recuperadoTotal = 0;
     sinPapelera.forEach((m) => {
@@ -952,23 +1127,51 @@ export default function ModuloStock({
     };
   }, [sinPapelera, suscripciones]);
 
-  const matricesFiltradas = matricesActivas.filter((m) => {
-    if (filtroPlatStock !== "Todas" && m.plataforma !== filtroPlatStock) return false;
-    if (busquedaStock.trim() !== "") {
-      const q = busquedaStock.toLowerCase().trim();
-      const coincideM =
-        (m.correo || "").toLowerCase().includes(q) ||
-        (m.plataforma || "").toLowerCase().includes(q) ||
-        (m.notas || "").toLowerCase().includes(q) ||
-        (m.nombre_proveedor || "").toLowerCase().includes(q);
-      const clientesDentro = suscripciones.filter((s) => s.matriz_id === m.id && !s.en_papelera);
-      const coincideC = clientesDentro.some(
-        (s) => (s.telefono_cliente || "").toLowerCase().includes(q) || (s.nombre_cliente || "").toLowerCase().includes(q)
-      );
-      if (!coincideM && !coincideC) return false;
-    }
-    return true;
-  });
+  const matricesFiltradas = useMemo(() => {
+    const lista = matricesActivas.filter((m) => {
+      if (filtroPlatStock !== "Todas" && m.plataforma !== filtroPlatStock) return false;
+      if (busquedaStock.trim() !== "") {
+        const q = busquedaStock.toLowerCase().trim();
+        const coincideM =
+          (m.correo || "").toLowerCase().includes(q) ||
+          (m.plataforma || "").toLowerCase().includes(q) ||
+          (m.notas || "").toLowerCase().includes(q) ||
+          (m.nombre_proveedor || "").toLowerCase().includes(q);
+        const clientesDentro = suscripciones.filter((s) => s.matriz_id === m.id && !s.en_papelera);
+        const coincideC = clientesDentro.some(
+          (s) => (s.telefono_cliente || "").toLowerCase().includes(q) || (s.nombre_cliente || "").toLowerCase().includes(q)
+        );
+        if (!coincideM && !coincideC) return false;
+      }
+      return true;
+    });
+
+    // Ordenar: 1) por vencer <=3d arriba, 2) con cupo disponible arriba, 3) menor días restantes primero
+    return [...lista].sort((a, b) => {
+      const dA = calcularDiasRestantes(a.fecha_corte_matriz);
+      const dB = calcularDiasRestantes(b.fecha_corte_matriz);
+      const pvA = dA >= 0 && dA <= 3 ? 1 : 0;
+      const pvB = dB >= 0 && dB <= 3 ? 1 : 0;
+      if (pvA !== pvB) return pvB - pvA;
+
+      const libA = (a.perfiles_matriz || []).filter((p) => !p.ocupado && !p.caido).length > 0 ? 1 : 0;
+      const libB = (b.perfiles_matriz || []).filter((p) => !p.ocupado && !p.caido).length > 0 ? 1 : 0;
+      if (libA !== libB) return libB - libA;
+
+      return dA - dB;
+    });
+  }, [matricesActivas, filtroPlatStock, busquedaStock, suscripciones]);
+
+  // Agrupar matrices por categoría/plataforma
+  const gruposPorCategoria = useMemo(() => {
+    const mapa = {};
+    matricesFiltradas.forEach((m) => {
+      const cat = m.plataforma || "Sin Categoría";
+      if (!mapa[cat]) mapa[cat] = [];
+      mapa[cat].push(m);
+    });
+    return Object.entries(mapa);
+  }, [matricesFiltradas]);
 
   const infoMenuMatriz = matrizMenuModal
     ? (() => {
@@ -1033,11 +1236,11 @@ export default function ModuloStock({
             onClick={() => setEstadoVistaMatriz(estadoVistaMatriz === "por_vencer" ? "activas" : "por_vencer")}
             className={`px-3.5 py-1.5 rounded-xl text-xs font-extrabold border flex items-center gap-1.5 cursor-pointer ${
               estadoVistaMatriz === "por_vencer"
-                ? "bg-yellow-400 text-black border-yellow-300"
-                : "bg-[#070B06] text-yellow-300 border-yellow-500/40"
+                ? "bg-orange-400 text-black border-orange-300"
+                : "bg-[#070B06] text-orange-300 border-orange-500/40"
             }`}
           >
-            ⏳ Más por vencer ({matricesPorVencerLista.length})
+            ⏳ Por vencer ≤ 3d ({matricesPorVencerLista.length})
           </button>
 
           <button
@@ -1106,14 +1309,21 @@ export default function ModuloStock({
               : estadoVistaMatriz === "vencidas"
               ? `Matrices Vencidas (${matricesActivas.length})`
               : estadoVistaMatriz === "por_vencer"
-              ? `Matrices por Vencer ≤ 5d (${matricesActivas.length})`
-              : `Matrices Activas (${matricesActivas.length})`}
+              ? `Matrices por Vencer ≤ 3d (${matricesActivas.length})`
+              : `Matrices por Categoría (${matricesActivas.length})`}
           </h2>
           <p className="text-xs text-gray-300">
-            Toca cualquier matriz para expandir sus perfiles, clientes, mensajes y acciones.
+            Organizadas por categoría; las que vencen en 3 días o menos alumbran en naranja y van arriba.
           </p>
         </div>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
+          <button
+            type="button"
+            onClick={abrirModalRevenderGeneral}
+            className="px-4 py-3 bg-purple-600 hover:bg-purple-500 text-white font-black text-xs rounded-2xl flex items-center gap-1.5 cursor-pointer"
+          >
+            <Share2 className="w-4 h-4" /> Revender Perfil
+          </button>
           <button
             onClick={() => setModalNuevoProv(true)}
             className="px-4 py-3 bg-[#1A2B18] text-[#66FF00] border border-[#66FF00]/40 font-extrabold text-xs rounded-2xl cursor-pointer"
@@ -1122,7 +1332,7 @@ export default function ModuloStock({
           </button>
           <button
             onClick={() => setModalNuevaMatriz(true)}
-            className="px-6 py-3 bg-[#66FF00] text-black font-black text-xs sm:text-sm rounded-2xl cursor-pointer"
+            className="px-5 py-3 bg-[#66FF00] text-black font-black text-xs sm:text-sm rounded-2xl cursor-pointer"
           >
             + NUEVA MATRIZ
           </button>
@@ -1167,363 +1377,537 @@ export default function ModuloStock({
         </div>
       </div>
 
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-        {matricesFiltradas.map((matriz) => {
-          const perfiles = (matriz.perfiles_matriz || []).sort((a, b) => a.numero_slot - b.numero_slot);
-          const libres = perfiles.filter((p) => !p.ocupado && !p.caido).length;
-          const diasVida = calcularDiasRestantes(matriz.fecha_corte_matriz);
-          const matrizYaVencio = diasVida < 0;
-          const bal = calcularBalanceMatriz(matriz);
-          const expandida = Boolean(matricesExpandidas[matriz.id]);
-          const esSpotInv = String(matriz.plataforma || "").toLowerCase().includes("spotify");
+      {/* LISTA AGRUPADA POR CATEGORÍA / PLATAFORMA */}
+      <div className="space-y-6">
+        {gruposPorCategoria.map(([nombreCategoria, listaCat]) => (
+          <div key={nombreCategoria} className="space-y-3">
+            <div className="flex items-center justify-between border-b border-[#233820] pb-2">
+              <h3 className="text-sm font-black uppercase tracking-wider text-[#66FF00]">
+                📺 {nombreCategoria} ({listaCat.length})
+              </h3>
+            </div>
 
-          const habilitadaRev =
-            matricesHabilitadasRev[matriz.id] !== undefined
-              ? Boolean(matricesHabilitadasRev[matriz.id])
-              : (matriz.admin_propietario || "admin") === "admin";
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              {listaCat.map((matriz) => {
+                const perfiles = (matriz.perfiles_matriz || []).sort((a, b) => a.numero_slot - b.numero_slot);
+                const libres = perfiles.filter((p) => !p.ocupado && !p.caido).length;
+                const diasVida = calcularDiasRestantes(matriz.fecha_corte_matriz);
+                const matrizYaVencio = diasVida < 0;
+                const porVencerMatriz = !matrizYaVencio && diasVida <= 3;
+                const bal = calcularBalanceMatriz(matriz);
+                const expandida = Boolean(matricesExpandidas[matriz.id]);
+                const esSpotInv = String(matriz.plataforma || "").toLowerCase().includes("spotify");
 
-          return (
-            <div
-              key={matriz.id}
-              className={`bg-[#111A10] border rounded-2xl p-4 space-y-3 overflow-hidden ${
-                matriz.estado === "Caida" ? "border-2 border-red-500 bg-red-950/15" : "border-[#233820]"
-              }`}
-            >
-              {/* CABECERA COMPACTA CLICKEABLE PARA EXPANDIR */}
-              <div className="flex justify-between items-start gap-2">
-                <div
-                  onClick={() => alternarExpandirMatriz(matriz.id)}
-                  className="min-w-0 flex-1 cursor-pointer"
-                >
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    <span className="px-2.5 py-0.5 text-xs font-bold rounded-full bg-[#66FF00]/20 text-[#66FF00]">
-                      {matriz.plataforma}
-                    </span>
-                    <span className="px-2 py-0.5 text-[10px] rounded bg-gray-800 text-gray-300 font-bold">
-                      🚚 {matriz.nombre_proveedor || "Sin asignar"}
-                    </span>
-                    <span className="inline-flex items-center gap-0.5 text-[10px] text-[#66FF00] font-extrabold">
-                      {expandida ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}{" "}
-                      {expandida ? "Ocultar perfiles" : "Ver perfiles"}
-                    </span>
-                  </div>
+                const habilitadaRev =
+                  matricesHabilitadasRev[matriz.id] !== undefined
+                    ? Boolean(matricesHabilitadasRev[matriz.id])
+                    : (matriz.admin_propietario || "admin") === "admin";
 
-                  <h3 className="font-bold text-sm sm:text-base mt-1 break-all">
-                    {recortarLinkVisual(matriz.correo)}
-                  </h3>
-
-                  <p className="text-xs text-gray-400 truncate">
-                    {esSpotInv ? (
-                      <>Link: <span className="text-cyan-300 font-mono">{recortarLinkVisual(matriz.password) || "Sin link"}</span></>
-                    ) : (
-                      <>Clave: <span className="text-white font-mono">{matriz.password || "N/A"}</span></>
-                    )}{" "}
-                    · Costo: <b className="text-orange-300">Bs {bal.costoMatriz.toFixed(2)}</b>
-                  </p>
-
-                  <p className="text-xs mt-0.5">
-                    Recuperado: <b className="text-white">Bs {bal.recuperado.toFixed(2)}</b> ({bal.cantVendidos} vtas) ·{" "}
-                    {bal.balance >= 0 ? (
-                      <span className="text-[#66FF00] font-black">✓ Ganancia: +Bs {bal.balance.toFixed(2)}</span>
-                    ) : (
-                      <span className="text-amber-300 font-black">⏳ Falta: Bs {Math.abs(bal.balance).toFixed(2)}</span>
-                    )}
-                  </p>
-                </div>
-
-                <div className="flex items-start gap-1.5 shrink-0">
-                  <div className="text-right space-y-1">
-                    <span className="text-xs font-bold px-2.5 py-1 rounded-lg bg-[#66FF00]/15 text-[#66FF00] inline-block">
-                      {libres} / {perfiles.length} Libres
-                    </span>
-                    <p className={`text-[11px] font-bold ${matrizYaVencio ? "text-red-400" : "text-gray-400"}`}>
-                      {matrizYaVencio
-                        ? `Venció hace ${Math.abs(diasVida)}d`
-                        : `Vence: ${formatearFechaDMA(matriz.fecha_corte_matriz)} (${diasVida}d)`}
-                    </p>
-                  </div>
-
-                  {!matriz.en_papelera && (
-                    <button
-                      type="button"
-                      onClick={() => setMatrizMenuModal(matriz)}
-                      className="p-2 rounded-xl bg-[#070B06] hover:bg-[#1A2B18] border border-[#2A4226] text-gray-200 cursor-pointer"
-                      title="Opciones de la Matriz"
-                    >
-                      <MoreVertical className="w-4 h-4" />
-                    </button>
-                  )}
-                </div>
-              </div>
-
-              {/* BARRA RÁPIDA EN LA TARJETA: VENDER + HABILITAR REVENDEDORES */}
-              {!matriz.en_papelera && (
-                <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-[#1E331A]">
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    {libres > 0 && (
-                      <button
-                        type="button"
-                        onClick={() => abrirModalVenderDesdeMatriz(matriz)}
-                        className="px-3 py-1.5 rounded-xl bg-[#66FF00] hover:bg-[#52cc00] text-black font-black text-xs flex items-center gap-1 cursor-pointer"
-                      >
-                        <ShoppingBag className="w-3.5 h-3.5" /> Vender ({libres})
-                      </button>
-                    )}
-
-                    <button
-                      type="button"
-                      onClick={() => toggleHabilitarMatrizParaRevendedores(matriz)}
-                      className={`px-2.5 py-1.5 rounded-xl text-[11px] font-extrabold border cursor-pointer ${
-                        habilitadaRev
-                          ? "bg-[#142412] text-[#66FF00] border-[#66FF00]/50"
-                          : "bg-gray-900 text-gray-400 border-gray-700"
-                      }`}
-                    >
-                      {habilitadaRev ? "✓ Visible Revendedores" : "🔒 Oculta Revendedores"}
-                    </button>
-                  </div>
-
-                  <button
-                    type="button"
-                    onClick={() => alternarExpandirMatriz(matriz.id)}
-                    className="px-2.5 py-1.5 rounded-xl bg-[#070B06] text-gray-300 border border-[#2A4226] text-[11px] font-bold cursor-pointer"
+                return (
+                  <div
+                    key={matriz.id}
+                    className={`bg-[#111A10] border rounded-2xl p-4 space-y-3 overflow-hidden transition ${
+                      matriz.estado === "Caida"
+                        ? "border-2 border-red-500 bg-red-950/15"
+                        : porVencerMatriz
+                        ? "border-2 border-orange-400 bg-orange-950/20 shadow-[0_0_20px_rgba(251,146,60,0.22)]"
+                        : "border-[#233820]"
+                    }`}
                   >
-                    {expandida ? "Cerrar ▲" : "Abrir Perfiles ▼"}
-                  </button>
-                </div>
-              )}
-
-              {/* PERFILES EXPANDIDOS SOLO CUANDO SE HACE CLIC EN LA MATRIZ */}
-              {!matriz.en_papelera && expandida && (
-                <div className="space-y-2 pt-2 border-t border-[#1E331A] animate-modal">
-                  {perfiles.map((p) => {
-                    const subOcup = suscripciones.find(
-                      (s) => s.perfil_id === p.id && !s.en_papelera && s.estado !== "Reembolsada"
-                    );
-                    const pidiendoBorrar = confirmarBorrarPerfilId === p.id;
-                    const diasPerfil = subOcup ? calcularDiasRestantes(subOcup.fecha_corte) : 999;
-                    const puedeRenovarPerfil =
-                      subOcup && esRenovablePlat(matriz.plataforma) && subOcup.estado === "Activa";
-
-                    const msgPerfil = subOcup
-                      ? generarMensajeEntrega(
-                          subOcup.nombre_cliente,
-                          subOcup.telefono_cliente,
-                          [
-                            {
-                              plataforma: subOcup.plataforma,
-                              tipoCuenta: subOcup.tipo_cuenta || "1 Dispositivo",
-                              correoFinal: subOcup.correo_cuenta,
-                              passFinal: subOcup.password_cuenta,
-                              perfilFinal: subOcup.nombre_perfil,
-                              pinFinal: subOcup.pin_perfil,
-                              linkInvitacion: esSpotInv ? subOcup.password_cuenta : "",
-                              direccion: esSpotInv ? subOcup.pin_perfil : "",
-                              meses: subOcup.meses_contratados || 1,
-                              diasTotales: subOcup.dias_totales || 30,
-                              fechaCorte: subOcup.fecha_corte,
-                              precioVenta: subOcup.precio_venta
-                            }
-                          ],
-                          "",
-                          null,
-                          subOcup.tipo_comprador === "revendedor" || subOcup.tipo_comprador === "subadmin"
-                        ).completo
-                      : "";
-
-                    return (
+                    <div className="flex justify-between items-start gap-2">
                       <div
-                        key={p.id}
-                        className={`p-3 rounded-2xl border flex flex-wrap justify-between items-center gap-2 text-xs ${
-                          p.caido
-                            ? "bg-red-950/60 border-red-500"
-                            : p.ocupado && subOcup
-                            ? "bg-[#070B06] border-[#2A4226]"
-                            : "bg-[#142412] border-[#66FF00]/40"
-                        }`}
+                        onClick={() => alternarExpandirMatriz(matriz.id)}
+                        className="min-w-0 flex-1 cursor-pointer"
                       >
-                        {pidiendoBorrar ? (
-                          <div className="w-full flex items-center justify-between gap-2">
-                            <span className="text-xs font-black text-red-300">
-                              ¿Eliminar {p.nombre_perfil}?
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span className="px-2.5 py-0.5 text-xs font-bold rounded-full bg-[#66FF00]/20 text-[#66FF00]">
+                            {matriz.plataforma}
+                          </span>
+                          {porVencerMatriz && (
+                            <span className="px-2 py-0.5 text-[10px] font-black rounded-full bg-orange-400 text-black">
+                              ⏳ Por vencer ({diasVida}d)
                             </span>
-                            <div className="flex gap-1.5">
-                              <button
-                                type="button"
-                                onClick={() => eliminarPerfilIndividualConfirmado(p, matriz)}
-                                className="px-2.5 py-1 bg-red-600 text-white rounded-lg text-xs font-black cursor-pointer"
-                              >
-                                Sí
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => setConfirmarBorrarPerfilId(null)}
-                                className="px-2.5 py-1 bg-gray-800 text-white rounded-lg text-xs font-bold cursor-pointer"
-                              >
-                                No
-                              </button>
-                            </div>
-                          </div>
-                        ) : (
-                          <>
-                            <div
-                              onClick={() => abrirModalPersonita(p, matriz, subOcup)}
-                              className="min-w-0 flex-1 cursor-pointer"
-                            >
-                              <div className="flex flex-wrap items-center gap-1.5">
-                                <span className="font-black text-white">{p.nombre_perfil}</span>
-                                {p.pin && !esSpotInv && !matriz.plataforma.toLowerCase().includes("chat") ? (
-                                  <span className="text-[#66FF00] font-mono text-[11px]">(PIN {p.pin})</span>
-                                ) : null}
-                                {subOcup ? (
-                                  <span className="text-[11px] text-orange-300 font-bold">
-                                    · {subOcup.nombre_cliente} ({subOcup.telefono_cliente})
-                                  </span>
-                                ) : (
-                                  <span className="text-[11px] text-[#66FF00] font-bold">● Libre</span>
-                                )}
-                              </div>
-                              {subOcup && (
-                                <p className="text-[11px] text-gray-400 mt-0.5">
-                                  Vence: <b className="text-gray-200">{formatearFechaDMA(subOcup.fecha_corte)}</b>{" "}
-                                  ({diasPerfil < 0 ? `Venció hace ${Math.abs(diasPerfil)}d` : `${diasPerfil}d`})
-                                </p>
-                              )}
-                            </div>
+                          )}
+                          <span className="px-2 py-0.5 text-[10px] rounded bg-gray-800 text-gray-300 font-bold">
+                            🚚 {matriz.nombre_proveedor || "Sin asignar"}
+                          </span>
+                          <span className="inline-flex items-center gap-0.5 text-[10px] text-[#66FF00] font-extrabold">
+                            {expandida ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}{" "}
+                            {expandida ? "Ocultar" : "Ver info y perfiles"}
+                          </span>
+                        </div>
 
-                            <div className="flex flex-wrap items-center gap-1.5">
-                              {subOcup && (
-                                <>
-                                  <button
-                                    type="button"
-                                    onClick={() => {
-                                      navigator.clipboard.writeText(msgPerfil);
-                                      notificar(`Mensaje copiado para ${subOcup.nombre_cliente}`);
-                                    }}
-                                    className="px-2.5 py-1 rounded-lg bg-[#1A2B18] text-[#66FF00] border border-[#66FF00]/40 font-bold text-[11px] flex items-center gap-1 cursor-pointer"
-                                  >
-                                    <Copy className="w-3 h-3" /> Mensaje
-                                  </button>
+                        <h3 className="font-bold text-sm sm:text-base mt-1 break-all">
+                          {recortarLinkVisual(matriz.correo)}
+                        </h3>
 
-                                  {puedeRenovarPerfil && (
-                                    <button
-                                      type="button"
-                                      onClick={() => abrirModalPersonita(p, matriz, subOcup)}
-                                      className="px-2.5 py-1 rounded-lg bg-amber-400 text-black font-black text-[11px] cursor-pointer"
-                                    >
-                                      Renovar
-                                    </button>
-                                  )}
+                        <p className="text-xs text-gray-400 truncate">
+                          {esSpotInv ? (
+                            <>Link: <span className="text-cyan-300 font-mono">{recortarLinkVisual(matriz.password) || "Sin link"}</span></>
+                          ) : (
+                            <>Clave: <span className="text-white font-mono">{matriz.password || "N/A"}</span></>
+                          )}{" "}
+                          · Costo: <b className="text-orange-300">Bs {bal.costoMatriz.toFixed(2)}</b>
+                        </p>
 
-                                  {(p.caido || matriz.estado === "Caida" || diasPerfil < 0) && (
-                                    <button
-                                      type="button"
-                                      onClick={() => {
-                                        abrirModalPersonita(p, matriz, subOcup);
-                                        setModoReemplazoEnPersonita(true);
-                                      }}
-                                      className="px-2.5 py-1 rounded-lg bg-orange-400 text-black font-black text-[11px] cursor-pointer"
-                                    >
-                                      Reemplazo
-                                    </button>
-                                  )}
-                                </>
-                              )}
+                        <p className="text-xs mt-0.5">
+                          Recuperado: <b className="text-white">Bs {bal.recuperado.toFixed(2)}</b> ({bal.cantVendidos} vtas) ·{" "}
+                          {bal.balance >= 0 ? (
+                            <span className="text-[#66FF00] font-black">✓ Ganancia: +Bs {bal.balance.toFixed(2)}</span>
+                          ) : (
+                            <span className="text-amber-300 font-black">⏳ Falta: Bs {Math.abs(bal.balance).toFixed(2)}</span>
+                          )}
+                        </p>
+                      </div>
 
-                              <button
-                                type="button"
-                                onClick={() => setConfirmarBorrarPerfilId(p.id)}
-                                className="p-1 text-gray-500 hover:text-red-400 cursor-pointer"
-                                title="Eliminar perfil"
-                              >
-                                <Trash2 className="w-3.5 h-3.5" />
-                              </button>
-                            </div>
-                          </>
+                      <div className="flex items-start gap-1.5 shrink-0">
+                        <div className="text-right space-y-1">
+                          <span className="text-xs font-bold px-2.5 py-1 rounded-lg bg-[#66FF00]/15 text-[#66FF00] inline-block">
+                            {libres} / {perfiles.length} Libres
+                          </span>
+                          <p className={`text-[11px] font-bold ${matrizYaVencio ? "text-red-400" : porVencerMatriz ? "text-orange-300" : "text-gray-400"}`}>
+                            {matrizYaVencio
+                              ? `Venció hace ${Math.abs(diasVida)}d`
+                              : `Vence: ${formatearFechaDMA(matriz.fecha_corte_matriz)} (${diasVida}d)`}
+                          </p>
+                        </div>
+
+                        {!matriz.en_papelera && (
+                          <button
+                            type="button"
+                            onClick={() => setMatrizMenuModal(matriz)}
+                            className="p-2 rounded-xl bg-[#070B06] hover:bg-[#1A2B18] border border-[#2A4226] text-gray-200 cursor-pointer"
+                            title="Opciones de la Matriz"
+                          >
+                            <MoreVertical className="w-4 h-4" />
+                          </button>
                         )}
                       </div>
-                    );
-                  })}
-                </div>
-              )}
-
-              {matriz.en_papelera && (
-                <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-[#1E331A]">
-                  <button
-                    type="button"
-                    onClick={() => recuperarMatrizDePapelera(matriz)}
-                    className="px-3.5 py-2 bg-[#66FF00] text-black font-black rounded-xl text-xs flex items-center gap-1.5 cursor-pointer"
-                  >
-                    <RotateCcw className="w-4 h-4" /> ♻️ Recuperar Matriz
-                  </button>
-
-                  {confirmarEliminarMatrizId === matriz.id ? (
-                    <div className="flex items-center gap-1.5 bg-red-950/90 border border-red-500 px-3 py-1.5 rounded-xl">
-                      <span className="text-xs font-black text-red-200">¿Eliminar para siempre?</span>
-                      <button
-                        type="button"
-                        onClick={() => eliminarMatrizDefinitivamente(matriz)}
-                        className="px-2.5 py-1 bg-red-600 text-white rounded-lg text-xs font-black cursor-pointer"
-                      >
-                        Sí, eliminar
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setConfirmarEliminarMatrizId(null)}
-                        className="px-2.5 py-1 bg-gray-800 text-white rounded-lg text-xs font-bold cursor-pointer"
-                      >
-                        Cancelar
-                      </button>
                     </div>
-                  ) : (
-                    <button
-                      type="button"
-                      onClick={() => setConfirmarEliminarMatrizId(matriz.id)}
-                      className="px-3.5 py-2 bg-red-950/80 text-red-200 border border-red-600/60 rounded-xl text-xs font-extrabold flex items-center gap-1.5 cursor-pointer"
-                    >
-                      <Trash2 className="w-4 h-4" /> 🗑️ Eliminar para Siempre
-                    </button>
-                  )}
-                </div>
-              )}
 
-              {confirmarEliminarMatrizId === matriz.id && !matriz.en_papelera && (
-                <div className="flex items-center justify-between gap-2 bg-red-950 border border-red-500 p-2.5 rounded-xl text-xs">
-                  <span className="font-bold text-red-200">¿Qué deseas hacer con esta matriz?</span>
-                  <div className="flex gap-1.5">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setConfirmarEliminarMatrizId(null);
-                        enviarMatrizAPapelera(matriz);
-                      }}
-                      className="px-2.5 py-1 bg-red-600 text-white rounded text-xs font-black cursor-pointer"
-                    >
-                      Papelera
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => eliminarMatrizDefinitivamente(matriz)}
-                      className="px-2.5 py-1 bg-amber-400 text-black rounded text-xs font-black cursor-pointer"
-                    >
-                      Definitivo
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setConfirmarEliminarMatrizId(null)}
-                      className="px-2.5 py-1 bg-gray-800 text-white rounded text-xs font-bold cursor-pointer"
-                    >
-                      No
-                    </button>
+                    {!matriz.en_papelera && (
+                      <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-[#1E331A]">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          {libres > 0 && (
+                            <button
+                              type="button"
+                              onClick={() => abrirModalVenderDesdeMatriz(matriz)}
+                              className="px-3 py-1.5 rounded-xl bg-[#66FF00] hover:bg-[#52cc00] text-black font-black text-xs flex items-center gap-1 cursor-pointer"
+                            >
+                              <ShoppingBag className="w-3.5 h-3.5" /> Vender ({libres})
+                            </button>
+                          )}
+
+                          <button
+                            type="button"
+                            onClick={() => toggleHabilitarMatrizParaRevendedores(matriz)}
+                            className={`px-2.5 py-1.5 rounded-xl text-[11px] font-extrabold border cursor-pointer ${
+                              habilitadaRev
+                                ? "bg-[#142412] text-[#66FF00] border-[#66FF00]/50"
+                                : "bg-gray-900 text-gray-400 border-gray-700"
+                            }`}
+                          >
+                            {habilitadaRev ? "✓ Visible Revendedores" : "🔒 Oculta Revendedores"}
+                          </button>
+                        </div>
+
+                        <button
+                          type="button"
+                          onClick={() => alternarExpandirMatriz(matriz.id)}
+                          className="px-2.5 py-1.5 rounded-xl bg-[#070B06] text-gray-300 border border-[#2A4226] text-[11px] font-bold cursor-pointer"
+                        >
+                          {expandida ? "Cerrar ▲" : "Expandir Perfiles ▼"}
+                        </button>
+                      </div>
+                    )}
+
+                    {!matriz.en_papelera && expandida && (
+                      <div className="space-y-2 pt-2 border-t border-[#1E331A] animate-modal">
+                        {perfiles.map((p) => {
+                          const subOcup = suscripciones.find(
+                            (s) => s.perfil_id === p.id && !s.en_papelera && s.estado !== "Reembolsada"
+                          );
+                          const pidiendoBorrar = confirmarBorrarPerfilId === p.id;
+                          const diasPerfil = subOcup ? calcularDiasRestantes(subOcup.fecha_corte) : 999;
+
+                          const esLiberableHoyO1dOVencido = subOcup && diasPerfil <= 1;
+                          const esPorVencer2a3d = subOcup && diasPerfil >= 2 && diasPerfil <= 3;
+
+                          const puedeRenovarPerfil =
+                            subOcup && esRenovablePlat(matriz.plataforma) && subOcup.estado === "Activa";
+
+                          const msgPerfil = subOcup
+                            ? generarMensajeEntrega(
+                                subOcup.nombre_cliente,
+                                subOcup.telefono_cliente,
+                                [
+                                  {
+                                    plataforma: subOcup.plataforma,
+                                    tipoCuenta: subOcup.tipo_cuenta || "1 Dispositivo",
+                                    correoFinal: subOcup.correo_cuenta,
+                                    passFinal: subOcup.password_cuenta,
+                                    perfilFinal: subOcup.nombre_perfil,
+                                    pinFinal: subOcup.pin_perfil,
+                                    linkInvitacion: esSpotInv ? subOcup.password_cuenta : "",
+                                    direccion: esSpotInv ? subOcup.pin_perfil : "",
+                                    meses: subOcup.meses_contratados || 1,
+                                    diasTotales: subOcup.dias_totales || 30,
+                                    fechaCorte: subOcup.fecha_corte,
+                                    precioVenta: subOcup.precio_venta
+                                  }
+                                ],
+                                "",
+                                null,
+                                subOcup.tipo_comprador === "revendedor" || subOcup.tipo_comprador === "subadmin"
+                              ).completo
+                            : "";
+
+                          return (
+                            <div
+                              key={p.id}
+                              className={`p-3 rounded-2xl border flex flex-wrap justify-between items-center gap-2 text-xs ${
+                                p.caido || esLiberableHoyO1dOVencido
+                                  ? "bg-rose-950/55 border-2 border-rose-500"
+                                  : esPorVencer2a3d
+                                  ? "bg-amber-950/50 border-2 border-amber-400"
+                                  : p.ocupado && subOcup
+                                  ? "bg-[#070B06] border-[#2A4226]"
+                                  : "bg-[#142412] border-[#66FF00]/40"
+                              }`}
+                            >
+                              {pidiendoBorrar ? (
+                                <div className="w-full flex items-center justify-between gap-2">
+                                  <span className="text-xs font-black text-red-300">
+                                    ¿Eliminar {p.nombre_perfil}?
+                                  </span>
+                                  <div className="flex gap-1.5">
+                                    <button
+                                      type="button"
+                                      onClick={() => eliminarPerfilIndividualConfirmado(p, matriz)}
+                                      className="px-2.5 py-1 bg-red-600 text-white rounded-lg text-xs font-black cursor-pointer"
+                                    >
+                                      Sí
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() => setConfirmarBorrarPerfilId(null)}
+                                      className="px-2.5 py-1 bg-gray-800 text-white rounded-lg text-xs font-bold cursor-pointer"
+                                    >
+                                      No
+                                    </button>
+                                  </div>
+                                </div>
+                              ) : (
+                                <>
+                                  <div
+                                    onClick={() => abrirModalPersonita(p, matriz, subOcup)}
+                                    className="min-w-0 flex-1 cursor-pointer"
+                                  >
+                                    <div className="flex flex-wrap items-center gap-1.5">
+                                      <span className="font-black text-white">{p.nombre_perfil}</span>
+                                      {p.pin && !esSpotInv && !matriz.plataforma.toLowerCase().includes("chat") ? (
+                                        <span className="text-[#66FF00] font-mono text-[11px]">(PIN {p.pin})</span>
+                                      ) : null}
+
+                                      {esLiberableHoyO1dOVencido && (
+                                        <span className="px-2 py-0.5 rounded-full bg-rose-500 text-white font-black text-[10px]">
+                                          {diasPerfil < 0 ? "Vencido (Liberar)" : diasPerfil === 0 ? "Vence Hoy (Liberar)" : "Falta 1d (Liberar)"}
+                                        </span>
+                                      )}
+
+                                      {esPorVencer2a3d && (
+                                        <span className="px-2 py-0.5 rounded-full bg-amber-400 text-black font-black text-[10px]">
+                                          Por vencer ({diasPerfil}d)
+                                        </span>
+                                      )}
+
+                                      {subOcup ? (
+                                        <span className="text-[11px] text-orange-300 font-bold">
+                                          · {subOcup.nombre_cliente} ({subOcup.telefono_cliente})
+                                        </span>
+                                      ) : (
+                                        <span className="text-[11px] text-[#66FF00] font-bold">● Libre</span>
+                                      )}
+                                    </div>
+                                    {subOcup && (
+                                      <p className="text-[11px] text-gray-400 mt-0.5">
+                                        Vence: <b className="text-gray-200">{formatearFechaDMA(subOcup.fecha_corte)}</b>
+                                      </p>
+                                    )}
+                                  </div>
+
+                                  <div className="flex flex-wrap items-center gap-1.5">
+                                    {subOcup && (
+                                      <>
+                                        <button
+                                          type="button"
+                                          onClick={() => {
+                                            navigator.clipboard.writeText(msgPerfil);
+                                            notificar(`Mensaje copiado para ${subOcup.nombre_cliente}`);
+                                          }}
+                                          className="px-2.5 py-1 rounded-lg bg-[#1A2B18] text-[#66FF00] border border-[#66FF00]/40 font-bold text-[11px] flex items-center gap-1 cursor-pointer"
+                                        >
+                                          <Copy className="w-3 h-3" /> Mensaje
+                                        </button>
+
+                                        {esLiberableHoyO1dOVencido && (
+                                          <button
+                                            type="button"
+                                            onClick={() => marcarNoRenuevaYLiberarCupo(p, matriz, subOcup)}
+                                            className="px-2.5 py-1 rounded-lg bg-rose-600 hover:bg-rose-500 text-white font-black text-[11px] cursor-pointer"
+                                          >
+                                            No renueva / Liberar cupo
+                                          </button>
+                                        )}
+
+                                        {puedeRenovarPerfil && (
+                                          <button
+                                            type="button"
+                                            onClick={() => abrirModalPersonita(p, matriz, subOcup)}
+                                            className="px-2.5 py-1 rounded-lg bg-amber-400 text-black font-black text-[11px] cursor-pointer"
+                                          >
+                                            Renovar
+                                          </button>
+                                        )}
+
+                                        {(p.caido || matriz.estado === "Caida" || diasPerfil < 0) && (
+                                          <button
+                                            type="button"
+                                            onClick={() => {
+                                              abrirModalPersonita(p, matriz, subOcup);
+                                              setModoReemplazoEnPersonita(true);
+                                            }}
+                                            className="px-2.5 py-1 rounded-lg bg-orange-400 text-black font-black text-[11px] cursor-pointer"
+                                          >
+                                            Reemplazo
+                                          </button>
+                                        )}
+                                      </>
+                                    )}
+
+                                    <button
+                                      type="button"
+                                      onClick={() => setConfirmarBorrarPerfilId(p.id)}
+                                      className="p-1 text-gray-500 hover:text-red-400 cursor-pointer"
+                                      title="Eliminar perfil"
+                                    >
+                                      <Trash2 className="w-3.5 h-3.5" />
+                                    </button>
+                                  </div>
+                                </>
+                              )}
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )}
+
+                    {matriz.en_papelera && (
+                      <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-[#1E331A]">
+                        <button
+                          type="button"
+                          onClick={() => recuperarMatrizDePapelera(matriz)}
+                          className="px-3.5 py-2 bg-[#66FF00] text-black font-black rounded-xl text-xs flex items-center gap-1.5 cursor-pointer"
+                        >
+                          <RotateCcw className="w-4 h-4" /> ♻️ Recuperar Matriz
+                        </button>
+
+                        {confirmarEliminarMatrizId === matriz.id ? (
+                          <div className="flex items-center gap-1.5 bg-red-950/90 border border-red-500 px-3 py-1.5 rounded-xl">
+                            <span className="text-xs font-black text-red-200">¿Eliminar para siempre?</span>
+                            <button
+                              type="button"
+                              onClick={() => eliminarMatrizDefinitivamente(matriz)}
+                              className="px-2.5 py-1 bg-red-600 text-white rounded-lg text-xs font-black cursor-pointer"
+                            >
+                              Sí, eliminar
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setConfirmarEliminarMatrizId(null)}
+                              className="px-2.5 py-1 bg-gray-800 text-white rounded-lg text-xs font-bold cursor-pointer"
+                            >
+                              Cancelar
+                            </button>
+                          </div>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => setConfirmarEliminarMatrizId(matriz.id)}
+                            className="px-3.5 py-2 bg-red-950/80 text-red-200 border border-red-600/60 rounded-xl text-xs font-extrabold flex items-center gap-1.5 cursor-pointer"
+                          >
+                            <Trash2 className="w-4 h-4" /> 🗑️ Eliminar para Siempre
+                          </button>
+                        )}
+                      </div>
+                    )}
+
+                    {confirmarEliminarMatrizId === matriz.id && !matriz.en_papelera && (
+                      <div className="flex items-center justify-between gap-2 bg-red-950 border border-red-500 p-2.5 rounded-xl text-xs">
+                        <span className="font-bold text-red-200">¿Qué deseas hacer con esta matriz?</span>
+                        <div className="flex gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setConfirmarEliminarMatrizId(null);
+                              enviarMatrizAPapelera(matriz);
+                            }}
+                            className="px-2.5 py-1 bg-red-600 text-white rounded text-xs font-black cursor-pointer"
+                          >
+                            Papelera
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => eliminarMatrizDefinitivamente(matriz)}
+                            className="px-2.5 py-1 bg-amber-400 text-black rounded text-xs font-black cursor-pointer"
+                          >
+                            Definitivo
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setConfirmarEliminarMatrizId(null)}
+                            className="px-2.5 py-1 bg-gray-800 text-white rounded text-xs font-bold cursor-pointer"
+                          >
+                            No
+                          </button>
+                        </div>
+                      </div>
+                    )}
                   </div>
-                </div>
-              )}
+                );
+              })}
             </div>
-          );
-        })}
+          </div>
+        ))}
       </div>
 
-      {/* MODAL VENDER DESDE LA MATRIZ (INCLUYE SPOTIFY INVITACIÓN) */}
+      {/* MODAL REVENDER */}
+      {modalRevenderAbierto && (
+        <div className="fixed inset-0 bg-black/85 flex items-center justify-center p-4 z-50 overflow-y-auto">
+          <form
+            onSubmit={confirmarRevenderPerfilSeleccionado}
+            className="bg-[#111A10] border-2 border-purple-500 rounded-3xl p-6 max-w-md w-full space-y-3.5"
+          >
+            <div className="flex justify-between items-center border-b border-[#233820] pb-2">
+              <h3 className="font-black text-purple-300 text-base flex items-center gap-2">
+                <Share2 className="w-5 h-5" /> Revender Perfil
+              </h3>
+              <button type="button" onClick={() => setModalRevenderAbierto(false)} className="text-gray-400">
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <div>
+              <label className="text-xs text-[#66FF00] font-bold">
+                1. Selecciona Matriz (Vencimiento al lado)
+              </label>
+              <select
+                value={matrizRevenderSelId}
+                onChange={(e) => {
+                  const mId = e.target.value;
+                  setMatrizRevenderSelId(mId);
+                  const matObj = matrices.find((x) => x.id === mId);
+                  setPerfilRevenderSelId(matObj?.perfiles_matriz?.[0]?.id || "");
+                }}
+                className="w-full mt-1 bg-[#070B06] border border-[#66FF00] rounded-xl p-2 text-xs text-white font-bold"
+              >
+                {matrices
+                  .filter((m) => !m.en_papelera)
+                  .map((m) => (
+                    <option key={m.id} value={m.id}>
+                      {m.plataforma} — {m.correo} | Vence: {formatearFechaDMA(m.fecha_corte_matriz)}
+                    </option>
+                  ))}
+              </select>
+            </div>
+
+            <div>
+              <label className="text-xs text-amber-300 font-bold">
+                2. Selecciona Perfil a Revender
+              </label>
+              <select
+                value={perfilRevenderSelId}
+                onChange={(e) => setPerfilRevenderSelId(e.target.value)}
+                className="w-full mt-1 bg-[#070B06] border border-amber-400 rounded-xl p-2 text-xs text-white font-bold"
+              >
+                {(matrizRevenderActiva?.perfiles_matriz || [])
+                  .sort((a, b) => a.numero_slot - b.numero_slot)
+                  .map((pf) => {
+                    const subP = suscripciones.find(
+                      (s) => s.perfil_id === pf.id && !s.en_papelera && s.estado !== "Reembolsada"
+                    );
+                    return (
+                      <option key={pf.id} value={pf.id}>
+                        {pf.nombre_perfil}{" "}
+                        {subP
+                          ? `· ${subP.nombre_cliente} (Vence: ${formatearFechaDMA(subP.fecha_corte)})`
+                          : "· Libre"}
+                      </option>
+                    );
+                  })}
+              </select>
+              {subAnteriorEnPerfilRevender && (
+                <p className="text-[11px] text-amber-300 font-bold mt-1">
+                  📅 Cliente actual en este perfil: {subAnteriorEnPerfilRevender.nombre_cliente} — Vence el{" "}
+                  <b>{formatearFechaDMA(subAnteriorEnPerfilRevender.fecha_corte)}</b>
+                </p>
+              )}
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+              <div>
+                <label className="text-xs text-gray-400">Nombre Nuevo Cliente *</label>
+                <input
+                  type="text"
+                  value={clienteNuevoRevender}
+                  onChange={(e) => setClienteNuevoRevender(e.target.value)}
+                  className="w-full mt-1 bg-[#070B06] border border-[#2A4226] rounded-xl p-2 text-xs text-white"
+                />
+              </div>
+              <div>
+                <label className="text-xs text-gray-400">Teléfono Nuevo Cliente *</label>
+                <input
+                  type="text"
+                  value={telNuevoRevender}
+                  onChange={(e) => setTelNuevoRevender(e.target.value)}
+                  className="w-full mt-1 bg-[#070B06] border border-[#2A4226] rounded-xl p-2 text-xs text-white"
+                />
+              </div>
+              <div>
+                <label className="text-xs text-[#66FF00] font-bold">Precio Venta (Bs)</label>
+                <input
+                  type="number"
+                  step="0.01"
+                  value={precioRevenderInput}
+                  onChange={(e) => setPrecioRevenderInput(e.target.value)}
+                  className="w-full mt-1 bg-[#070B06] border border-[#66FF00] rounded-xl p-2 text-xs text-white font-bold"
+                />
+              </div>
+              <div>
+                <label className="text-xs text-gray-400">Días</label>
+                <input
+                  type="number"
+                  min="1"
+                  value={diasRevenderInput}
+                  onChange={(e) => setDiasRevenderInput(e.target.value)}
+                  className="w-full mt-1 bg-[#070B06] border border-[#2A4226] rounded-xl p-2 text-xs text-white font-bold"
+                />
+              </div>
+            </div>
+
+            <div className="flex gap-2 pt-1">
+              <button type="button" onClick={() => setModalRevenderAbierto(false)} className="flex-1 py-2.5 bg-gray-800 rounded-xl text-xs font-bold">
+                Cancelar
+              </button>
+              <button type="submit" disabled={guardandoRevender} className="flex-1 py-2.5 bg-[#66FF00] text-black rounded-xl text-xs font-black cursor-pointer">
+                {guardandoRevender ? "Revendiendo..." : "Confirmar Reventa"}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {/* MODAL VENDER DESDE LA MATRIZ */}
       {ventaMatrizModal && (
         <div className="fixed inset-0 bg-black/85 flex items-center justify-center p-4 z-50 overflow-y-auto">
           <form
@@ -1806,7 +2190,6 @@ export default function ModuloStock({
         </div>
       )}
 
-      {/* MODAL RENOVAR MATRIZ */}
       {matrizRenovarModal && (
         <div className="fixed inset-0 bg-black/85 flex items-center justify-center p-4 z-50">
           <form
@@ -1853,7 +2236,6 @@ export default function ModuloStock({
         </div>
       )}
 
-      {/* MODAL HISTORIAL DE LA MATRIZ */}
       {matrizHistorialModal && (
         <div className="fixed inset-0 bg-black/85 flex items-center justify-center p-4 z-50">
           <div className="bg-[#111A10] border-2 border-cyan-400 rounded-3xl p-6 max-w-lg w-full space-y-4">
@@ -1890,7 +2272,6 @@ export default function ModuloStock({
         </div>
       )}
 
-      {/* MODAL CAMBIAR CONTRASEÑA CON COPIAR EN CADA PERFIL */}
       {matrizCambioPass && (
         <div className="fixed inset-0 bg-black/85 flex items-center justify-center p-4 z-50 overflow-y-auto">
           <div className="bg-[#111A10] border-2 border-purple-500 rounded-3xl p-5 max-w-md w-full space-y-4 max-h-[90vh] overflow-y-auto">
@@ -1953,7 +2334,6 @@ export default function ModuloStock({
         </div>
       )}
 
-      {/* MODAL NOTAS / 2FA */}
       {matrizNotasModal && (
         <div className="fixed inset-0 bg-black/85 flex items-center justify-center p-4 z-50">
           <div className="bg-[#111A10] border-2 border-cyan-400 rounded-3xl p-6 max-w-md w-full space-y-4">
@@ -2008,7 +2388,6 @@ export default function ModuloStock({
         </div>
       )}
 
-      {/* MODAL REEMPLAZAR MATRIZ COMPLETA */}
       {matrizReemplazarCompleta && (
         <div className="fixed inset-0 bg-black/85 flex items-center justify-center p-4 z-50">
           <form
@@ -2061,7 +2440,6 @@ export default function ModuloStock({
         </div>
       )}
 
-      {/* MODAL PERSONITA */}
       {perfilModal && (
         <div className="fixed inset-0 bg-black/85 flex items-center justify-center p-4 z-50 overflow-y-auto">
           <div className="bg-[#111A10] border-2 border-[#66FF00] rounded-3xl p-6 max-w-md w-full space-y-4">
@@ -2086,6 +2464,21 @@ export default function ModuloStock({
                   <p className="text-xs text-[#66FF00] font-mono">
                     📞 {perfilModal.subOcupante.telefono_cliente} · Vence: {formatearFechaDMA(perfilModal.subOcupante.fecha_corte)}
                   </p>
+                  {calcularDiasRestantes(perfilModal.subOcupante.fecha_corte) <= 1 && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        marcarNoRenuevaYLiberarCupo(
+                          perfilModal.perfil,
+                          perfilModal.matriz,
+                          perfilModal.subOcupante
+                        )
+                      }
+                      className="w-full py-2 bg-rose-600 hover:bg-rose-500 text-white font-black rounded-xl text-xs cursor-pointer"
+                    >
+                      No renueva / Liberar cupo
+                    </button>
+                  )}
                   {(perfilModal.perfil.caido ||
                     perfilModal.matriz.estado === "Caida" ||
                     perfilModal.subOcupante.estado === "Caida" ||
@@ -2285,7 +2678,6 @@ export default function ModuloStock({
         </div>
       )}
 
-      {/* MODAL MENSAJE DE REEMPLAZO / VENTA LISTO */}
       {mensajeReemplazoListo && (
         <div className="fixed inset-0 bg-black/85 flex items-center justify-center p-4 z-50">
           <div className="bg-[#111A10] border-2 border-[#66FF00] rounded-3xl p-6 max-w-lg w-full space-y-4">
@@ -2324,7 +2716,6 @@ export default function ModuloStock({
         </div>
       )}
 
-      {/* MODAL EDITAR MATRIZ */}
       {matrizEditar && (
         <div className="fixed inset-0 bg-black/85 flex items-center justify-center p-4 z-50 overflow-y-auto">
           <form onSubmit={guardarEdicionMatriz} className="bg-[#111A10] border-2 border-[#66FF00] rounded-3xl p-6 max-w-md w-full space-y-3">
@@ -2413,7 +2804,6 @@ export default function ModuloStock({
         </div>
       )}
 
-      {/* MODAL NUEVA MATRIZ */}
       {modalNuevaMatriz && (
         <div className="fixed inset-0 bg-black/85 flex items-center justify-center p-4 z-50 overflow-y-auto">
           <form onSubmit={crearMatriz} className="bg-[#111A10] border-2 border-[#66FF00] rounded-3xl p-6 max-w-xl w-full space-y-3">
@@ -2491,7 +2881,6 @@ export default function ModuloStock({
         </div>
       )}
 
-      {/* MODAL NUEVO PROVEEDOR */}
       {modalNuevoProv && (
         <div className="fixed inset-0 bg-black/85 flex items-center justify-center p-4 z-[60]">
           <form onSubmit={guardarNuevoProveedor} className="bg-[#111A10] border-2 border-[#66FF00] rounded-3xl p-6 max-w-sm w-full space-y-3">
