@@ -100,6 +100,7 @@ export default function ModuloDirectorio({
   const [subReemplazo, setSubReemplazo] = useState(null);
   const [origenReemp, setOrigenReemp] = useState("stock");
   const [matrizReempId, setMatrizReempId] = useState("");
+  const [perfilReempId, setPerfilReempId] = useState("");
   const [provReempId, setProvReempId] = useState("");
   const [textoCrudoReemp, setTextoCrudoReemp] = useState("");
   const [correoReemp, setCorreoReemp] = useState("");
@@ -340,29 +341,44 @@ export default function ModuloDirectorio({
     setMensajeActivo(msg);
   };
 
-  // Matrices ordenadas por cercanía a la fecha de vencimiento del cliente en Reemplazo
+  // Matrices ordenadas por cercanía a la fecha de vencimiento del cliente en Reemplazo.
+  // En "stock" exige cupos libres; en "revendida" lista TODAS las matrices de esa misma plataforma.
   const matricesOrdenadasParaReemplazo = useMemo(() => {
     if (!subReemplazo) return [];
     const fechaRefCli = extraerFechaLocalISO(subReemplazo.fecha_corte) || hoyISO;
-    const candidatas = matrices.filter(
-      (m) =>
-        !m.en_papelera &&
-        m.estado === "Activa" &&
-        m.id !== subReemplazo.matriz_id &&
-        String(m.plataforma || "").toLowerCase() ===
-          String(subReemplazo.plataforma || "").toLowerCase() &&
-        (m.perfiles_matriz || []).some((p) => !p.ocupado && !p.caido)
-    );
+    const candidatas = matrices.filter((m) => {
+      if (m.en_papelera) return false;
+      if (
+        String(m.plataforma || "").toLowerCase() !==
+        String(subReemplazo.plataforma || "").toLowerCase()
+      ) {
+        return false;
+      }
+      if (origenReemp === "stock") {
+        return (
+          m.estado === "Activa" &&
+          m.id !== subReemplazo.matriz_id &&
+          (m.perfiles_matriz || []).some((p) => !p.ocupado && !p.caido)
+        );
+      }
+      return true;
+    });
+
     return [...candidatas].sort(
       (a, b) =>
         Math.abs(diferenciaDiasEntreFechasISO(a.fecha_corte_matriz, fechaRefCli)) -
         Math.abs(diferenciaDiasEntreFechasISO(b.fecha_corte_matriz, fechaRefCli))
     );
-  }, [matrices, subReemplazo, hoyISO]);
+  }, [matrices, subReemplazo, origenReemp, hoyISO]);
+
+  const matrizReempActiva = useMemo(
+    () => matrices.find((m) => m.id === matrizReempId) || null,
+    [matrices, matrizReempId]
+  );
 
   const abrirModalReemplazo = (s) => {
     const fechaRefCli = extraerFechaLocalISO(s.fecha_corte) || hoyISO;
-    const matricesMismaPlat = matrices
+    const matricesMismaPlatLibres = matrices
       .filter(
         (m) =>
           !m.en_papelera &&
@@ -377,11 +393,13 @@ export default function ModuloDirectorio({
           Math.abs(diferenciaDiasEntreFechasISO(b.fecha_corte_matriz, fechaRefCli))
       );
 
-    const tieneStock = matricesMismaPlat.length > 0;
+    const tieneStock = matricesMismaPlatLibres.length > 0;
+    const primeraMat = matricesMismaPlatLibres[0];
 
     setSubReemplazo(s);
     setOrigenReemp(tieneStock ? "stock" : "proveedor");
-    setMatrizReempId(matricesMismaPlat[0]?.id || "");
+    setMatrizReempId(primeraMat?.id || "");
+    setPerfilReempId(primeraMat?.perfiles_matriz?.[0]?.id || "");
     setProvReempId(s.proveedor_id || proveedores[0]?.id || "");
     setTextoCrudoReemp("");
     setCorreoReemp("");
@@ -401,7 +419,6 @@ export default function ModuloDirectorio({
     notificar("Datos extraídos para el reemplazo");
   };
 
-  // Ejecuta reemplazo por caída con opción 'stock', 'revendida' o 'proveedor' sin modificar fecha del cliente
   const ejecutarReemplazo = async (e) => {
     e.preventDefault();
     if (!subReemplazo) return;
@@ -423,19 +440,24 @@ export default function ModuloDirectorio({
 
     if (origenReemp === "stock" || origenReemp === "revendida") {
       const mat = matrices.find((m) => m.id === matrizReempId);
-      if (!mat) return notificar("Selecciona una matriz con espacio libre", "error");
-      const libres = (mat.perfiles_matriz || [])
-        .filter((p) => !p.ocupado && !p.caido)
-        .sort((a, b) =>
+      if (!mat) return notificar("Selecciona una matriz", "error");
+
+      const todosPerfiles = (mat.perfiles_matriz || []).sort(
+        (a, b) =>
           a.es_extra_final !== b.es_extra_final
             ? a.es_extra_final
               ? 1
               : -1
             : a.numero_slot - b.numero_slot
-        );
+      );
+      const libres = todosPerfiles.filter((p) => !p.ocupado && !p.caido);
 
-      const slot = libres[0];
-      if (!slot) return notificar("Esa matriz no tiene perfiles libres", "error");
+      const slot =
+        origenReemp === "revendida"
+          ? todosPerfiles.find((p) => p.id === perfilReempId) || todosPerfiles[0]
+          : libres[0];
+
+      if (!slot) return notificar("Selecciona un perfil válido en esa matriz", "error");
 
       if (subReemplazo.perfil_id) {
         await supabase
@@ -502,14 +524,13 @@ export default function ModuloDirectorio({
     if (actualizada) abrirMensajeDeSuscripcion(actualizada, "REEMPLAZO DE CUENTA");
   };
 
-  // Abrir modal Revender desde una cuenta del Directorio
+  // Abrir modal Revender desde una cuenta del Directorio (lista todas las matrices de esa plataforma)
   const abrirModalRevenderDesdeDirectorio = (s) => {
     const fechaRefCli = extraerFechaLocalISO(s.fecha_corte) || hoyISO;
     const candidatas = matrices
       .filter(
         (m) =>
           !m.en_papelera &&
-          calcularDiasRestantes(m.fecha_corte_matriz) >= 0 &&
           String(m.plataforma || "").toLowerCase() === String(s.plataforma || "").toLowerCase()
       )
       .sort(
@@ -541,7 +562,6 @@ export default function ModuloDirectorio({
     const candidatas = matrices.filter(
       (m) =>
         !m.en_papelera &&
-        calcularDiasRestantes(m.fecha_corte_matriz) >= 0 &&
         String(m.plataforma || "").toLowerCase() ===
           String(subRevenderDir.plataforma || "").toLowerCase()
     );
@@ -567,7 +587,6 @@ export default function ModuloDirectorio({
     setGuardandoRevDir(true);
     try {
       const montoCob = Number(precioRevDir || 0);
-      // Conserva la fecha de vencimiento exacta del cliente sin modificarla
       const fechaCorteConservada =
         extraerFechaLocalISO(subRevenderDir.fecha_corte) || sumarDiasBoliviaISO(30, hoyISO);
       const diasConservados = Math.max(
@@ -1405,7 +1424,7 @@ export default function ModuloDirectorio({
         })}
       </div>
 
-      {/* MODAL REVENDER DESDE EL DIRECTORIO (ORDENADO POR CERCANÍA A FECHA DEL CLIENTE Y CONSERVANDO SU VENCIMIENTO) */}
+      {/* MODAL REVENDER DESDE EL DIRECTORIO (LISTA TODAS LAS MATRICES DE ESA PLATAFORMA Y PERFILES ORDENADOS POR CERCANÍA) */}
       {subRevenderDir && (
         <div className="fixed inset-0 bg-black/85 flex items-center justify-center p-4 z-50 overflow-y-auto">
           <form
@@ -1430,7 +1449,7 @@ export default function ModuloDirectorio({
               <>
                 <div>
                   <label className="text-xs text-[#66FF00] font-bold">
-                    1. Matriz (Más cercana al vencimiento del cliente primero)
+                    1. Selecciona Matriz de {subRevenderDir.plataforma} (Más cercana a {formatearFechaDMA(subRevenderDir.fecha_corte)} primero):
                   </label>
                   <select
                     value={matrizRevenderDirId}
@@ -1463,7 +1482,7 @@ export default function ModuloDirectorio({
                 {matrizRevenderDirActiva && (
                   <div>
                     <label className="text-xs text-amber-300 font-bold">
-                      2. Perfil a Revender
+                      2. Selecciona Perfil de esa Matriz:
                     </label>
                     <select
                       value={perfilRevenderDirId}
@@ -1534,7 +1553,7 @@ export default function ModuloDirectorio({
         </div>
       )}
 
-      {/* MODAL DAR REEMPLAZO POR CAÍDA (INCLUYE OPCIÓN REVENDIDA Y ORDEN POR CERCANÍA DE VENCIMIENTO) */}
+      {/* MODAL DAR REEMPLAZO POR CAÍDA (EN REVENDIDA MUESTRA TODAS LAS MATRICES DE ESA PLATAFORMA Y PERFIL) */}
       {subReemplazo && (
         <div className="fixed inset-0 bg-black/85 flex items-center justify-center p-4 z-50 overflow-y-auto">
           <form
@@ -1559,7 +1578,28 @@ export default function ModuloDirectorio({
             <div className="grid grid-cols-3 gap-2">
               <button
                 type="button"
-                onClick={() => setOrigenReemp("stock")}
+                onClick={() => {
+                  setOrigenReemp("stock");
+                  const fechaRefCli = extraerFechaLocalISO(subReemplazo.fecha_corte) || hoyISO;
+                  const libresMismaPlat = matrices
+                    .filter(
+                      (m) =>
+                        !m.en_papelera &&
+                        m.estado === "Activa" &&
+                        m.id !== subReemplazo.matriz_id &&
+                        String(m.plataforma || "").toLowerCase() ===
+                          String(subReemplazo.plataforma || "").toLowerCase() &&
+                        (m.perfiles_matriz || []).some((p) => !p.ocupado && !p.caido)
+                    )
+                    .sort(
+                      (a, b) =>
+                        Math.abs(diferenciaDiasEntreFechasISO(a.fecha_corte_matriz, fechaRefCli)) -
+                        Math.abs(diferenciaDiasEntreFechasISO(b.fecha_corte_matriz, fechaRefCli))
+                    );
+                  const primera = libresMismaPlat[0];
+                  setMatrizReempId(primera?.id || "");
+                  setPerfilReempId(primera?.perfiles_matriz?.[0]?.id || "");
+                }}
                 className={`py-2.5 px-2 rounded-xl text-xs font-extrabold border cursor-pointer ${
                   origenReemp === "stock"
                     ? "bg-[#66FF00] text-black border-[#66FF00]"
@@ -1568,9 +1608,28 @@ export default function ModuloDirectorio({
               >
                 Otra Matriz (Stock)
               </button>
+
               <button
                 type="button"
-                onClick={() => setOrigenReemp("revendida")}
+                onClick={() => {
+                  setOrigenReemp("revendida");
+                  const fechaRefCli = extraerFechaLocalISO(subReemplazo.fecha_corte) || hoyISO;
+                  const todasMismaPlat = matrices
+                    .filter(
+                      (m) =>
+                        !m.en_papelera &&
+                        String(m.plataforma || "").toLowerCase() ===
+                          String(subReemplazo.plataforma || "").toLowerCase()
+                    )
+                    .sort(
+                      (a, b) =>
+                        Math.abs(diferenciaDiasEntreFechasISO(a.fecha_corte_matriz, fechaRefCli)) -
+                        Math.abs(diferenciaDiasEntreFechasISO(b.fecha_corte_matriz, fechaRefCli))
+                    );
+                  const primera = todasMismaPlat[0];
+                  setMatrizReempId(primera?.id || "");
+                  setPerfilReempId(primera?.perfiles_matriz?.[0]?.id || "");
+                }}
                 className={`py-2.5 px-2 rounded-xl text-xs font-extrabold border cursor-pointer ${
                   origenReemp === "revendida"
                     ? "bg-purple-500 text-white border-purple-300"
@@ -1579,6 +1638,7 @@ export default function ModuloDirectorio({
               >
                 Revendida
               </button>
+
               <button
                 type="button"
                 onClick={() => setOrigenReemp("proveedor")}
@@ -1593,29 +1653,73 @@ export default function ModuloDirectorio({
             </div>
 
             {origenReemp === "stock" || origenReemp === "revendida" ? (
-              <div className="space-y-2">
-                <select
-                  value={matrizReempId}
-                  onChange={(e) => setMatrizReempId(e.target.value)}
-                  className="w-full bg-[#070B06] border border-[#66FF00] rounded-xl p-2.5 text-xs text-white font-bold"
-                >
-                  <option value="">-- Selecciona Matriz con cupos libres --</option>
-                  {matricesOrdenadasParaReemplazo.map((m) => {
-                    const fechaRefCli = extraerFechaLocalISO(subReemplazo.fecha_corte) || hoyISO;
-                    const delta = diferenciaDiasEntreFechasISO(m.fecha_corte_matriz, fechaRefCli);
-                    const textoDelta =
-                      delta > 0
-                        ? `+${delta}d más`
-                        : delta < 0
-                        ? `${delta}d menos`
-                        : "Misma fecha";
-                    return (
-                      <option key={m.id} value={m.id}>
-                        {m.plataforma} — {m.correo} | Vence: {formatearFechaDMA(m.fecha_corte_matriz)} ({textoDelta})
-                      </option>
-                    );
-                  })}
-                </select>
+              <div className="space-y-2.5">
+                <div>
+                  <label className="text-xs text-[#66FF00] font-bold">
+                    {origenReemp === "revendida"
+                      ? `1. Todas las matrices de ${subReemplazo.plataforma} (Más cercana a ${formatearFechaDMA(subReemplazo.fecha_corte)} primero):`
+                      : "1. Selecciona Matriz con cupos libres:"}
+                  </label>
+                  <select
+                    value={matrizReempId}
+                    onChange={(e) => {
+                      const mId = e.target.value;
+                      setMatrizReempId(mId);
+                      const matObj = matrices.find((x) => x.id === mId);
+                      setPerfilReempId(matObj?.perfiles_matriz?.[0]?.id || "");
+                    }}
+                    className="w-full mt-1 bg-[#070B06] border border-[#66FF00] rounded-xl p-2.5 text-xs text-white font-bold"
+                  >
+                    <option value="">-- Selecciona Matriz de {subReemplazo.plataforma} --</option>
+                    {matricesOrdenadasParaReemplazo.map((m) => {
+                      const fechaRefCli = extraerFechaLocalISO(subReemplazo.fecha_corte) || hoyISO;
+                      const delta = diferenciaDiasEntreFechasISO(m.fecha_corte_matriz, fechaRefCli);
+                      const textoDelta =
+                        delta > 0
+                          ? `+${delta}d más`
+                          : delta < 0
+                          ? `${delta}d menos`
+                          : "Misma fecha";
+                      return (
+                        <option key={m.id} value={m.id}>
+                          {m.plataforma} — {m.correo} | Vence: {formatearFechaDMA(m.fecha_corte_matriz)} ({textoDelta})
+                        </option>
+                      );
+                    })}
+                  </select>
+                </div>
+
+                {origenReemp === "revendida" && matrizReempActiva && (
+                  <div>
+                    <label className="text-xs text-purple-300 font-bold">
+                      2. Selecciona Perfil de esa Matriz:
+                    </label>
+                    <select
+                      value={perfilReempId}
+                      onChange={(e) => setPerfilReempId(e.target.value)}
+                      className="w-full mt-1 bg-[#070B06] border border-purple-400 rounded-xl p-2.5 text-xs text-white font-bold"
+                    >
+                      {(matrizReempActiva.perfiles_matriz || [])
+                        .sort((a, b) => a.numero_slot - b.numero_slot)
+                        .map((pf) => {
+                          const subP = suscripciones.find(
+                            (x) =>
+                              x.perfil_id === pf.id &&
+                              !x.en_papelera &&
+                              x.estado !== "Reembolsada"
+                          );
+                          return (
+                            <option key={pf.id} value={pf.id}>
+                              {pf.nombre_perfil}{" "}
+                              {subP
+                                ? `· ${subP.nombre_cliente} (Vence: ${formatearFechaDMA(subP.fecha_corte)})`
+                                : "· Libre"}
+                            </option>
+                          );
+                        })}
+                    </select>
+                  </div>
+                )}
               </div>
             ) : (
               <div className="space-y-2.5">
