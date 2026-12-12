@@ -9,6 +9,7 @@ import { matrizVigente, diasHastaFecha,
 } from "@/config";
 import { liberarPerfil } from "@/utils/perfiles";
 import { generarAvisoRenovacion } from "@/utils/avisosRenovacion";
+import { guardarRenovacion } from "@/utils/renovarSuscripcion";
 import { extraerDatosProveedor } from "@/utils/extractorProveedor";
 import {
   generarMensajeLoteRenovacionRevendedor,
@@ -37,6 +38,7 @@ export default function ModuloRenovaciones({
 }) {
   const [subTab, setSubTab] = useState("por_avisar");
   const [subRenovar, setSubRenovar] = useState(null);
+  const [guardandoRenovacion, setGuardandoRenovacion] = useState(false);
   const [confirmandoNoRenuevaId, setConfirmandoNoRenuevaId] = useState(null);
 
   const [precioRenovacion, setPrecioRenovacion] = useState("");
@@ -165,6 +167,7 @@ export default function ModuloRenovaciones({
 
   const confirmarRenovacion = async (e) => {
     e.preventDefault();
+    if (!subRenovar || guardandoRenovacion) return;
     const diasSumar = Number(mesesRenovacion) === 12 ? 365 : Number(mesesRenovacion) * 30;
     const fCorteLimpia = extraerFechaLocalISO(subRenovar.fecha_corte);
     const baseFecha = fCorteLimpia > hoyISO ? fCorteLimpia : hoyISO;
@@ -189,10 +192,6 @@ export default function ModuloRenovaciones({
         .sort((a, b) => a.numero_slot - b.numero_slot);
       const slot = libres[0];
       if (!slot) return notificar("Esa matriz no tiene perfiles libres", "error");
-      if (subRenovar.perfil_id) {
-        await liberarPerfil(subRenovar.perfil_id, subRenovar.id);
-      }
-      await supabase.from("perfiles_matriz").update({ ocupado: true }).eq("id", slot.id);
       datosUpdate = {
         ...datosUpdate,
         origen: "stock",
@@ -210,9 +209,6 @@ export default function ModuloRenovaciones({
       datosUpdate = { ...datosUpdate, costo_proveedor: Number(costoProv || 0) };
     } else if (origenRenovacion === "proveedor") {
       if (!provCorreo.trim()) return notificar("Ingresa el correo de la cuenta del proveedor", "error");
-      if (subRenovar.perfil_id) {
-        await liberarPerfil(subRenovar.perfil_id, subRenovar.id);
-      }
       const provObj = proveedores.find((p) => p.id === (provIdRenov || proveedores[0]?.id));
       datosUpdate = {
         ...datosUpdate,
@@ -229,44 +225,22 @@ export default function ModuloRenovaciones({
       };
     }
 
-    const { data: renovada } = await supabase
-      .from("suscripciones")
-      .update(datosUpdate)
-      .eq("id", subRenovar.id)
-      .select()
-      .single();
-    await supabase.from("movimientos_yolo").insert([
-      {
-        admin_propietario: subRenovar.admin_propietario || "admin",
-        tipo: "Renovacion",
-        monto: Math.abs(Number(precioRenovacion)),
-        afecta_ganancia_neta: true,
-        descripcion: `Renovación ${subRenovar.plataforma} - ${subRenovar.nombre_cliente}`,
-        referencia_id: subRenovar.id
+    setGuardandoRenovacion(true);
+    try {
+      const { renovada, errorBanco } = await guardarRenovacion(subRenovar, datosUpdate);
+
+      setSubRenovar(null);
+      await recargarTodo();
+      if (errorBanco) {
+        return notificar("La cuenta se renovó, pero falta confirmar el registro en el banco. Revisa sus movimientos antes de volver a registrar el cobro.", "error");
       }
-    ]);
-
-    // Lo que pagaste al proveedor por esta renovación sale del banco
-    const costoPagado = Number(datosUpdate.costo_proveedor || 0);
-    if (costoPagado > 0) {
-      await supabase.from("movimientos_yolo").insert([
-        {
-          admin_propietario: subRenovar.admin_propietario || "admin",
-          tipo: "Costo Proveedor",
-          monto: -Math.abs(costoPagado),
-          afecta_ganancia_neta: true,
-          descripcion: `Pago a proveedor ${datosUpdate.nombre_proveedor || subRenovar.nombre_proveedor || "Externo"} por renovación ${subRenovar.plataforma} - ${subRenovar.nombre_cliente}`,
-          referencia_id: subRenovar.id
-        }
-      ]);
+      setMensajeRenovado(generarMensajeRenovado(renovada, origenRenovacion !== "misma"));
+      notificar(`¡Renovación guardada hasta ${formatearFechaDMA(nuevaFechaCorte)}!`, "exito", false, true);
+    } catch (error) {
+      notificar(error.message, "error");
+    } finally {
+      setGuardandoRenovacion(false);
     }
-
-    setSubRenovar(null);
-    setMensajeRenovado(
-      generarMensajeRenovado({ ...subRenovar, ...datosUpdate, ...(renovada || {}) }, origenRenovacion !== "misma")
-    );
-    await recargarTodo();
-    notificar(`¡Renovado hasta ${formatearFechaDMA(nuevaFechaCorte)}! Ya aparece de primero en tu Directorio.`);
   };
 
   const listaMostrar = subTab === "por_avisar" ? listaPorAvisar : listaAvisados;
@@ -543,7 +517,7 @@ export default function ModuloRenovaciones({
           <form onSubmit={confirmarRenovacion} className="bg-panel border border-edge rounded-2xl shadow-2xl shadow-black/50 p-6 max-w-lg w-full space-y-4">
             <div className="flex justify-between items-center border-b border-edge-soft pb-2">
               <h3 className="font-bold text-accent">Renovar {subRenovar.plataforma} — {subRenovar.nombre_cliente}</h3>
-              <button type="button" onClick={() => setSubRenovar(null)} className="text-gray-400"><X className="w-5 h-5" /></button>
+              <button type="button" disabled={guardandoRenovacion} onClick={() => setSubRenovar(null)} className="text-gray-400"><X className="w-5 h-5" /></button>
             </div>
 
             <div className="grid grid-cols-3 gap-1.5">
@@ -704,11 +678,11 @@ export default function ModuloRenovaciones({
             </div>
 
             <div className="flex gap-2 pt-1">
-              <button type="button" onClick={() => setSubRenovar(null)} className="flex-1 py-2.5 bg-gray-800 rounded-xl text-xs font-bold">
+              <button type="button" disabled={guardandoRenovacion} onClick={() => setSubRenovar(null)} className="flex-1 py-2.5 bg-gray-800 rounded-xl text-xs font-bold">
                 Cancelar
               </button>
-              <button type="submit" className="flex-1 py-2.5 bg-accent text-black rounded-xl text-xs font-semibold cursor-pointer">
-                Confirmar Renovación
+              <button type="submit" disabled={guardandoRenovacion} className="flex-1 py-2.5 bg-accent text-black rounded-xl text-xs font-semibold cursor-pointer">
+                {guardandoRenovacion ? "Guardando..." : "Confirmar Renovación"}
               </button>
             </div>
           </form>

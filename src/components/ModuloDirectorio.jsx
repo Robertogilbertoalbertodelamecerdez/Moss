@@ -8,6 +8,7 @@ import { matrizVigente, diasHastaFecha,
   sumarDiasBoliviaISO,
   extraerFechaLocalISO
 } from "@/config";
+import { guardarRenovacion } from "@/utils/renovarSuscripcion";
 import { extraerDatosProveedor } from "@/utils/extractorProveedor";
 import { liberarPerfil, liberarPerfilesDeMatriz, ocupantesDePerfil } from "@/utils/perfiles";
 import { generarMensajeEntrega, generarMensajeRenovado, enviarWhatsappDirecto } from "@/utils/mensajesMoss";
@@ -87,6 +88,7 @@ export default function ModuloDirectorio({
 
   // Modal Renovar / Ampliar plan desde cualquier cuenta
   const [subRenovarDir, setSubRenovarDir] = useState(null);
+  const [guardandoRenovacion, setGuardandoRenovacion] = useState(false);
   const [mesesRenovarDir, setMesesRenovarDir] = useState(1);
   const [diasRenovarDir, setDiasRenovarDir] = useState(30);
   const [precioRenovarDir, setPrecioRenovarDir] = useState("");
@@ -208,7 +210,7 @@ export default function ModuloDirectorio({
 
   const confirmarRenovarCuentaDirectorio = async (e) => {
     e.preventDefault();
-    if (!subRenovarDir) return;
+    if (!subRenovarDir || guardandoRenovacion) return;
 
     const diasSumar = Math.max(1, Number(diasRenovarDir || 30));
     const mesesSumar = Math.max(1, Number(mesesRenovarDir || Math.round(diasSumar / 30)));
@@ -216,18 +218,6 @@ export default function ModuloDirectorio({
     const baseFecha = fCorteLimpia > hoyISO ? fCorteLimpia : hoyISO;
     const nuevaFechaCorte = sumarDiasBoliviaISO(diasSumar, baseFecha);
     const montoCobrado = Number(precioRenovarDir || subRenovarDir.precio_venta || 0);
-
-    const registroHist = {
-      fecha: new Date().toLocaleDateString("es-BO"),
-      dias: diasSumar,
-      nuevaCorte: formatearFechaDMA(nuevaFechaCorte),
-      monto: montoCobrado
-    };
-
-    setHistorialRenovPorSub((prev) => ({
-      ...prev,
-      [subRenovarDir.id]: [registroHist, ...(prev[subRenovarDir.id] || [])]
-    }));
 
     let datosUpdate = {
       precio_venta: montoCobrado,
@@ -249,11 +239,6 @@ export default function ModuloDirectorio({
       const slot = libres[0];
       if (!slot) return notificar("Esa matriz no tiene perfiles libres", "error");
 
-      if (subRenovarDir.perfil_id) {
-        await liberarPerfil(subRenovarDir.perfil_id, subRenovarDir.id);
-      }
-      await supabase.from("perfiles_matriz").update({ ocupado: true }).eq("id", slot.id);
-
       datosUpdate = {
         ...datosUpdate,
         origen: "stock",
@@ -271,9 +256,6 @@ export default function ModuloDirectorio({
       datosUpdate = { ...datosUpdate, costo_proveedor: Number(costoRenovarProv || 0) };
     } else if (origenRenovarDir === "proveedor") {
       if (!correoRenovarProv.trim()) return notificar("Ingresa el correo del proveedor", "error");
-      if (subRenovarDir.perfil_id) {
-        await liberarPerfil(subRenovarDir.perfil_id, subRenovarDir.id);
-      }
       const provObj = proveedores.find((p) => p.id === (provRenovarDirId || proveedores[0]?.id));
       datosUpdate = {
         ...datosUpdate,
@@ -290,47 +272,34 @@ export default function ModuloDirectorio({
       };
     }
 
-    const { data: renovadaDir } = await supabase
-      .from("suscripciones")
-      .update(datosUpdate)
-      .eq("id", subRenovarDir.id)
-      .select()
-      .single();
-    await supabase.from("movimientos_yolo").insert([
-      {
-        admin_propietario: subRenovarDir.admin_propietario || "admin",
-        tipo: "Renovacion",
-        monto: Math.abs(montoCobrado),
-        afecta_ganancia_neta: true,
-        descripcion: `Renovación ${subRenovarDir.plataforma} - ${subRenovarDir.nombre_cliente}`,
-        referencia_id: subRenovarDir.id
+    setGuardandoRenovacion(true);
+    try {
+      const { renovada, errorBanco } = await guardarRenovacion(subRenovarDir, datosUpdate);
+
+      const registroHist = {
+        fecha: new Date().toLocaleDateString("es-BO"),
+        dias: diasSumar,
+        nuevaCorte: formatearFechaDMA(nuevaFechaCorte),
+        monto: montoCobrado
+      };
+
+      setHistorialRenovPorSub((prev) => ({
+        ...prev,
+        [subRenovarDir.id]: [registroHist, ...(prev[subRenovarDir.id] || [])]
+      }));
+
+      setSubRenovarDir(null);
+      await recargarTodo();
+      if (errorBanco) {
+        return notificar("La cuenta se renovó, pero falta confirmar el registro en el banco. Revisa sus movimientos antes de volver a registrar el cobro.", "error");
       }
-    ]);
-
-    // Lo que pagaste al proveedor por esta renovación sale del banco
-    const costoPagado = Number(datosUpdate.costo_proveedor || 0);
-    if (costoPagado > 0) {
-      await supabase.from("movimientos_yolo").insert([
-        {
-          admin_propietario: subRenovarDir.admin_propietario || "admin",
-          tipo: "Costo Proveedor",
-          monto: -Math.abs(costoPagado),
-          afecta_ganancia_neta: true,
-          descripcion: `Pago a proveedor ${datosUpdate.nombre_proveedor || subRenovarDir.nombre_proveedor || "Externo"} por renovación ${subRenovarDir.plataforma} - ${subRenovarDir.nombre_cliente}`,
-          referencia_id: subRenovarDir.id
-        }
-      ]);
+      setMensajeActivo(generarMensajeRenovado(renovada, origenRenovarDir !== "misma"));
+      notificar(`¡Renovación guardada hasta ${formatearFechaDMA(nuevaFechaCorte)}!`, "exito", false, true);
+    } catch (error) {
+      notificar(error.message, "error");
+    } finally {
+      setGuardandoRenovacion(false);
     }
-
-    setSubRenovarDir(null);
-    setMensajeActivo(
-      generarMensajeRenovado(
-        { ...subRenovarDir, ...datosUpdate, ...(renovadaDir || {}) },
-        origenRenovarDir !== "misma"
-      )
-    );
-    await recargarTodo();
-    notificar(`¡Renovada hasta ${formatearFechaDMA(nuevaFechaCorte)}! Ya subió al primer lugar.`);
   };
 
   const abrirMensajeDeSuscripcion = (s, tituloForzado = null) => {
@@ -1923,7 +1892,7 @@ export default function ModuloDirectorio({
           <form onSubmit={confirmarRenovarCuentaDirectorio} className="bg-panel border border-edge rounded-2xl shadow-2xl shadow-black/50 p-6 max-w-lg w-full space-y-4">
             <div className="flex justify-between items-center border-b border-edge-soft pb-2">
               <h3 className="font-bold text-accent">Renovar / Ampliar — {subRenovarDir.nombre_cliente}</h3>
-              <button type="button" onClick={() => setSubRenovarDir(null)} className="text-gray-400"><X className="w-5 h-5" /></button>
+              <button type="button" disabled={guardandoRenovacion} onClick={() => setSubRenovarDir(null)} className="text-gray-400"><X className="w-5 h-5" /></button>
             </div>
 
             <div className="grid grid-cols-3 gap-1.5">
@@ -2049,8 +2018,8 @@ export default function ModuloDirectorio({
             </div>
 
             <div className="flex gap-2">
-              <button type="button" onClick={() => setSubRenovarDir(null)} className="flex-1 py-2.5 bg-gray-800 rounded-xl text-xs font-bold">Cancelar</button>
-              <button type="submit" className="flex-1 py-2.5 bg-accent text-black rounded-xl text-xs font-semibold cursor-pointer">Confirmar Renovación</button>
+              <button type="button" disabled={guardandoRenovacion} onClick={() => setSubRenovarDir(null)} className="flex-1 py-2.5 bg-gray-800 rounded-xl text-xs font-bold">Cancelar</button>
+              <button type="submit" disabled={guardandoRenovacion} className="flex-1 py-2.5 bg-accent text-black rounded-xl text-xs font-semibold cursor-pointer">{guardandoRenovacion ? "Guardando..." : "Confirmar Renovación"}</button>
             </div>
           </form>
         </div>

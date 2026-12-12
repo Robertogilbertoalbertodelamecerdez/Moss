@@ -1,5 +1,6 @@
 "use client";
 import React, { useState, useRef, useMemo } from "react";
+import { prepararBackup, restaurarBackup } from "@/utils/backup";
 import { supabase, PLATAFORMAS, formatearFechaDMA, extraerFechaLocalISO } from "@/config";
 import {
   Download,
@@ -60,6 +61,7 @@ export default function ModuloConfig({
   );
 
   const [restaurando, setRestaurando] = useState(false);
+  const [descargandoBackup, setDescargandoBackup] = useState(false);
   const fileInputRef = useRef(null);
 
   const [modalPlataformas, setModalPlataformas] = useState(false);
@@ -519,66 +521,40 @@ export default function ModuloConfig({
   };
 
   const descargarBackup = async () => {
-    const [mRes, pefRes, sRes, cRes, prRes, revRes, yRes, plRes, ajRes, saRes] = await Promise.all([
-      supabase.from("matrices_stock").select("*"),
-      supabase.from("perfiles_matriz").select("*"),
-      supabase.from("suscripciones").select("*"),
-      supabase.from("clientes").select("*"),
-      supabase.from("proveedores").select("*"),
-      supabase.from("revendedores").select("*"),
-      supabase.from("movimientos_yolo").select("*"),
-      supabase.from("plataformas").select("*"),
-      supabase.from("ajustes_sistema").select("*"),
-      supabase.from("sub_admins").select("*")
-    ]);
-
-    const backupObj = {
-      fecha_backup: new Date().toISOString(),
-      version: "MOSS_CRM_8.0",
-      sub_admins: saRes.data || [],
-      plataformas: plRes.data || [],
-      ajustes_sistema: ajRes.data || [],
-      proveedores: prRes.data || [],
-      revendedores: revRes.data || [],
-      clientes: cRes.data || [],
-      matrices_stock: mRes.data || [],
-      perfiles_matriz: pefRes.data || [],
-      suscripciones: sRes.data || [],
-      movimientos_yolo: yRes.data || []
-    };
-
-    const blob = new Blob([JSON.stringify(backupObj, null, 2)], { type: "application/json" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = `MOSS_Backup_${new Date().toISOString().split("T")[0]}.json`;
-    a.click();
-    URL.revokeObjectURL(url);
-    notificar("Backup completo descargado");
+    if (descargandoBackup || restaurando) return;
+    setDescargandoBackup(true);
+    try {
+      const backup = await prepararBackup();
+      const blob = new Blob([JSON.stringify(backup, null, 2)], { type: "application/json" });
+      const url = URL.createObjectURL(blob);
+      const enlace = document.createElement("a");
+      enlace.href = url;
+      enlace.download = `MOSS_Backup_${new Date().toISOString().split("T")[0]}.json`;
+      enlace.click();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      notificar("Backup completo descargado");
+    } catch (error) {
+      notificar(`No se descargó el respaldo. ${error.message}`, "error");
+    } finally {
+      setDescargandoBackup(false);
+    }
   };
 
   const handleSubirBackup = async (e) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
+    const input = e.currentTarget;
+    const file = input.files?.[0];
+    if (!file || restaurando || descargandoBackup) return;
     setRestaurando(true);
     try {
       const data = JSON.parse(await file.text());
-      if (data.sub_admins?.length) await supabase.from("sub_admins").upsert(data.sub_admins, { onConflict: "id", ignoreDuplicates: true });
-      if (data.plataformas?.length) await supabase.from("plataformas").upsert(data.plataformas, { onConflict: "nombre", ignoreDuplicates: true });
-      if (data.proveedores?.length) await supabase.from("proveedores").upsert(data.proveedores, { onConflict: "id", ignoreDuplicates: true });
-      if (data.revendedores?.length) await supabase.from("revendedores").upsert(data.revendedores, { onConflict: "id", ignoreDuplicates: true });
-      if (data.clientes?.length) await supabase.from("clientes").upsert(data.clientes, { onConflict: "id", ignoreDuplicates: true });
-      if (data.matrices_stock?.length) await supabase.from("matrices_stock").upsert(data.matrices_stock, { onConflict: "id", ignoreDuplicates: true });
-      if (data.perfiles_matriz?.length) await supabase.from("perfiles_matriz").upsert(data.perfiles_matriz, { onConflict: "id", ignoreDuplicates: true });
-      if (data.suscripciones?.length) await supabase.from("suscripciones").upsert(data.suscripciones, { onConflict: "id", ignoreDuplicates: true });
-      if (data.movimientos_yolo?.length) await supabase.from("movimientos_yolo").upsert(data.movimientos_yolo, { onConflict: "id", ignoreDuplicates: true });
-      await recargarTodo();
-      notificar("Backup restaurado");
-    } catch (err) {
-      notificar("Error: " + err.message, "error");
+      await restaurarBackup(data);
+      notificar("Backup restaurado", "exito", false, true);
+    } catch (error) {
+      notificar(`No se completó la restauración. ${error.message}`, "error");
     } finally {
+      input.value = "";
       setRestaurando(false);
-      e.target.value = "";
+      await recargarTodo();
     }
   };
 
@@ -760,10 +736,10 @@ export default function ModuloConfig({
             </h2>
           </div>
           <div className="flex gap-2">
-            <button onClick={descargarBackup} className="px-4 py-2.5 bg-accent text-black font-semibold rounded-xl text-xs flex items-center gap-1.5 cursor-pointer">
-              <Download className="w-4 h-4" /> Descargar Backup
+            <button disabled={descargandoBackup || restaurando} onClick={descargarBackup} className="px-4 py-2.5 bg-accent text-black font-semibold rounded-xl text-xs flex items-center gap-1.5 cursor-pointer">
+              <Download className="w-4 h-4" /> {descargandoBackup ? "Preparando respaldo..." : "Descargar Backup"}
             </button>
-            <button onClick={() => fileInputRef.current?.click()} className="px-4 py-2.5 bg-raised text-accent border border-accent/50 font-semibold rounded-xl text-xs flex items-center gap-1.5 cursor-pointer">
+            <button disabled={descargandoBackup || restaurando} onClick={() => fileInputRef.current?.click()} className="px-4 py-2.5 bg-raised text-accent border border-accent/50 font-semibold rounded-xl text-xs flex items-center gap-1.5 cursor-pointer">
               <Upload className="w-4 h-4" /> {restaurando ? "Subiendo..." : "Restaurar Backup"}
             </button>
             <input ref={fileInputRef} type="file" accept=".json" onChange={handleSubirBackup} style={{ display: "none" }} />

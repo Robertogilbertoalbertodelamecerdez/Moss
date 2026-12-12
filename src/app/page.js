@@ -118,8 +118,8 @@ export default function MossCRM() {
   const [guardandoCount, setGuardandoCount] = useState(0);
 
   const notificar = useCallback(
-    (texto, tipo = "exito", guardarEnConsola = false) => {
-      if (tipo !== "error" && Date.now() - ultimoErrorDbRef.current < 2500) return;
+    (texto, tipo = "exito", guardarEnConsola = false, confirmado = false) => {
+      if (!confirmado && tipo !== "error" && Date.now() - ultimoErrorDbRef.current < 2500) return;
       const id = Date.now();
       setToast({ id, texto, tipo });
       if (tipo === "error" && guardarEnConsola) {
