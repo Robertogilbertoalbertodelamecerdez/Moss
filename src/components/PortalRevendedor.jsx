@@ -1,6 +1,7 @@
 "use client";
 import React, { useState, useMemo, useEffect } from "react";
 import { liberarPerfil } from "@/utils/perfiles";
+import { generarAvisoRenovacion } from "@/utils/avisosRenovacion";
 import { limpiarMontoConSigno, diasHastaFecha,
   supabase,
   PLATAFORMAS,
@@ -13,7 +14,6 @@ import { limpiarMontoConSigno, diasHastaFecha,
 } from "@/config";
 import {
   generarMensajeEntrega,
-  generarMensajeRenovacionCorto,
   enviarWhatsappDirecto
 } from "@/utils/mensajesMoss";
 import {
@@ -416,10 +416,14 @@ export default function PortalRevendedor({
 
   const calcularDias = (fechaCorte) => diasHastaFecha(fechaCorte, hoyISO);
 
-  // Renovaciones para revendedor: solo Hoy (0) y 1 día (1), y que sean renovables
+  // El revendedor solo renueva cuentas de matriz; las de proveedor las renueva el admin
+  const puedeRenovarCuenta = (s) =>
+    Boolean(s?.matriz_id) && s.estado === "Activa" && esRenovablePlataforma(s.plataforma);
+
+  // Renovaciones: todas las que vencen hoy (0) o en 1 día (1), para poder avisar al cliente
+  // aunque el revendedor no las pueda renovar él mismo
   const misRenovaciones = misVentas.filter((s) => {
     if (s.estado !== "Activa") return false;
-    if (!esRenovablePlataforma(s.plataforma)) return false;
     const d = calcularDias(s.fecha_corte);
     return d === 0 || d === 1;
   });
@@ -669,9 +673,9 @@ export default function PortalRevendedor({
     }
     if (!subRenovarRev) return;
 
-    if (!esRenovablePlataforma(subRenovarRev.plataforma)) {
+    if (!puedeRenovarCuenta(subRenovarRev)) {
       return notificar(
-        `${subRenovarRev.plataforma} está marcada como No renovable para revendedores.`,
+        `Esta cuenta de ${subRenovarRev.plataforma} la renueva el administrador. Escríbele para renovarla.`,
         "error"
       );
     }
@@ -1213,7 +1217,7 @@ export default function PortalRevendedor({
                 const diasPlan = s.dias_totales || Number(s.meses_contratados || 1) * 30;
                 const ganIndividual =
                   Number(s.precio_venta_revendedor || 0) - Number(s.precio_venta || 0);
-                const puedeRenovarEsta = esRenovablePlataforma(s.plataforma) && s.estado === "Activa";
+                const puedeRenovarEsta = puedeRenovarCuenta(s);
 
                 return (
                   <div
@@ -1348,13 +1352,12 @@ export default function PortalRevendedor({
         <div className="space-y-3">
           {misRenovaciones.length === 0 ? (
             <div className="bg-panel border border-edge-soft rounded-2xl p-8 text-center text-gray-400 text-xs">
-              No tienes cuentas renovables que venzan Hoy o en 1 día.
+              No tienes cuentas que venzan Hoy o en 1 día.
             </div>
           ) : (
             misRenovaciones.map((s) => {
               const dias = calcularDias(s.fecha_corte);
               const textoDias = dias === 0 ? "¡Vence HOY!" : "Vence en 1 día";
-              const msgCorto = generarMensajeRenovacionCorto(s, textoDias);
 
               return (
                 <div
@@ -1390,28 +1393,34 @@ export default function PortalRevendedor({
 
                       <button
                         type="button"
-                        onClick={() => enviarWhatsappDirecto(s.telefono_cliente_final, msgCorto)}
+                        onClick={() => enviarWhatsappDirecto(s.telefono_cliente_final, generarAvisoRenovacion(s, dias))}
                         className="px-3 py-1.5 bg-accent text-black font-semibold rounded-xl text-xs flex items-center gap-1 cursor-pointer"
                       >
                         <Send className="w-3.5 h-3.5" /> WhatsApp
                       </button>
 
-                      <button
-                        type="button"
-                        onClick={() => {
-                          if (bloqueadoPorDeuda) {
-                            return notificar("⛔ Tienes 3 cuentas sin pagar al Admin.", "error");
-                          }
-                          setSubRenovarRev(s);
-                          setMesesRenovarRev(1);
-                          setDiasRenovarRev(30);
-                          setPrecioBaseRenovarRev(String(obtenerPrecioFijoRevendedor(s.plataforma, 1)));
-                          setPrecioCobradoRenovarRev(String(s.precio_venta_revendedor || ""));
-                        }}
-                        className="px-3 py-1.5 bg-amber-400 text-black font-bold rounded-xl text-xs flex items-center gap-1 cursor-pointer"
-                      >
-                        <RefreshCw className="w-3.5 h-3.5" /> Renovar
-                      </button>
+                      {puedeRenovarCuenta(s) ? (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (bloqueadoPorDeuda) {
+                              return notificar("⛔ Tienes 3 cuentas sin pagar al Admin.", "error");
+                            }
+                            setSubRenovarRev(s);
+                            setMesesRenovarRev(1);
+                            setDiasRenovarRev(30);
+                            setPrecioBaseRenovarRev(String(obtenerPrecioFijoRevendedor(s.plataforma, 1)));
+                            setPrecioCobradoRenovarRev(String(s.precio_venta_revendedor || ""));
+                          }}
+                          className="px-3 py-1.5 bg-amber-400 text-black font-bold rounded-xl text-xs flex items-center gap-1 cursor-pointer"
+                        >
+                          <RefreshCw className="w-3.5 h-3.5" /> Renovar
+                        </button>
+                      ) : (
+                        <span className="px-3 py-1.5 rounded-xl text-xs font-semibold text-gray-400 border border-edge-soft">
+                          La renueva el admin
+                        </span>
+                      )}
                     </div>
                   </div>
 

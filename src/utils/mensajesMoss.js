@@ -237,27 +237,6 @@ export function generarMensajeEntrega(
   return { completo, resumido: completo, telefono: tel, cliente: nombre };
 }
 
-export function generarMensajeRenovacionCorto(s, textoDias) {
-  const corteDMA = formatearFechaDMA(s.fecha_corte);
-  const esRev = s.tipo_comprador === "revendedor";
-  const esChat = esPlataformaChatGPT(s.plataforma);
-  const mostrarPin = plataformaUsaPin(s.plataforma) && s.pin_perfil;
-  const lineaPerfil =
-    !esChat &&
-    s.nombre_perfil &&
-    !["Cuenta / Invitación", "Por Invitación", "1 Dispositivo", "Cuenta Completa"].includes(
-      s.nombre_perfil
-    )
-      ? `\n👤 *Perfil:* ${s.nombre_perfil}${mostrarPin ? ` | *PIN:* ${s.pin_perfil}` : ""}`
-      : "";
-
-  const encabezado = esRev
-    ? `🔔 *AVISO DE RENOVACIÓN - ${s.plataforma.toUpperCase()}*`
-    : `🌿 *AVISO DE RENOVACIÓN - ${s.plataforma.toUpperCase()}*`;
-
-  return `${encabezado}\n📧 *Correo:* ${s.correo_cuenta}${lineaPerfil}\n📅 *Vence:* ${corteDMA} (${textoDias})\n\n¿Deseas renovar tu cuenta para mantenerla activa?`;
-}
-
 export function generarMensajeLoteRenovacionRevendedor(nombreRevendedor, listaSubs) {
   const items = listaSubs
     .map((s, idx) => {

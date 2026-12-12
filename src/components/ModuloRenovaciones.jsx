@@ -8,9 +8,9 @@ import { matrizVigente, diasHastaFecha,
   extraerFechaLocalISO
 } from "@/config";
 import { liberarPerfil } from "@/utils/perfiles";
+import { generarAvisoRenovacion } from "@/utils/avisosRenovacion";
 import { extraerDatosProveedor } from "@/utils/extractorProveedor";
 import {
-  generarMensajeRenovacionCorto,
   generarMensajeLoteRenovacionRevendedor,
   generarMensajeRenovado,
   enviarWhatsappDirecto
@@ -422,7 +422,6 @@ export default function ModuloRenovaciones({
             listaMostrar.map((s) => {
               const dias = calcularDias(s.fecha_corte);
               const textoDias = dias === 0 ? "¡Vence HOY!" : "Vence Mañana (1d)";
-              const msgCorto = generarMensajeRenovacionCorto(s, textoDias);
               const matEnlazada = s.matriz_id ? matrices.find((m) => m.id === s.matriz_id) : null;
               const esDeProveedor = s.origen === "proveedor" && !matEnlazada;
 
@@ -476,8 +475,8 @@ export default function ModuloRenovaciones({
                     <div className="flex flex-wrap gap-1.5">
                       <button
                         onClick={() => {
-                          navigator.clipboard.writeText(msgCorto);
-                          notificar("Aviso corto de renovación copiado");
+                          navigator.clipboard.writeText(generarAvisoRenovacion(s, dias));
+                          notificar("Aviso de renovación copiado");
                         }}
                         className="px-3 py-1.5 bg-raised text-accent border border-accent/40 rounded-xl text-xs font-bold flex items-center gap-1 cursor-pointer"
                       >
@@ -486,7 +485,10 @@ export default function ModuloRenovaciones({
 
                       <button
                         onClick={() =>
-                          enviarWhatsappDirecto(s.telefono_cliente_final || s.telefono_cliente, msgCorto)
+                          enviarWhatsappDirecto(
+                            s.telefono_cliente_final || s.telefono_cliente,
+                            generarAvisoRenovacion(s, dias)
+                          )
                         }
                         className="px-3 py-1.5 bg-accent text-black rounded-xl text-xs font-bold flex items-center gap-1 cursor-pointer"
                       >
