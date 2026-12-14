@@ -1,4 +1,5 @@
 "use client";
+import { esReventaSinCobro } from "@/utils/ventasRegistradas";
 import React, { useState, useMemo, useEffect } from "react";
 import {
   supabase,
@@ -173,7 +174,7 @@ export default function ModuloEstadisticas({
   };
 
   const suscripcionesDelAdminVista = useMemo(() => {
-    return suscripciones.filter((s) => (s.admin_propietario || "admin") === adminEnVista);
+    return suscripciones.filter((s) => (s.admin_propietario || "admin") === adminEnVista && !esReventaSinCobro(s));
   }, [suscripciones, adminEnVista]);
 
   const matricesDelAdminVista = useMemo(() => {

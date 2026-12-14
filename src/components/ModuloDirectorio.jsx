@@ -8,6 +8,8 @@ import { matrizVigente, diasHastaFecha,
   sumarDiasBoliviaISO,
   extraerFechaLocalISO
 } from "@/config";
+import { coincideBusquedaTelefono } from "@/utils/telefonos";
+import { requiereSoporteMatriz } from "@/utils/vencimientoMatriz";
 import { guardarRenovacion } from "@/utils/renovarSuscripcion";
 import { extraerDatosProveedor } from "@/utils/extractorProveedor";
 import { liberarPerfil, liberarPerfilesDeMatriz, ocupantesDePerfil } from "@/utils/perfiles";
@@ -34,8 +36,7 @@ import {
   MoreVertical,
   Eye,
   History,
-  RefreshCw,
-  Share2
+  RefreshCw
 } from "lucide-react";
 
 const esPlataformaNoRenovableDefecto = (nombrePlat = "") => {
@@ -102,6 +103,7 @@ export default function ModuloDirectorio({
 
   // Modal Reemplazo (soporta 'stock', 'revendida' y 'proveedor')
   const [subReemplazo, setSubReemplazo] = useState(null);
+  const [guardandoReemplazo, setGuardandoReemplazo] = useState(false);
   const [origenReemp, setOrigenReemp] = useState("stock");
   const [matrizReempId, setMatrizReempId] = useState("");
   const [perfilReempId, setPerfilReempId] = useState("");
@@ -112,17 +114,6 @@ export default function ModuloDirectorio({
   const [perfilReemp, setPerfilReemp] = useState("");
   const [pinReemp, setPinReemp] = useState("");
   const [costoReemp, setCostoReemp] = useState(0);
-
-  // Modal Revender desde el Directorio (conserva fecha de vencimiento sin modificarla)
-  const [subRevenderDir, setSubRevenderDir] = useState(null);
-  const [matrizRevenderDirId, setMatrizRevenderDirId] = useState("");
-  const [perfilRevenderDirId, setPerfilRevenderDirId] = useState("");
-  const [clienteNuevoRevDir, setClienteNuevoRevDir] = useState("");
-  const [telNuevoRevDir, setTelNuevoRevDir] = useState("");
-  const [precioRevDir, setPrecioRevDir] = useState("");
-  // Mantener el mismo comprador (cliente o revendedor) de la cuenta anterior
-  const [mantenerCompradorRevDir, setMantenerCompradorRevDir] = useState(true);
-  const [guardandoRevDir, setGuardandoRevDir] = useState(false);
 
   const [subReembolso, setSubReembolso] = useState(null);
   const [montoReembolsoCalc, setMontoReembolsoCalc] = useState(0);
@@ -341,67 +332,43 @@ export default function ModuloDirectorio({
     setMensajeActivo(msg);
   };
 
-  // Matrices ordenadas por cercanía a la fecha de vencimiento del cliente en Reemplazo.
-  // En "stock" exige cupos libres; en "revendida" lista TODAS las matrices de esa misma plataforma.
-  const matricesOrdenadasParaReemplazo = useMemo(() => {
-    if (!subReemplazo) return [];
-    const fechaRefCli = extraerFechaLocalISO(subReemplazo.fecha_corte) || hoyISO;
-    const candidatas = matrices.filter((m) => {
-      if (m.en_papelera) return false;
-      if (
-        String(m.plataforma || "").toLowerCase() !==
-        String(subReemplazo.plataforma || "").toLowerCase()
-      ) {
-        return false;
-      }
-      if (origenReemp === "stock") {
-        return (
-          m.estado === "Activa" &&
-          m.id !== subReemplazo.matriz_id &&
-          matrizVigente(m) &&
-(m.perfiles_matriz || []).some((p) => !p.ocupado && !p.caido)
-        );
-      }
-      return true;
-    });
+  const listarMatricesReemplazo = (suscripcion, origen) => {
+    if (!suscripcion || origen === "proveedor") return [];
+    const fechaReferencia = extraerFechaLocalISO(suscripcion.fecha_corte) || hoyISO;
+    const plataforma = String(suscripcion.plataforma || "").trim().toLowerCase();
+    return matrices
+      .filter((matriz) => {
+        if (matriz.en_papelera || !matrizVigente(matriz) || matriz.id === suscripcion.matriz_id) return false;
+        if (String(matriz.plataforma || "").trim().toLowerCase() !== plataforma) return false;
+        const estado = String(matriz.estado || "Activa").trim().toLowerCase();
+        if (estado !== "activa" && estado !== "disponible") return false;
+        const perfiles = matriz.perfiles_matriz || [];
+        if (suscripcion.perfil_id && perfiles.some((perfil) => perfil.id === suscripcion.perfil_id)) return false;
+        return perfiles.some((perfil) => !perfil.caido && (origen === "revendida" || !perfil.ocupado));
+      })
+      .sort((a, b) =>
+        Math.abs(diferenciaDiasEntreFechasISO(a.fecha_corte_matriz, fechaReferencia)) -
+        Math.abs(diferenciaDiasEntreFechasISO(b.fecha_corte_matriz, fechaReferencia))
+      );
+  };
+  const matricesOrdenadasParaReemplazo = listarMatricesReemplazo(subReemplazo, origenReemp);
+  const matrizReempActiva = matricesOrdenadasParaReemplazo.find((matriz) => matriz.id === matrizReempId);
 
-    return [...candidatas].sort(
-      (a, b) =>
-        Math.abs(diferenciaDiasEntreFechasISO(a.fecha_corte_matriz, fechaRefCli)) -
-        Math.abs(diferenciaDiasEntreFechasISO(b.fecha_corte_matriz, fechaRefCli))
-    );
-  }, [matrices, subReemplazo, origenReemp, hoyISO]);
+  const seleccionarMatrizReemplazo = (matriz) => {
+    setMatrizReempId(matriz?.id || "");
+    setPerfilReempId(matriz?.perfiles_matriz?.find((perfil) => !perfil.caido)?.id || "");
+  };
 
-  const matrizReempActiva = useMemo(
-    () => matrices.find((m) => m.id === matrizReempId) || null,
-    [matrices, matrizReempId]
-  );
+  const cambiarOrigenReemplazo = (origen) => {
+    setOrigenReemp(origen);
+    seleccionarMatrizReemplazo(listarMatricesReemplazo(subReemplazo, origen)[0]);
+  };
 
   const abrirModalReemplazo = (s) => {
-    const fechaRefCli = extraerFechaLocalISO(s.fecha_corte) || hoyISO;
-    const matricesMismaPlatLibres = matrices
-      .filter(
-        (m) =>
-          !m.en_papelera &&
-          m.estado === "Activa" &&
-          m.id !== s.matriz_id &&
-          String(m.plataforma || "").toLowerCase() === String(s.plataforma || "").toLowerCase() &&
-          matrizVigente(m) &&
-(m.perfiles_matriz || []).some((p) => !p.ocupado && !p.caido)
-      )
-      .sort(
-        (a, b) =>
-          Math.abs(diferenciaDiasEntreFechasISO(a.fecha_corte_matriz, fechaRefCli)) -
-          Math.abs(diferenciaDiasEntreFechasISO(b.fecha_corte_matriz, fechaRefCli))
-      );
-
-    const tieneStock = matricesMismaPlatLibres.length > 0;
-    const primeraMat = matricesMismaPlatLibres[0];
-
+    const primera = listarMatricesReemplazo(s, "stock")[0];
     setSubReemplazo(s);
-    setOrigenReemp(tieneStock ? "stock" : "proveedor");
-    setMatrizReempId(primeraMat?.id || "");
-    setPerfilReempId(primeraMat?.perfiles_matriz?.[0]?.id || "");
+    setOrigenReemp(primera ? "stock" : "proveedor");
+    seleccionarMatrizReemplazo(primera);
     setProvReempId(s.proveedor_id || proveedores[0]?.id || "");
     setTextoCrudoReemp("");
     setCorreoReemp("");
@@ -423,7 +390,7 @@ export default function ModuloDirectorio({
 
   const ejecutarReemplazo = async (e) => {
     e.preventDefault();
-    if (!subReemplazo) return;
+    if (!subReemplazo || guardandoReemplazo) return;
 
     const estabaCaida = subReemplazo.estado === "Caida";
     let nuevosDatos = {
@@ -441,10 +408,10 @@ export default function ModuloDirectorio({
     };
 
     if (origenReemp === "stock" || origenReemp === "revendida") {
-      const mat = matrices.find((m) => m.id === matrizReempId);
-      if (!mat) return notificar("Selecciona una matriz", "error");
+      const mat = matrizReempActiva;
+      if (!mat) return notificar("Selecciona una matriz vigente para el reemplazo", "error");
 
-      const todosPerfiles = (mat.perfiles_matriz || []).sort(
+      const todosPerfiles = (mat.perfiles_matriz || []).filter((perfil) => !perfil.caido).sort(
         (a, b) =>
           a.es_extra_final !== b.es_extra_final
             ? a.es_extra_final
@@ -456,19 +423,10 @@ export default function ModuloDirectorio({
 
       const slot =
         origenReemp === "revendida"
-          ? todosPerfiles.find((p) => p.id === perfilReempId) || todosPerfiles[0]
+          ? todosPerfiles.find((p) => p.id === perfilReempId)
           : libres[0];
 
       if (!slot) return notificar("Selecciona un perfil válido en esa matriz", "error");
-
-      if (subReemplazo.perfil_id) {
-        // Si estaba caída queda marcada; si no, se respeta la marca que ya tenía el perfil
-        await liberarPerfil(subReemplazo.perfil_id, subReemplazo.id, estabaCaida ? { caido: true } : {});
-      }
-      await supabase
-        .from("perfiles_matriz")
-        .update({ ocupado: true, caido: false })
-        .eq("id", slot.id);
 
       nuevosDatos = {
         ...nuevosDatos,
@@ -486,11 +444,6 @@ export default function ModuloDirectorio({
     } else {
       if (!correoReemp.trim()) return notificar("Ingresa el nuevo correo de reemplazo", "error");
 
-      if (subReemplazo.perfil_id) {
-        // Si estaba caída queda marcada; si no, se respeta la marca que ya tenía el perfil
-        await liberarPerfil(subReemplazo.perfil_id, subReemplazo.id, estabaCaida ? { caido: true } : {});
-      }
-
       const provObj = proveedores.find((p) => p.id === (provReempId || proveedores[0]?.id));
       nuevosDatos = {
         ...nuevosDatos,
@@ -507,214 +460,39 @@ export default function ModuloDirectorio({
       };
     }
 
-    const { data: actualizada, error } = await supabase
-      .from("suscripciones")
-      .update(nuevosDatos)
-      .eq("id", subReemplazo.id)
-      .select()
-      .single();
-
-    if (error) return notificar("Error al reemplazar: " + error.message, "error");
-
-    setSubReemplazo(null);
-    await recargarTodo();
-    notificar("¡Reemplazo guardado conservando su vencimiento!");
-    if (actualizada) abrirMensajeDeSuscripcion(actualizada, "REEMPLAZO DE CUENTA");
-  };
-
-  // Abrir modal Revender desde una cuenta del Directorio (lista todas las matrices de esa plataforma)
-  const abrirModalRevenderDesdeDirectorio = (s) => {
-    const fechaRefCli = extraerFechaLocalISO(s.fecha_corte) || hoyISO;
-    const candidatas = matrices
-      .filter(
-        (m) =>
-          !m.en_papelera &&
-          String(m.plataforma || "").toLowerCase() === String(s.plataforma || "").toLowerCase()
-      )
-      .sort(
-        (a, b) =>
-          Math.abs(diferenciaDiasEntreFechasISO(a.fecha_corte_matriz, fechaRefCli)) -
-          Math.abs(diferenciaDiasEntreFechasISO(b.fecha_corte_matriz, fechaRefCli))
-      );
-
-    const matDefault =
-      (s.matriz_id ? matrices.find((m) => m.id === s.matriz_id) : null) || candidatas[0] || null;
-    const perfilDefault =
-      (s.perfil_id && matDefault
-        ? (matDefault.perfiles_matriz || []).find((p) => p.id === s.perfil_id)
-        : null) ||
-      matDefault?.perfiles_matriz?.[0] ||
-      null;
-
-    setSubRevenderDir(s);
-    setMatrizRevenderDirId(matDefault?.id || "");
-    setPerfilRevenderDirId(perfilDefault?.id || "");
-    // Autorrellenar con el cliente anterior (si era de un revendedor, su cliente final)
-    const esDeRevendedor = s.tipo_comprador === "revendedor";
-    setMantenerCompradorRevDir(true);
-    setClienteNuevoRevDir(
-      (esDeRevendedor ? s.nombre_cliente_final : s.nombre_cliente) || ""
-    );
-    setTelNuevoRevDir(
-      (esDeRevendedor ? s.telefono_cliente_final : s.telefono_cliente) || ""
-    );
-    setPrecioRevDir(String(s.precio_venta ?? "20"));
-  };
-
-  const matricesOrdenadasParaRevenderDir = useMemo(() => {
-    if (!subRevenderDir) return [];
-    const fechaRefCli = extraerFechaLocalISO(subRevenderDir.fecha_corte) || hoyISO;
-    const candidatas = matrices.filter(
-      (m) =>
-        !m.en_papelera &&
-        String(m.plataforma || "").toLowerCase() ===
-          String(subRevenderDir.plataforma || "").toLowerCase()
-    );
-    return [...candidatas].sort(
-      (a, b) =>
-        Math.abs(diferenciaDiasEntreFechasISO(a.fecha_corte_matriz, fechaRefCli)) -
-        Math.abs(diferenciaDiasEntreFechasISO(b.fecha_corte_matriz, fechaRefCli))
-    );
-  }, [matrices, subRevenderDir, hoyISO]);
-
-  const matrizRevenderDirActiva = useMemo(
-    () => matrices.find((m) => m.id === matrizRevenderDirId) || null,
-    [matrices, matrizRevenderDirId]
-  );
-
-  const confirmarRevenderDesdeDirectorio = async (e) => {
-    e.preventDefault();
-    if (!subRevenderDir) return;
-    const mantieneRevendedor =
-      mantenerCompradorRevDir && subRevenderDir.tipo_comprador === "revendedor";
-    // Con el mismo revendedor basta con él; si es un cliente directo se piden sus datos
-    if (!mantieneRevendedor && (!clienteNuevoRevDir.trim() || !telNuevoRevDir.trim())) {
-      return notificar("Completa nombre y teléfono del nuevo cliente", "error");
-    }
-
-    setGuardandoRevDir(true);
+    setGuardandoReemplazo(true);
     try {
-      const montoCob = Number(precioRevDir || 0);
-      const fechaCorteConservada =
-        extraerFechaLocalISO(subRevenderDir.fecha_corte) || sumarDiasBoliviaISO(30, hoyISO);
-      const diasConservados = Math.max(
-        1,
-        Number(subRevenderDir.dias_totales || Math.max(1, calcularDiasRestantes(fechaCorteConservada)))
-      );
-      const mesesConservados = Math.max(
-        1,
-        Number(subRevenderDir.meses_contratados || Math.round(diasConservados / 30))
-      );
-
-      const matSel = matrizRevenderDirActiva;
-      const slotSel = matSel
-        ? (matSel.perfiles_matriz || []).find((p) => p.id === perfilRevenderDirId) ||
-          (matSel.perfiles_matriz || [])[0]
-        : null;
-
-      await supabase
+      const { data: actualizada, error } = await supabase
         .from("suscripciones")
-        .update({ estado: "Revendida", perfil_id: null })
-        .eq("id", subRevenderDir.id);
-
-      if (subRevenderDir.perfil_id && (!slotSel || slotSel.id !== subRevenderDir.perfil_id)) {
-        await liberarPerfil(subRevenderDir.perfil_id, subRevenderDir.id);
-      }
-
-      if (slotSel) {
-        await supabase
-          .from("perfiles_matriz")
-          .update({ ocupado: true, caido: false })
-          .eq("id", slotSel.id);
-      }
-
-      if (telNuevoRevDir.trim() && !mantieneRevendedor) {
-        await supabase.from("clientes").upsert(
-          [{ telefono: telNuevoRevDir.trim(), nombre: clienteNuevoRevDir.trim() }],
-          { onConflict: "telefono" }
-        );
-      }
-
-      // Datos del comprador: el mismo revendedor/cliente de antes, o uno nuevo
-      const datosComprador = mantieneRevendedor
-        ? {
-            tipo_comprador: "revendedor",
-            revendedor_id: subRevenderDir.revendedor_id,
-            nombre_cliente: subRevenderDir.nombre_cliente,
-            telefono_cliente: subRevenderDir.telefono_cliente,
-            nombre_cliente_final: clienteNuevoRevDir.trim() || subRevenderDir.nombre_cliente_final || null,
-            telefono_cliente_final: telNuevoRevDir.trim() || subRevenderDir.telefono_cliente_final || null
-          }
-        : {
-            tipo_comprador:
-              mantenerCompradorRevDir && subRevenderDir.tipo_comprador === "subadmin" ? "subadmin" : "cliente",
-            telefono_cliente: telNuevoRevDir.trim(),
-            nombre_cliente: clienteNuevoRevDir.trim()
-          };
-      const nombreCompradorMostrado = mantieneRevendedor
-        ? `${subRevenderDir.nombre_cliente}${clienteNuevoRevDir.trim() ? ` (${clienteNuevoRevDir.trim()})` : ""}`
-        : clienteNuevoRevDir.trim();
-
-      const correoFinal = matSel ? matSel.correo : subRevenderDir.correo_cuenta;
-      const passFinal = matSel ? matSel.password || "" : subRevenderDir.password_cuenta || "";
-      const perfilFinal = slotSel ? slotSel.nombre_perfil : subRevenderDir.nombre_perfil || "1 Dispositivo";
-      const pinFinal = slotSel ? slotSel.pin || "" : subRevenderDir.pin_perfil || "";
-
-      const { data: nuevaSub, error: errSub } = await supabase
-        .from("suscripciones")
-        .insert([
-          {
-            admin_propietario: subRevenderDir.admin_propietario || adminKeyActual,
-            ...datosComprador,
-            plataforma: subRevenderDir.plataforma,
-            tipo_cuenta: subRevenderDir.tipo_cuenta || "1 Dispositivo",
-            origen: matSel ? "revendida" : subRevenderDir.origen || "proveedor",
-            matriz_id: matSel ? matSel.id : subRevenderDir.matriz_id,
-            perfil_id: slotSel ? slotSel.id : null,
-            proveedor_id: matSel ? matSel.proveedor_id : subRevenderDir.proveedor_id,
-            nombre_proveedor: matSel ? matSel.nombre_proveedor : subRevenderDir.nombre_proveedor,
-            telefono_proveedor: matSel ? matSel.telefono_proveedor : subRevenderDir.telefono_proveedor,
-            correo_cuenta: correoFinal,
-            password_cuenta: passFinal,
-            nombre_perfil: perfilFinal,
-            pin_perfil: pinFinal,
-            costo_proveedor: 0,
-            precio_venta: montoCob,
-            pagado_al_admin: true,
-            meses_contratados: mesesConservados,
-            dias_totales: diasConservados,
-            fecha_venta: hoyISO,
-            fecha_corte: fechaCorteConservada,
-            estado: "Activa"
-          }
-        ])
+        .update(nuevosDatos)
+        .eq("id", subReemplazo.id)
         .select()
         .single();
 
-      if (errSub) throw errSub;
+      if (error) return notificar("Error al reemplazar: " + error.message, "error");
 
-      // Si es un reemplazo sin cobro (Bs 0) no se registra ingreso en el banco
-      if (montoCob !== 0) {
-        await supabase.from("movimientos_yolo").insert([
-          {
-            admin_propietario: subRevenderDir.admin_propietario || adminKeyActual,
-            tipo: "Ingreso Venta",
-            monto: Math.abs(montoCob),
-            afecta_ganancia_neta: true,
-            descripcion: `Reventa ${subRevenderDir.plataforma} (${perfilFinal}) a ${nombreCompradorMostrado}`,
-            referencia_id: nuevaSub.id
-          }
-        ]);
+      if (nuevosDatos.perfil_id) {
+        const { error: errorPerfil } = await supabase.from("perfiles_matriz")
+          .update({ ocupado: true, caido: false })
+          .eq("id", nuevosDatos.perfil_id);
+        if (errorPerfil) {
+          setSubReemplazo(null);
+          await recargarTodo();
+          return notificar("El reemplazo se guardó. Revisa la ocupación de los perfiles en Stock.", "error");
+        }
+      }
+      if (subReemplazo.perfil_id && subReemplazo.perfil_id !== nuevosDatos.perfil_id) {
+        await liberarPerfil(subReemplazo.perfil_id, subReemplazo.id, estabaCaida ? { caido: true } : {});
       }
 
-      setSubRevenderDir(null);
+      setSubReemplazo(null);
       await recargarTodo();
-      notificar(`¡Revendida a ${nombreCompradorMostrado} conservando corte ${formatearFechaDMA(fechaCorteConservada)}!`);
-      if (nuevaSub) abrirMensajeDeSuscripcion(nuevaSub);
-    } catch (err) {
-      notificar("Error al revender: " + err.message, "error");
+      notificar("¡Reemplazo guardado conservando su vencimiento!");
+      abrirMensajeDeSuscripcion(actualizada, "REEMPLAZO DE CUENTA");
+    } catch {
+      notificar("No se pudo confirmar el reemplazo. Revisa la cuenta en Directorio.", "error");
     } finally {
-      setGuardandoRevDir(false);
+      setGuardandoReemplazo(false);
     }
   };
 
@@ -785,6 +563,14 @@ export default function ModuloDirectorio({
     });
   };
 
+  const matricesPorId = new Map(matrices.map((matriz) => [matriz.id, matriz]));
+  const matricesPorPerfil = new Map(
+    matrices.flatMap((matriz) => (matriz.perfiles_matriz || []).map((perfil) => [perfil.id, matriz]))
+  );
+  const buscarMatriz = (suscripcion) =>
+    (suscripcion.matriz_id ? matricesPorId.get(suscripcion.matriz_id) : matricesPorPerfil.get(suscripcion.perfil_id)) || null;
+  const necesitaSoporte = (suscripcion) => requiereSoporteMatriz(suscripcion, buscarMatriz(suscripcion), hoyISO);
+
   const suscripcionesFiltradas = suscripciones
     .filter((s) => {
       const owner = s.admin_propietario || "admin";
@@ -824,18 +610,19 @@ export default function ModuloDirectorio({
       if (filtroEstado === "vence_1d" && dias !== 1) return false;
       if (filtroEstado === "vence_3" && (dias > 3 || dias < 0)) return false;
       if (filtroEstado === "vencidos" && dias >= 0) return false;
+      if (filtroEstado === "soporte_matriz" && !necesitaSoporte(s)) return false;
       if (filtroEstado === "caidos" && s.estado !== "Caida") return false;
       if (filtroEstado === "revendedores" && s.tipo_comprador !== "revendedor" && !vinculadaAMateus) return false;
       if (filtroEstado === "reembolsados" && s.estado !== "Reembolsada") return false;
 
       if (busqueda.trim() !== "") {
-        const q = busqueda.toLowerCase();
+        const q = busqueda.trim().toLowerCase();
         const matAsociada = s.matriz_id ? matrices.find((m) => m.id === s.matriz_id) : null;
         const coincide =
           (s.nombre_cliente || "").toLowerCase().includes(q) ||
-          (s.telefono_cliente || "").toLowerCase().includes(q) ||
+          coincideBusquedaTelefono(s.telefono_cliente, q) ||
           (s.nombre_cliente_final || "").toLowerCase().includes(q) ||
-          (s.telefono_cliente_final || "").toLowerCase().includes(q) ||
+          coincideBusquedaTelefono(s.telefono_cliente_final, q) ||
           (s.correo_cuenta || "").toLowerCase().includes(q) ||
           (s.nombre_perfil || "").toLowerCase().includes(q) ||
           (s.pin_perfil || "").toLowerCase().includes(q) ||
@@ -847,6 +634,8 @@ export default function ModuloDirectorio({
       return true;
     })
     .sort((a, b) => {
+      const soportePrimero = Number(necesitaSoporte(b)) - Number(necesitaSoporte(a));
+      if (soportePrimero) return soportePrimero;
       const aVencida = calcularDiasRestantes(a.fecha_corte) < 0 ? 1 : 0;
       const bVencida = calcularDiasRestantes(b.fecha_corte) < 0 ? 1 : 0;
       if (aVencida !== bVencida) return aVencida - bVencida;
@@ -1088,6 +877,7 @@ export default function ModuloDirectorio({
             { id: "vence_3", label: "• Por vencer (≤ 3d)" },
             { id: "vencidos", label: "• Vencidos" },
             { id: "caidos", label: "• Caídos" },
+            { id: "soporte_matriz", label: "Soporte por matriz vencida" },
             { id: "revendedores", label: "🤝 Revendedores y Fíe" },
             { id: "reembolsados", label: "Reembolsados" },
             { id: "papelera", label: "🗑️ Papelera" }
@@ -1112,7 +902,8 @@ export default function ModuloDirectorio({
           const dias = calcularDiasRestantes(s.fecha_corte);
           const estaVencida = dias < 0 && s.estado === "Activa";
           const diasPlan = s.dias_totales || Number(s.meses_contratados || 1) * 30;
-          const matrizAlbergadora = s.matriz_id ? matrices.find((m) => m.id === s.matriz_id) : null;
+          const matrizAlbergadora = buscarMatriz(s);
+          const soporteMatriz = necesitaSoporte(s);
           const nombreProveedorReal =
             s.nombre_proveedor ||
             matrizAlbergadora?.nombre_proveedor ||
@@ -1130,14 +921,16 @@ export default function ModuloDirectorio({
 
           const menuAbierto = menuTresPuntosId === s.id;
           // Reemplazo solo para cuentas caídas que aún no cumplen su tiempo
-          const puedeDarReemplazo = s.estado === "Caida" && dias > 0;
-          const puedeRenovarEsta = esRenovablePlat(s.plataforma) && s.estado === "Activa";
+          const puedeDarReemplazo = soporteMatriz || (s.estado === "Caida" && dias > 0);
+          const puedeRenovarEsta = !soporteMatriz && esRenovablePlat(s.plataforma) && s.estado === "Activa";
 
           return (
             <div
               key={s.id}
               className={`relative border rounded-2xl p-4 space-y-3 ${
-                estaVencida
+                soporteMatriz
+                  ? "bg-sky-950/35 border-sky-400/70"
+                  : estaVencida
                   ? "bg-gray-900/75 border-gray-700 opacity-75"
                   : s.estado === "Caida"
                   ? "bg-panel border border-red-500 bg-red-950/15"
@@ -1155,6 +948,11 @@ export default function ModuloDirectorio({
                     <span className="px-2 py-0.5 text-[11px] font-bold rounded-full bg-gray-800 text-gray-300">
                       ⏳ Plan: {diasPlan} días
                     </span>
+                    {soporteMatriz && (
+                      <span className="px-2 py-0.5 text-xs font-bold rounded-full bg-sky-500/20 text-sky-200">
+                        Matriz vencida {formatearFechaDMA(matrizAlbergadora.fecha_corte_matriz)} · Plan vigente
+                      </span>
+                    )}
                     {estaVencida && (
                       <span className="px-2 py-0.5 text-[11px] font-bold rounded-full bg-gray-700 text-gray-200">
                         Vencida
@@ -1280,6 +1078,16 @@ export default function ModuloDirectorio({
                     {s.fue_reemplazada ? "Ver Reemplazo / WhatsApp" : "Entregar / WhatsApp"}
                   </button>
 
+                  {soporteMatriz && (
+                    <button
+                      type="button"
+                      onClick={() => abrirModalReemplazo(s)}
+                      className="px-3 py-1.5 bg-sky-400 text-slate-950 rounded-xl text-xs font-bold flex items-center gap-1 cursor-pointer"
+                    >
+                      <RefreshCcw className="w-3.5 h-3.5" /> Dar soporte
+                    </button>
+                  )}
+
                   {puedeRenovarEsta && (
                     <button
                       type="button"
@@ -1379,17 +1187,6 @@ export default function ModuloDirectorio({
                           <FileText className="w-3.5 h-3.5" /> Agregar nota / 2FA
                         </button>
 
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setMenuTresPuntosId(null);
-                            abrirModalRevenderDesdeDirectorio(s);
-                          }}
-                          className="w-full px-3 py-2 rounded-xl hover:bg-purple-950/70 text-left font-bold text-purple-300 flex items-center gap-2 cursor-pointer"
-                        >
-                          <Share2 className="w-3.5 h-3.5" /> REVENDER
-                        </button>
-
                         {puedeDarReemplazo && (
                           <button
                             type="button"
@@ -1399,7 +1196,7 @@ export default function ModuloDirectorio({
                             }}
                             className="w-full px-3 py-2 rounded-xl hover:bg-amber-950/70 text-left font-bold text-amber-400 flex items-center gap-2 cursor-pointer"
                           >
-                            <RefreshCcw className="w-3.5 h-3.5" /> 🔄 Dar reemplazo
+                            <RefreshCcw className="w-3.5 h-3.5" /> {soporteMatriz ? "Dar soporte" : "Dar reemplazo"}
                           </button>
                         )}
 
@@ -1451,171 +1248,7 @@ export default function ModuloDirectorio({
         })}
       </div>
 
-      {/* MODAL REVENDER DESDE EL DIRECTORIO (LISTA TODAS LAS MATRICES DE ESA PLATAFORMA Y PERFILES ORDENADOS POR CERCANÍA) */}
-      {subRevenderDir && (
-        <div className="fixed inset-0 bg-black/85 flex items-center justify-center p-4 z-50 overflow-y-auto">
-          <form
-            onSubmit={confirmarRevenderDesdeDirectorio}
-            className="bg-panel border border-purple-500 rounded-2xl p-6 max-w-md w-full space-y-3.5"
-          >
-            <div className="flex justify-between items-center border-b border-edge-soft pb-2">
-              <h3 className="font-bold text-purple-300 text-base flex items-center gap-2">
-                <Share2 className="w-5 h-5" /> Revender {subRevenderDir.plataforma}
-              </h3>
-              <button type="button" onClick={() => setSubRevenderDir(null)} className="text-gray-400">
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-
-            <p className="text-xs text-amber-300 font-bold">
-              📅 Fecha de vencimiento del cliente (se conserva sin modificar):{" "}
-              <b>{formatearFechaDMA(subRevenderDir.fecha_corte)}</b>
-            </p>
-
-            {matricesOrdenadasParaRevenderDir.length > 0 && (
-              <>
-                <div>
-                  <label className="text-xs text-accent font-bold">
-                    1. Selecciona Matriz de {subRevenderDir.plataforma} (Más cercana a {formatearFechaDMA(subRevenderDir.fecha_corte)} primero):
-                  </label>
-                  <select
-                    value={matrizRevenderDirId}
-                    onChange={(e) => {
-                      const mId = e.target.value;
-                      setMatrizRevenderDirId(mId);
-                      const matObj = matrices.find((x) => x.id === mId);
-                      setPerfilRevenderDirId(matObj?.perfiles_matriz?.[0]?.id || "");
-                    }}
-                    className="w-full mt-1 bg-well border border-edge focus:border-accent/60 outline-none rounded-xl p-2 text-xs text-white font-bold"
-                  >
-                    {matricesOrdenadasParaRevenderDir.map((m) => {
-                      const fechaRefCli = extraerFechaLocalISO(subRevenderDir.fecha_corte) || hoyISO;
-                      const delta = diferenciaDiasEntreFechasISO(m.fecha_corte_matriz, fechaRefCli);
-                      const textoDelta =
-                        delta > 0
-                          ? `+${delta}d más`
-                          : delta < 0
-                          ? `${delta}d menos`
-                          : "Misma fecha";
-                      return (
-                        <option key={m.id} value={m.id}>
-                          {m.correo} | Vence: {formatearFechaDMA(m.fecha_corte_matriz)} ({textoDelta})
-                        </option>
-                      );
-                    })}
-                  </select>
-                </div>
-
-                {matrizRevenderDirActiva && (
-                  <div>
-                    <label className="text-xs text-amber-300 font-bold">
-                      2. Selecciona Perfil de esa Matriz:
-                    </label>
-                    <select
-                      value={perfilRevenderDirId}
-                      onChange={(e) => setPerfilRevenderDirId(e.target.value)}
-                      className="w-full mt-1 bg-well border border-amber-400 rounded-xl p-2 text-xs text-white font-bold"
-                    >
-                      {(matrizRevenderDirActiva.perfiles_matriz || [])
-                        .sort((a, b) => a.numero_slot - b.numero_slot)
-                        .map((pf) => {
-                          const subsP = ocupantesDePerfil(suscripciones, pf.id);
-                          return (
-                            <option key={pf.id} value={pf.id}>
-                              {pf.nombre_perfil}{" "}
-                              {subsP.length > 0
-                                ? `· ${subsP.map((x) => `${x.nombre_cliente} (Vence: ${formatearFechaDMA(x.fecha_corte)})`).join(" + ")}`
-                                : "· Libre"}
-                            </option>
-                          );
-                        })}
-                    </select>
-                  </div>
-                )}
-              </>
-            )}
-
-            {(subRevenderDir.tipo_comprador === "revendedor" || subRevenderDir.nombre_cliente) && (
-              <label className="flex items-start gap-2.5 p-3 rounded-xl bg-purple-950/30 border border-purple-500/30 cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={mantenerCompradorRevDir}
-                  onChange={(e) => {
-                    const mantener = e.target.checked;
-                    setMantenerCompradorRevDir(mantener);
-                    const esRev = subRevenderDir.tipo_comprador === "revendedor";
-                    setClienteNuevoRevDir(
-                      mantener ? (esRev ? subRevenderDir.nombre_cliente_final : subRevenderDir.nombre_cliente) || "" : ""
-                    );
-                    setTelNuevoRevDir(
-                      mantener ? (esRev ? subRevenderDir.telefono_cliente_final : subRevenderDir.telefono_cliente) || "" : ""
-                    );
-                  }}
-                  className="mt-0.5 accent-[#66FF00]"
-                />
-                <span className="text-xs text-gray-200 leading-relaxed">
-                  Mantener el mismo comprador
-                  <span className="block text-[11px] text-gray-400">
-                    {subRevenderDir.tipo_comprador === "revendedor"
-                      ? `🤝 Revendedor: ${subRevenderDir.nombre_cliente || "—"} · ${subRevenderDir.telefono_cliente || ""}`
-                      : `👤 Cliente: ${subRevenderDir.nombre_cliente || "—"} · ${subRevenderDir.telefono_cliente || ""}`}
-                  </span>
-                </span>
-              </label>
-            )}
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-              <div>
-                <label className="text-xs text-gray-400">
-                  {mantenerCompradorRevDir && subRevenderDir.tipo_comprador === "revendedor"
-                    ? "Cliente final del revendedor"
-                    : "Nombre Nuevo Cliente *"}
-                </label>
-                <input
-                  type="text"
-                  value={clienteNuevoRevDir}
-                  onChange={(e) => setClienteNuevoRevDir(e.target.value)}
-                  className="w-full mt-1 bg-well border border-edge rounded-xl p-2 text-xs text-white"
-                />
-              </div>
-              <div>
-                <label className="text-xs text-gray-400">
-                  {mantenerCompradorRevDir && subRevenderDir.tipo_comprador === "revendedor"
-                    ? "Teléfono del cliente final"
-                    : "Teléfono Nuevo Cliente *"}
-                </label>
-                <input
-                  type="text"
-                  value={telNuevoRevDir}
-                  onChange={(e) => setTelNuevoRevDir(e.target.value)}
-                  className="w-full mt-1 bg-well border border-edge rounded-xl p-2 text-xs text-white"
-                />
-              </div>
-              <div className="sm:col-span-2">
-                <label className="text-xs text-accent font-bold">Precio Cobrado (Bs)</label>
-                <input
-                  type="number"
-                  step="0.01"
-                  value={precioRevDir}
-                  onChange={(e) => setPrecioRevDir(e.target.value)}
-                  className="w-full mt-1 bg-well border border-edge focus:border-accent/60 outline-none rounded-xl p-2 text-xs text-white font-bold"
-                />
-              </div>
-            </div>
-
-            <div className="flex gap-2 pt-1">
-              <button type="button" onClick={() => setSubRevenderDir(null)} className="flex-1 py-2.5 bg-gray-800 rounded-xl text-xs font-bold">
-                Cancelar
-              </button>
-              <button type="submit" disabled={guardandoRevDir} className="flex-1 py-2.5 bg-accent text-black rounded-xl text-xs font-bold cursor-pointer">
-                {guardandoRevDir ? "Revendiendo..." : "Confirmar Reventa"}
-              </button>
-            </div>
-          </form>
-        </div>
-      )}
-
-      {/* MODAL DAR REEMPLAZO POR CAÍDA (EN REVENDIDA MUESTRA TODAS LAS MATRICES DE ESA PLATAFORMA Y PERFIL) */}
+      {/* MODAL DAR REEMPLAZO */}
       {subReemplazo && (
         <div className="fixed inset-0 bg-black/85 flex items-center justify-center p-4 z-50 overflow-y-auto">
           <form
@@ -1632,7 +1265,7 @@ export default function ModuloDirectorio({
                   <b className="text-white">{formatearFechaDMA(subReemplazo.fecha_corte)}</b>
                 </p>
               </div>
-              <button type="button" onClick={() => setSubReemplazo(null)} className="text-gray-400">
+              <button type="button" disabled={guardandoReemplazo} onClick={() => setSubReemplazo(null)} className="text-gray-400">
                 <X className="w-5 h-5" />
               </button>
             </div>
@@ -1640,29 +1273,7 @@ export default function ModuloDirectorio({
             <div className="grid grid-cols-3 gap-2">
               <button
                 type="button"
-                onClick={() => {
-                  setOrigenReemp("stock");
-                  const fechaRefCli = extraerFechaLocalISO(subReemplazo.fecha_corte) || hoyISO;
-                  const libresMismaPlat = matrices
-                    .filter(
-                      (m) =>
-                        !m.en_papelera &&
-                        m.estado === "Activa" &&
-                        m.id !== subReemplazo.matriz_id &&
-                        String(m.plataforma || "").toLowerCase() ===
-                          String(subReemplazo.plataforma || "").toLowerCase() &&
-                        matrizVigente(m) &&
-(m.perfiles_matriz || []).some((p) => !p.ocupado && !p.caido)
-                    )
-                    .sort(
-                      (a, b) =>
-                        Math.abs(diferenciaDiasEntreFechasISO(a.fecha_corte_matriz, fechaRefCli)) -
-                        Math.abs(diferenciaDiasEntreFechasISO(b.fecha_corte_matriz, fechaRefCli))
-                    );
-                  const primera = libresMismaPlat[0];
-                  setMatrizReempId(primera?.id || "");
-                  setPerfilReempId(primera?.perfiles_matriz?.[0]?.id || "");
-                }}
+                onClick={() => cambiarOrigenReemplazo("stock")}
                 className={`py-2.5 px-2 rounded-xl text-xs font-semibold border cursor-pointer ${
                   origenReemp === "stock"
                     ? "bg-accent text-black border-accent"
@@ -1674,37 +1285,19 @@ export default function ModuloDirectorio({
 
               <button
                 type="button"
-                onClick={() => {
-                  setOrigenReemp("revendida");
-                  const fechaRefCli = extraerFechaLocalISO(subReemplazo.fecha_corte) || hoyISO;
-                  const todasMismaPlat = matrices
-                    .filter(
-                      (m) =>
-                        !m.en_papelera &&
-                        String(m.plataforma || "").toLowerCase() ===
-                          String(subReemplazo.plataforma || "").toLowerCase()
-                    )
-                    .sort(
-                      (a, b) =>
-                        Math.abs(diferenciaDiasEntreFechasISO(a.fecha_corte_matriz, fechaRefCli)) -
-                        Math.abs(diferenciaDiasEntreFechasISO(b.fecha_corte_matriz, fechaRefCli))
-                    );
-                  const primera = todasMismaPlat[0];
-                  setMatrizReempId(primera?.id || "");
-                  setPerfilReempId(primera?.perfiles_matriz?.[0]?.id || "");
-                }}
+                onClick={() => cambiarOrigenReemplazo("revendida")}
                 className={`py-2.5 px-2 rounded-xl text-xs font-semibold border cursor-pointer ${
                   origenReemp === "revendida"
                     ? "bg-purple-500 text-white border-purple-300"
                     : "bg-well text-gray-300 border-edge"
                 }`}
               >
-                Revendida
+                Revendida (reemplazo)
               </button>
 
               <button
                 type="button"
-                onClick={() => setOrigenReemp("proveedor")}
+                onClick={() => cambiarOrigenReemplazo("proveedor")}
                 className={`py-2.5 px-2 rounded-xl text-xs font-semibold border cursor-pointer ${
                   origenReemp === "proveedor"
                     ? "bg-amber-400 text-black border-amber-400"
@@ -1720,17 +1313,12 @@ export default function ModuloDirectorio({
                 <div>
                   <label className="text-xs text-accent font-bold">
                     {origenReemp === "revendida"
-                      ? `1. Todas las matrices de ${subReemplazo.plataforma} (Más cercana a ${formatearFechaDMA(subReemplazo.fecha_corte)} primero):`
+                      ? `1. Matrices vigentes de ${subReemplazo.plataforma} (Más cercana a ${formatearFechaDMA(subReemplazo.fecha_corte)} primero):`
                       : "1. Selecciona Matriz con cupos libres:"}
                   </label>
                   <select
                     value={matrizReempId}
-                    onChange={(e) => {
-                      const mId = e.target.value;
-                      setMatrizReempId(mId);
-                      const matObj = matrices.find((x) => x.id === mId);
-                      setPerfilReempId(matObj?.perfiles_matriz?.[0]?.id || "");
-                    }}
+                    onChange={(e) => seleccionarMatrizReemplazo(matricesOrdenadasParaReemplazo.find((m) => m.id === e.target.value))}
                     className="w-full mt-1 bg-well border border-edge focus:border-accent/60 outline-none rounded-xl p-2.5 text-xs text-white font-bold"
                   >
                     <option value="">-- Selecciona Matriz de {subReemplazo.plataforma} --</option>
@@ -1763,6 +1351,7 @@ export default function ModuloDirectorio({
                       className="w-full mt-1 bg-well border border-purple-400 rounded-xl p-2.5 text-xs text-white font-bold"
                     >
                       {(matrizReempActiva.perfiles_matriz || [])
+                        .filter((perfil) => !perfil.caido)
                         .sort((a, b) => a.numero_slot - b.numero_slot)
                         .map((pf) => {
                           const subsP = ocupantesDePerfil(suscripciones, pf.id);
@@ -1822,11 +1411,11 @@ export default function ModuloDirectorio({
             )}
 
             <div className="flex gap-2">
-              <button type="button" onClick={() => setSubReemplazo(null)} className="flex-1 py-2.5 bg-gray-800 rounded-xl text-xs font-bold">
+              <button type="button" disabled={guardandoReemplazo} onClick={() => setSubReemplazo(null)} className="flex-1 py-2.5 bg-gray-800 rounded-xl text-xs font-bold">
                 Cancelar
               </button>
-              <button type="submit" className="flex-1 py-2.5 bg-amber-400 text-black rounded-xl text-xs font-bold cursor-pointer">
-                Confirmar Reemplazo
+              <button type="submit" disabled={guardandoReemplazo} className="flex-1 py-2.5 bg-amber-400 text-black rounded-xl text-xs font-bold cursor-pointer">
+                {guardandoReemplazo ? "Guardando..." : "Confirmar Reemplazo"}
               </button>
             </div>
           </form>

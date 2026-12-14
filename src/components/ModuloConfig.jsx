@@ -1,5 +1,6 @@
 "use client";
 import React, { useState, useRef, useMemo } from "react";
+import { coincideBusquedaTelefono } from "@/utils/telefonos";
 import { prepararBackup, restaurarBackup } from "@/utils/backup";
 import { supabase, PLATAFORMAS, formatearFechaDMA, extraerFechaLocalISO } from "@/config";
 import {
@@ -565,7 +566,7 @@ export default function ModuloConfig({
     if (!busquedaRev.trim()) return true;
     return (
       r.nombre.toLowerCase().includes(busquedaRev.toLowerCase()) ||
-      r.telefono.includes(busquedaRev)
+      coincideBusquedaTelefono(r.telefono, busquedaRev)
     );
   });
 
@@ -1409,7 +1410,7 @@ export default function ModuloConfig({
             <input type="text" placeholder="Buscar proveedor..." value={busquedaProv} onChange={(e) => setBusquedaProv(e.target.value)} className="w-full bg-well border border-edge rounded-xl p-2 text-xs text-white" />
             <div className="space-y-2 max-h-64 overflow-y-auto">
               {proveedores
-                .filter((p) => !busquedaProv.trim() || p.nombre.toLowerCase().includes(busquedaProv.toLowerCase()) || p.telefono.includes(busquedaProv))
+                .filter((p) => !busquedaProv.trim() || p.nombre.toLowerCase().includes(busquedaProv.toLowerCase()) || coincideBusquedaTelefono(p.telefono, busquedaProv))
                 .map((p) => (
                   <div key={p.id} className="bg-well border border-edge-soft p-2.5 rounded-xl flex justify-between items-center text-xs">
                     {editProv?.id === p.id ? (

@@ -1,4 +1,5 @@
 "use client";
+import { esReventaSinCobro } from "@/utils/ventasRegistradas";
 import React, { useState, useEffect, useCallback, useRef } from "react";
 import { limpiarMontoConSigno, diasHastaFecha,
   supabase,
@@ -785,7 +786,7 @@ export default function MossCRM() {
   };
 
   const ventasEnPeriodoTop = misSuscripcionesPropias.filter(
-    (s) => !s.en_papelera && cumpleFiltroTop(s.fecha_venta)
+    (s) => !s.en_papelera && !esReventaSinCobro(s) && cumpleFiltroTop(s.fecha_venta)
   );
 
   const ingresoMostradoTop = ventasEnPeriodoTop.reduce(

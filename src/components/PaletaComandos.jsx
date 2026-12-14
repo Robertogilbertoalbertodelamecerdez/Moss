@@ -1,4 +1,5 @@
 "use client";
+import { coincideBusquedaTelefono } from "@/utils/telefonos";
 import React, { useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import {
   Search,
@@ -130,12 +131,12 @@ export default function PaletaComandos({
       .filter(
         (s) =>
           !s.en_papelera &&
+          (coincideBusquedaTelefono(s.telefono_cliente, q) ||
+          coincideBusquedaTelefono(s.telefono_cliente_final, q) ||
           contiene(
             [
               s.nombre_cliente,
-              s.telefono_cliente,
               s.nombre_cliente_final,
-              s.telefono_cliente_final,
               s.correo_cuenta,
               s.nombre_perfil,
               s.pin_perfil,
@@ -143,7 +144,7 @@ export default function PaletaComandos({
               s.nombre_proveedor
             ],
             q
-          )
+          ))
       )
       // Primero las activas y por vencer pronto; al final las vencidas o dadas de baja
       .map((s) => {
@@ -180,7 +181,7 @@ export default function PaletaComandos({
 
     // Revendedores
     revendedores
-      .filter((r) => contiene([r.nombre, r.telefono, r.usuario], q))
+      .filter((r) => contiene([r.nombre, r.usuario], q) || coincideBusquedaTelefono(r.telefono, q))
       .slice(0, 4)
       .forEach((r) =>
         lista.push({

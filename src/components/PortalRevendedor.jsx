@@ -1,5 +1,6 @@
 "use client";
 import React, { useState, useMemo, useEffect } from "react";
+import { coincideBusquedaTelefono } from "@/utils/telefonos";
 import { liberarPerfil } from "@/utils/perfiles";
 import { generarAvisoRenovacion } from "@/utils/avisosRenovacion";
 import { limpiarMontoConSigno, diasHastaFecha,
@@ -108,6 +109,7 @@ export default function PortalRevendedor({
 }) {
   const [tabRev, setTabRev] = useState("ventas");
   const [busqueda, setBusqueda] = useState("");
+  const [verRenovacionesAvisadas, setVerRenovacionesAvisadas] = useState(false);
   const [filtroDiaDirectorio, setFiltroDiaDirectorio] = useState("");
   const [filtroPlataformaDir, setFiltroPlataformaDir] = useState("Todas");
   const [filtroTarjetasRev, setFiltroTarjetasRev] = useState("semana");
@@ -428,8 +430,25 @@ export default function PortalRevendedor({
     return d === 0 || d === 1;
   });
 
+  const renovacionesPendientes = misRenovaciones.filter((sub) => !sub.avisado_renovacion);
+  const renovacionesVisibles = verRenovacionesAvisadas
+    ? misRenovaciones.filter((sub) => sub.avisado_renovacion)
+    : renovacionesPendientes;
+
+  const abrirAvisoRenovacion = async (sub, dias) => {
+    // Confirmar el estado más reciente antes de preparar otro mensaje.
+    const { data, error } = await supabase.from("suscripciones").select("avisado_renovacion").eq("id", sub.id).single();
+    if (error || !data) return notificar("No se pudo verificar si el cliente ya recibió el aviso.", "error");
+    if (data.avisado_renovacion) {
+      await recargarTodo(["suscripciones"]);
+      return notificar("Este cliente ya está marcado como avisado.", "exito", false, true);
+    }
+    enviarWhatsappDirecto(sub.telefono_cliente_final, generarAvisoRenovacion(sub, dias));
+  };
+
   const marcarAvisadoRevendedor = async (sub, estadoBool) => {
-    await supabase.from("suscripciones").update({ avisado_renovacion: estadoBool }).eq("id", sub.id);
+    const { error } = await supabase.from("suscripciones").update({ avisado_renovacion: estadoBool }).eq("id", sub.id).select("id").single();
+    if (error) return notificar("No se pudo actualizar el aviso de renovación.", "error");
     await recargarTodo();
     notificar(estadoBool ? "✓ Marcado como avisado" : "Check de avisado quitado");
   };
@@ -827,10 +846,10 @@ export default function PortalRevendedor({
         return false;
       }
       if (busqueda.trim()) {
-        const q = busqueda.toLowerCase();
+        const q = busqueda.trim().toLowerCase();
         const coincide =
           (s.nombre_cliente_final || "").toLowerCase().includes(q) ||
-          (s.telefono_cliente_final || "").toLowerCase().includes(q) ||
+          coincideBusquedaTelefono(s.telefono_cliente_final, q) ||
           (s.correo_cuenta || "").toLowerCase().includes(q) ||
           (s.plataforma || "").toLowerCase().includes(q);
         if (!coincide) return false;
@@ -992,7 +1011,7 @@ export default function PortalRevendedor({
             tabRev === "renovaciones" ? "bg-accent text-black" : "text-gray-300"
           }`}
         >
-          <BellRing className="w-4 h-4" /> Renovaciones ({misRenovaciones.length})
+          <BellRing className="w-4 h-4" /> Renovaciones ({renovacionesPendientes.length})
         </button>
 
         <button
@@ -1350,12 +1369,22 @@ export default function PortalRevendedor({
       {/* PESTAÑA 3: RENOVACIONES (SOLO HOY Y 1 DÍA + BOTÓN AVISADO + BOTÓN NO VA A RENOVAR) */}
       {tabRev === "renovaciones" && (
         <div className="space-y-3">
-          {misRenovaciones.length === 0 ? (
+          <div className="flex flex-wrap gap-2">
+            <button type="button" aria-pressed={!verRenovacionesAvisadas} onClick={() => setVerRenovacionesAvisadas(false)}
+              className="px-3 py-1.5 rounded-xl border border-edge text-xs aria-pressed:bg-accent aria-pressed:text-black">
+              Por avisar ({renovacionesPendientes.length})
+            </button>
+            <button type="button" aria-pressed={verRenovacionesAvisadas} onClick={() => setVerRenovacionesAvisadas(true)}
+              className="px-3 py-1.5 rounded-xl border border-edge text-xs aria-pressed:bg-accent aria-pressed:text-black">
+              Avisadas ({misRenovaciones.length - renovacionesPendientes.length})
+            </button>
+          </div>
+          {renovacionesVisibles.length === 0 ? (
             <div className="bg-panel border border-edge-soft rounded-2xl p-8 text-center text-gray-400 text-xs">
-              No tienes cuentas que venzan Hoy o en 1 día.
+              {verRenovacionesAvisadas ? "No tienes renovaciones avisadas." : "No tienes avisos pendientes para hoy o mañana."}
             </div>
           ) : (
-            misRenovaciones.map((s) => {
+            renovacionesVisibles.map((s) => {
               const dias = calcularDias(s.fecha_corte);
               const textoDias = dias === 0 ? "¡Vence HOY!" : "Vence en 1 día";
 
@@ -1391,13 +1420,15 @@ export default function PortalRevendedor({
                         {s.avisado_renovacion ? "Avisado ✓" : "Avisado"}
                       </button>
 
-                      <button
-                        type="button"
-                        onClick={() => enviarWhatsappDirecto(s.telefono_cliente_final, generarAvisoRenovacion(s, dias))}
-                        className="px-3 py-1.5 bg-accent text-black font-semibold rounded-xl text-xs flex items-center gap-1 cursor-pointer"
-                      >
-                        <Send className="w-3.5 h-3.5" /> WhatsApp
-                      </button>
+                      {!s.avisado_renovacion && (
+                        <button
+                          type="button"
+                          onClick={() => abrirAvisoRenovacion(s, dias)}
+                          className="px-3 py-1.5 bg-accent text-black font-semibold rounded-xl text-xs flex items-center gap-1 cursor-pointer"
+                        >
+                          <Send className="w-3.5 h-3.5" /> WhatsApp
+                        </button>
+                      )}
 
                       {puedeRenovarCuenta(s) ? (
                         <button

@@ -36,8 +36,10 @@ export async function liberarPerfil(perfilId, subsQueSalen, cambios = {}) {
     if (cambios.caido) await supabase.from("perfiles_matriz").update({ caido: true }).eq("id", perfilId);
     return false;
   }
-  await supabase.from("perfiles_matriz").update({ ...cambios, ocupado: false }).eq("id", perfilId);
-  return true;
+  const { error: errorAlLiberar } = await supabase.from("perfiles_matriz")
+    .update({ ...cambios, ocupado: false })
+    .eq("id", perfilId);
+  return !errorAlLiberar;
 }
 
 // Igual que liberarPerfil, para una Cuenta Completa: libera los perfiles que nadie más usa.

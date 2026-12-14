@@ -9,7 +9,10 @@ import { matrizVigente,
   sumarDiasBoliviaISO
 } from "@/config";
 import { extraerDatosProveedor } from "@/utils/extractorProveedor";
+import { esReventaSinCobro } from "@/utils/ventasRegistradas";
+import { telefonoSinPrefijoBolivia } from "@/utils/telefonos";
 import { listarCuentasReventa } from "@/utils/reventa";
+import { listarAvisosProveedor } from "@/utils/vencimientoMatriz";
 import { generarMensajeEntrega, enviarWhatsappDirecto } from "@/utils/mensajesMoss";
 import {
   ShoppingBag,
@@ -88,6 +91,7 @@ export default function ModuloVentas({
   recargarTodo,
   notificar
 }) {
+  const avisosProveedor = listarAvisosProveedor(matrices, proveedores, adminKeyActual, obtenerFechaBoliviaISO());
   const [modalVentaAbierto, setModalVentaAbierto] = useState(false);
   const [modalNuevoProv, setModalNuevoProv] = useState(false);
   const [modalNuevoRev, setModalNuevoRev] = useState(false);
@@ -208,7 +212,8 @@ export default function ModuloVentas({
       );
   };
 
-  const aplicarAtajoPrecio = (nombrePlat, rolComprador, cantMeses = 1) => {
+  const aplicarAtajoPrecio = (nombrePlat, rolComprador, cantMeses = 1, forzar = false) => {
+    if (!forzar && modalVentaAbierto && origen === "revendida") return;
     const cfg = plataformasList.find((p) => coincidePlataforma(p.nombre, nombrePlat));
     if (!cfg) return;
     const m = Number(cantMeses || 1);
@@ -403,8 +408,8 @@ export default function ModuloVentas({
 
   const handleTelefonoChange = (valor) => {
     setTelefono(valor);
-    const limpio = valor.trim();
-    const encontrado = clientes.find((c) => c.telefono === limpio);
+    const limpio = telefonoSinPrefijoBolivia(valor);
+    const encontrado = limpio && clientes.find((c) => telefonoSinPrefijoBolivia(c.telefono) === limpio);
     if (encontrado) {
       setNombreCliente(encontrado.nombre);
     }
@@ -466,7 +471,7 @@ export default function ModuloVentas({
   const esSpotifyInvitacionActual = esSpotifyActual && esModoInvitacionActual;
 
   const armarItemActualFormulario = () => {
-    if (precioVenta === "" || Number(precioVenta) < 0) {
+    if (precioVenta === "" || !Number.isFinite(Number(precioVenta)) || Number(precioVenta) < 0) {
       notificar("Ingresa el precio de venta", "error");
       return null;
     }
@@ -701,7 +706,8 @@ export default function ModuloVentas({
           item.origen === "proveedor" &&
           String(item.provNombreFinal || "").toLowerCase().includes("moss");
 
-        const esFieDeMarcusAMateus = sacoDeStockDeMateus || eligioProveedorMossMateus;
+        const reventaSinCobro = esReventaSinCobro({ origen: item.origen, precio_venta: item.precioVenta });
+        const esFieDeMarcusAMateus = !reventaSinCobro && (sacoDeStockDeMateus || eligioProveedorMossMateus);
 
         const costoDescontarAMarcus = esVentaMiaAMarcus
           ? Number(item.precioFijoMarcus ?? precioFijoMarcusDefault)
@@ -735,11 +741,11 @@ export default function ModuloVentas({
             pin_perfil: item.pinFinal || "",
             notas: item.notas || "",
             costo_proveedor:
-              esFieDeMarcusAMateus || esVentaMiaAMarcus
+              reventaSinCobro ? 0 : esFieDeMarcusAMateus || esVentaMiaAMarcus
                 ? costoDescontarAMarcus
                 : Number(item.costoFinal || 0),
             precio_venta: item.precioVenta,
-            pagado_al_admin: esFieDeMarcusAMateus || esVentaMiaAMarcus ? false : true,
+            pagado_al_admin: reventaSinCobro || !(esFieDeMarcusAMateus || esVentaMiaAMarcus),
             meses_contratados: item.meses,
             dias_totales: item.diasTotales,
             meses_pagados_proveedor: item.mesesPagadosProv,
@@ -784,14 +790,16 @@ export default function ModuloVentas({
           }
         }
 
-        await supabase.from("movimientos_yolo").insert([{
-          admin_propietario: targetAdminPropietario,
-          tipo: "Ingreso Venta",
-          monto: Math.abs(Number(item.precioVenta)),
-          afecta_ganancia_neta: true,
-          descripcion: `${item.origen === "revendida" ? "Reventa" : "Venta"} ${item.plataforma} (${item.diasTotales}d) a ${nombreCliente.trim()}`,
-          referencia_id: nuevaSub.id
-        }]);
+        if (!reventaSinCobro) {
+          await supabase.from("movimientos_yolo").insert([{
+            admin_propietario: targetAdminPropietario,
+            tipo: "Ingreso Venta",
+            monto: Math.abs(Number(item.precioVenta)),
+            afecta_ganancia_neta: true,
+            descripcion: `${item.origen === "revendida" ? "Reventa" : "Venta"} ${item.plataforma} (${item.diasTotales}d) a ${nombreCliente.trim()}`,
+            referencia_id: nuevaSub.id
+          }]);
+        }
 
         if (esVentaMiaAMarcus && Number(item.costoFinal) > 0) {
           await supabase.from("movimientos_yolo").insert([{
@@ -907,6 +915,46 @@ export default function ModuloVentas({
           <PlusCircle className="w-6 h-6" /> + REGISTRAR VENTA / COMBO
         </button>
       </div>
+
+      {avisosProveedor.length > 0 && (
+        <section aria-labelledby="matrices-por-renovar" className="bg-panel border border-amber-500/40 rounded-2xl p-5 space-y-3">
+          <h3 id="matrices-por-renovar" className="font-semibold text-sm text-amber-300 flex items-center gap-2">
+            <Calendar className="w-4 h-4" /> Matrices que vencen hoy ({avisosProveedor.length})
+          </h3>
+          {avisosProveedor.map(({ id, plataforma, correo, nombre, telefono, mensaje }) => (
+            <div key={id} className="rounded-xl bg-well border border-edge p-3 flex flex-wrap items-center justify-between gap-3">
+              <div className="min-w-0 text-xs">
+                <p className="font-bold text-white break-words">{plataforma} {correo && <span className="font-mono text-gray-300">· {correo}</span>}</p>
+                <p className="text-amber-200 mt-1">Proveedor {nombre || "sin asignar"}{telefono ? ` · ${telefono}` : " · Sin teléfono registrado"}</p>
+              </div>
+              <div className="flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  onClick={async () => {
+                    try {
+                      await navigator.clipboard.writeText(mensaje);
+                      notificar("Mensaje para el proveedor copiado", "exito", false, true);
+                    } catch {
+                      notificar("No se pudo copiar el mensaje", "error");
+                    }
+                  }}
+                  className="px-3 py-1.5 rounded-xl border border-edge bg-raised text-gray-200 text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
+                >
+                  <Copy className="w-3.5 h-3.5" /> Copiar mensaje
+                </button>
+                <button
+                  type="button"
+                  disabled={!telefono}
+                  onClick={() => enviarWhatsappDirecto(telefono, mensaje)}
+                  className="px-3 py-1.5 rounded-xl bg-accent text-black text-xs font-bold flex items-center gap-1.5 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+                >
+                  <Send className="w-3.5 h-3.5" /> WhatsApp proveedor
+                </button>
+              </div>
+            </div>
+          ))}
+        </section>
+      )}
 
       {/* ÚLTIMAS VENTAS */}
       <div className="bg-panel border border-edge-soft rounded-2xl p-5 space-y-4">
@@ -1163,7 +1211,10 @@ export default function ModuloVentas({
                 <div className="grid grid-cols-3 sm:grid-cols-1 gap-1 mt-1">
                   <button
                     type="button"
-                    onClick={() => setOrigen("stock")}
+                    onClick={() => {
+                      if (origen === "revendida") aplicarAtajoPrecio(plataforma, tipoComprador, meses, true);
+                      setOrigen("stock");
+                    }}
                     className={`py-2.5 px-1 rounded-xl font-bold text-xs border cursor-pointer ${
                       origen === "stock" ? "bg-accent text-black border-accent" : "bg-well text-gray-300 border-edge"
                     }`}
@@ -1172,7 +1223,10 @@ export default function ModuloVentas({
                   </button>
                   <button
                     type="button"
-                    onClick={() => setOrigen("proveedor")}
+                    onClick={() => {
+                      if (origen === "revendida") aplicarAtajoPrecio(plataforma, tipoComprador, meses, true);
+                      setOrigen("proveedor");
+                    }}
                     className={`py-2.5 px-1 rounded-xl font-bold text-xs border cursor-pointer ${
                       origen === "proveedor" ? "bg-accent text-black border-accent" : "bg-well text-gray-300 border-edge"
                     }`}
@@ -1182,6 +1236,10 @@ export default function ModuloVentas({
                   <button
                     type="button"
                     onClick={() => {
+                      if (origen !== "revendida") {
+                        setPrecioVenta("0");
+                        setCostoProveedor("");
+                      }
                       setOrigen("revendida");
                       if (tipoCuenta === "Cuenta Completa") setTipoCuenta("1 Dispositivo");
                     }}
@@ -1495,7 +1553,7 @@ export default function ModuloVentas({
             <div className="grid grid-cols-1 sm:grid-cols-4 gap-3 pt-2 border-t border-edge-soft">
               <div>
                 <label className="text-xs text-accent font-bold">
-                  {tipoComprador === "subadmin" ? "A cuánto la vendió Marcus (Bs) *" : "Precio Cobrado (Bs) *"}
+                  {origen === "revendida" ? "Monto cobrado ahora (Bs)" : tipoComprador === "subadmin" ? "A cuánto la vendió Marcus (Bs) *" : "Precio Cobrado (Bs) *"}
                 </label>
                 <input
                   type="number"

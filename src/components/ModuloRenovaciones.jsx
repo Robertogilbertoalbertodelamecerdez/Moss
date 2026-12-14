@@ -120,7 +120,8 @@ export default function ModuloRenovaciones({
   };
 
   const marcarComoAvisado = async (sub, estadoBool) => {
-    await supabase.from("suscripciones").update({ avisado_renovacion: estadoBool }).eq("id", sub.id);
+    const { error } = await supabase.from("suscripciones").update({ avisado_renovacion: estadoBool }).eq("id", sub.id).select("id").single();
+    if (error) return notificar("No se pudo actualizar el aviso de renovación.", "error");
     await recargarTodo();
     notificar(estadoBool ? "✓ Marcado como avisado" : "Check de avisado quitado");
   };

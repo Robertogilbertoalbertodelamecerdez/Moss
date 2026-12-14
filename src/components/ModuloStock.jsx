@@ -1,6 +1,8 @@
 "use client";
 import React, { useState, useEffect, useMemo } from "react";
 import { matrizVigente, diasHastaFecha, supabase, PLATAFORMAS, formatearFechaDMA, extraerFechaLocalISO } from "@/config";
+import { esReventaSinCobro } from "@/utils/ventasRegistradas";
+import { coincideBusquedaTelefono } from "@/utils/telefonos";
 import { liberarPerfil, ocupantesDePerfil } from "@/utils/perfiles";
 import { extraerDatosProveedor } from "@/utils/extractorProveedor";
 import {
@@ -285,38 +287,52 @@ export default function ModuloStock({
     );
   };
 
-  const liberarPorVencerHoyO1Dia = async (matriz) => {
-    const perfiles = matriz.perfiles_matriz || [];
-    let liberados = 0;
-    let compartidos = 0;
+  const clientesPorLiberar = (matriz) => {
+    const perfiles = new Set((matriz.perfiles_matriz || []).map((perfil) => perfil.id));
+    return suscripciones.filter((sub) => {
+      if (!perfiles.has(sub.perfil_id) || sub.en_papelera || sub.estado !== "Activa") return false;
+      const dias = calcularDiasRestantes(sub.fecha_corte);
+      return dias === 0 || dias === 1;
+    });
+  };
 
-    for (const pf of perfiles) {
-      if (!pf.ocupado) continue;
-      const subsQueSalen = suscripciones
-        .filter(
-          (s) =>
-            s.perfil_id === pf.id &&
-            !s.en_papelera &&
-            s.estado === "Activa" &&
-            calcularDiasRestantes(s.fecha_corte) <= 1
-        )
-        .map((s) => s.id);
-      if (subsQueSalen.length > 0) {
-        const quedoLibre = await liberarPerfil(pf.id, subsQueSalen, { caido: false });
-        await supabase.from("suscripciones").update({ estado: "Vencida", perfil_id: null }).in("id", subsQueSalen);
-        if (quedoLibre) liberados += 1;
-        else compartidos += 1;
+  const liberarPorVencerHoyO1Dia = async (matriz) => {
+    const porPerfil = new Map();
+    for (const sub of clientesPorLiberar(matriz)) {
+      const ids = porPerfil.get(sub.perfil_id) || [];
+      ids.push(sub.id);
+      porPerfil.set(sub.perfil_id, ids);
+    }
+    const hoy = obtenerHoyBoliviaISO();
+    const fechas = [hoy, sumarDiasISO(hoy, 1)];
+    let clientes = 0;
+    let cuposLibres = 0;
+    let huboError = false;
+
+    for (const [perfilId, ids] of porPerfil) {
+      const { data, error } = await supabase.from("suscripciones")
+        .update({ estado: "Vencida", perfil_id: null })
+        .in("id", ids)
+        .in("fecha_corte", fechas)
+        .eq("perfil_id", perfilId)
+        .eq("estado", "Activa")
+        .not("en_papelera", "is", true)
+        .select("id");
+      if (error) {
+        huboError = true;
+        continue;
+      }
+      if (data?.length) {
+        clientes += data.length;
+        if (await liberarPerfil(perfilId, data.map((sub) => sub.id), { caido: false })) cuposLibres += 1;
       }
     }
 
     await recargarTodo();
-    notificar(
-      liberados + compartidos > 0
-        ? `✨ Se liberaron ${liberados} perfil(es) de 0/1 día${
-            compartidos > 0 ? `; ${compartidos} siguen ocupados por otro cliente` : ""
-          }`
-        : "No hay perfiles en 0 o 1 día para liberar"
-    );
+    if (huboError) return notificar(`Se procesaron ${clientes} cliente(s). Algunos cambios fallaron; revisa la matriz.`, "error");
+    notificar(clientes > 0
+      ? `Se dieron de baja ${clientes} cliente(s). Cupos liberados: ${cuposLibres}.`
+      : "No hay perfiles con corte hoy o mañana para liberar");
   };
 
   const revocarPerfilesVencidosDeMatriz = async (matriz) => {
@@ -361,7 +377,7 @@ export default function ModuloStock({
   const calcularBalanceMatriz = (matriz) => {
     const costoMatriz = Number(matriz.costo_total || 0);
     const ventasDeEstaMatriz = suscripciones.filter(
-      (s) => !s.en_papelera && s.estado !== "Reembolsada" && s.matriz_id === matriz.id
+      (s) => !s.en_papelera && s.estado !== "Reembolsada" && !esReventaSinCobro(s) && s.matriz_id === matriz.id
     );
     const recuperado = ventasDeEstaMatriz.reduce(
       (acc, s) =>
@@ -385,7 +401,7 @@ export default function ModuloStock({
     setPerfilRevenderSelId(primerPerfil?.id || "");
     setClienteNuevoRevender("");
     setTelNuevoRevender("");
-    setPrecioRevenderInput("20");
+    setPrecioRevenderInput("0");
     setModalRevenderAbierto(true);
   };
 
@@ -429,6 +445,7 @@ export default function ModuloStock({
 
   const confirmarRevenderPerfilSeleccionado = async (e) => {
     e.preventDefault();
+    if (guardandoRevender) return;
     if (!matrizRevenderActiva || !perfilRevenderSelId) {
       return notificar("Selecciona una matriz y un perfil", "error");
     }
@@ -441,10 +458,11 @@ export default function ModuloStock({
     );
     if (!slot) return notificar("Perfil no encontrado", "error");
 
+    const montoCob = Number(precioRevenderInput || 0);
+    if (!Number.isFinite(montoCob) || montoCob < 0) return notificar("Ingresa un importe cobrado válido.", "error");
     setGuardandoRevender(true);
     try {
       const hoyStr = obtenerHoyBoliviaISO();
-      const montoCob = Number(precioRevenderInput || 0);
 
       // Conserva la fecha de vencimiento existente del cliente sin modificarla
       const fechaCorteConservada =
@@ -484,7 +502,7 @@ export default function ModuloStock({
             nombre_cliente: clienteNuevoRevender.trim(),
             plataforma: matrizRevenderActiva.plataforma,
             tipo_cuenta: "1 Dispositivo",
-            origen: "stock",
+            origen: "revendida",
             matriz_id: matrizRevenderActiva.id,
             perfil_id: slot.id,
             proveedor_id: matrizRevenderActiva.proveedor_id || null,
@@ -511,16 +529,18 @@ export default function ModuloStock({
 
       await supabase.from("perfiles_matriz").update({ ocupado: true, caido: false }).eq("id", slot.id);
 
-      await supabase.from("movimientos_yolo").insert([
-        {
-          admin_propietario: matrizRevenderActiva.admin_propietario || adminKeyActual,
-          tipo: "Ingreso Venta",
-          monto: Math.abs(montoCob),
-          afecta_ganancia_neta: true,
-          descripcion: `Reventa ${matrizRevenderActiva.plataforma} (${slot.nombre_perfil}) a ${clienteNuevoRevender.trim()}`,
-          referencia_id: nuevaSub.id
-        }
-      ]);
+      if (montoCob > 0) {
+        await supabase.from("movimientos_yolo").insert([
+          {
+            admin_propietario: matrizRevenderActiva.admin_propietario || adminKeyActual,
+            tipo: "Ingreso Venta",
+            monto: Math.abs(montoCob),
+            afecta_ganancia_neta: true,
+            descripcion: `Reventa ${matrizRevenderActiva.plataforma} (${slot.nombre_perfil}) a ${clienteNuevoRevender.trim()}`,
+            referencia_id: nuevaSub.id
+          }
+        ]);
+      }
 
       const msg = generarMensajeEntrega(
         clienteNuevoRevender.trim(),
@@ -1424,14 +1444,19 @@ export default function ModuloStock({
 
   const cantidadEnPapelera = matricesDelPropietario.filter((m) => m.en_papelera).length;
 
+  const textoBusquedaStock = busquedaStock.trim().toLowerCase();
+  const vencidasPorCorreo = textoBusquedaStock
+    ? matricesVencidasLista.filter((matriz) => String(matriz.correo || "").toLowerCase().includes(textoBusquedaStock))
+    : [];
   const matricesActivas =
     estadoVistaMatriz === "papelera"
       ? matricesDelPropietario.filter((m) => m.en_papelera)
       : estadoVistaMatriz === "historial_vencidas"
       ? matricesVencidasLista
-      : estadoVistaMatriz === "por_vencer"
-      ? matricesPorVencerLista
-      : matricesNoVencidasLista;
+      : [
+          ...(estadoVistaMatriz === "por_vencer" ? matricesPorVencerLista : matricesNoVencidasLista),
+          ...vencidasPorCorreo
+        ];
 
   const resumenGlobalMatrices = useMemo(() => {
     let inversionTotal = 0;
@@ -1450,13 +1475,15 @@ export default function ModuloStock({
 
   const matricesFiltradas = useMemo(() => {
     const lista = matricesActivas.filter((m) => {
-      if (filtroFechaCalendario && estadoVistaMatriz !== "historial_vencidas" && estadoVistaMatriz !== "papelera") {
+      const corteMatriz = extraerFechaLocalISO(m.fecha_corte_matriz);
+      const esVencidaEncontrada = textoBusquedaStock && corteMatriz && corteMatriz < obtenerHoyBoliviaISO();
+      if (filtroFechaCalendario && !esVencidaEncontrada && estadoVistaMatriz !== "historial_vencidas" && estadoVistaMatriz !== "papelera") {
         const fMat = extraerFechaLocalISO(m.fecha_corte_matriz);
         if (fMat !== filtroFechaCalendario) return false;
       }
       if (filtroPlatStock !== "Todas" && m.plataforma !== filtroPlatStock) return false;
-      if (busquedaStock.trim() !== "") {
-        const q = busquedaStock.toLowerCase().trim();
+      if (textoBusquedaStock) {
+        const q = textoBusquedaStock;
         const coincideM =
           (m.correo || "").toLowerCase().includes(q) ||
           (m.plataforma || "").toLowerCase().includes(q) ||
@@ -1464,7 +1491,8 @@ export default function ModuloStock({
           (m.nombre_proveedor || "").toLowerCase().includes(q);
         const clientesDentro = suscripciones.filter((s) => s.matriz_id === m.id && !s.en_papelera);
         const coincideC = clientesDentro.some(
-          (s) => (s.telefono_cliente || "").toLowerCase().includes(q) || (s.nombre_cliente || "").toLowerCase().includes(q)
+          (s) => coincideBusquedaTelefono(s.telefono_cliente, q) || coincideBusquedaTelefono(s.telefono_cliente_final, q) ||
+            (s.nombre_cliente || "").toLowerCase().includes(q) || (s.nombre_cliente_final || "").toLowerCase().includes(q)
         );
         if (!coincideM && !coincideC) return false;
       }
@@ -1484,7 +1512,7 @@ export default function ModuloStock({
 
       return dA - dB;
     });
-  }, [matricesActivas, filtroFechaCalendario, estadoVistaMatriz, filtroPlatStock, busquedaStock, suscripciones]);
+  }, [matricesActivas, filtroFechaCalendario, estadoVistaMatriz, filtroPlatStock, textoBusquedaStock, suscripciones]);
 
   const gruposPorCategoria = useMemo(() => {
     const mapa = {};
@@ -1510,16 +1538,7 @@ export default function ModuloStock({
         const perfiles = matrizMenuModal.perfiles_matriz || [];
         const diasVida = calcularDiasRestantes(matrizMenuModal.fecha_corte_matriz);
         const matrizYaVencio = diasVida < 0;
-        const cantPorLiberar01d = perfiles.filter((pf) => {
-          if (!pf.ocupado) return false;
-          return suscripciones.some(
-            (s) =>
-              s.perfil_id === pf.id &&
-              !s.en_papelera &&
-              s.estado === "Activa" &&
-              calcularDiasRestantes(s.fecha_corte) <= 1
-          );
-        }).length;
+        const cantPorLiberar01d = clientesPorLiberar(matrizMenuModal).length;
         const cantVencidosParaRevocar = suscripciones.filter(
           (s) =>
             perfiles.some((pf) => pf.id === s.perfil_id) &&
@@ -1801,6 +1820,7 @@ export default function ModuloStock({
                 const esSpotInv = String(matriz.plataforma || "").toLowerCase().includes("spotify");
 
                 const pendientesPorRevocarEstaMatriz = porRevocarPorMatriz[matriz.id] || [];
+                const porLiberar01d = clientesPorLiberar(matriz).length;
 
                 const habilitadaRev =
                   matricesHabilitadasRev[matriz.id] !== undefined
@@ -1827,6 +1847,16 @@ export default function ModuloStock({
                           <span className="px-2.5 py-0.5 text-xs font-bold rounded-full bg-accent/20 text-accent">
                             {matriz.plataforma}
                           </span>
+                          {matrizYaVencio && (
+                            <span className="px-2 py-0.5 text-[11px] font-bold rounded-full bg-gray-700 text-white">
+                              Matriz vencida
+                            </span>
+                          )}
+                          {!matriz.en_papelera && (
+                            <span className="px-2 py-0.5 text-[11px] font-bold rounded-full bg-purple-950 text-purple-200">
+                              Clientes para revocar hoy o mañana: {porLiberar01d}
+                            </span>
+                          )}
                           {porVencerMatriz && (
                             <span className="px-2 py-0.5 text-[11px] font-bold rounded-full bg-orange-400 text-black">
                               ⏳ Por vencer ({diasVida}d)
@@ -2623,9 +2653,10 @@ export default function ModuloStock({
                 />
               </div>
               <div className="sm:col-span-2">
-                <label className="text-xs text-accent font-bold">Precio Venta (Bs)</label>
+                <label className="text-xs text-accent font-bold">Monto cobrado ahora (Bs)</label>
                 <input
                   type="number"
+                  min="0"
                   step="0.01"
                   value={precioRevenderInput}
                   onChange={(e) => setPrecioRevenderInput(e.target.value)}
@@ -2788,7 +2819,7 @@ export default function ModuloStock({
               }}
               className="w-full px-3.5 py-2.5 rounded-xl bg-well hover:bg-raised text-left font-bold text-purple-300 flex items-center gap-2 cursor-pointer"
             >
-              <Sparkles className="w-4 h-4" /> ✨ Liberar Hoy / 1 Día ({infoMenuMatriz.cantPorLiberar01d})
+              <Sparkles className="w-4 h-4" /> ✨ Liberar hoy / 1 día ({infoMenuMatriz.cantPorLiberar01d} clientes)
             </button>
 
             {!infoMenuMatriz.matrizYaVencio && (
