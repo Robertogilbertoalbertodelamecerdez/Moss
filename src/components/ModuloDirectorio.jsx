@@ -747,12 +747,15 @@ export default function ModuloDirectorio({
   };
 
   const enviarAPapelera = async (s) => {
+    const { error } = await supabase.from("suscripciones")
+      .update({ en_papelera: true, perfil_id: null }).eq("id", s.id).select("id").single();
+    if (error) return notificar("No se pudo enviar la cuenta a la papelera.", "error");
+
     if (s.tipo_cuenta === "Cuenta Completa" && s.matriz_id) {
       await liberarPerfilesDeMatriz(s.matriz_id, s.id);
     } else if (s.perfil_id) {
       await liberarPerfil(s.perfil_id, s.id);
     }
-    await supabase.from("suscripciones").update({ en_papelera: true, perfil_id: null }).eq("id", s.id);
     await supabase.from("movimientos_yolo").delete().eq("referencia_id", s.id);
     await recargarTodo();
     notificar("Cuenta enviada a la papelera");
@@ -768,7 +771,7 @@ export default function ModuloDirectorio({
       })
       .eq("id", s.id);
 
-    if (Number(s.precio_venta) > 0) {
+    if (Number(s.precio_venta) > 0 && !(s.tipo_comprador === "revendedor" && s.pagado_al_admin === false)) {
       await supabase.from("movimientos_yolo").insert([
         {
           admin_propietario: s.admin_propietario || adminKeyActual,
@@ -788,7 +791,11 @@ export default function ModuloDirectorio({
   const eliminarParaSiempreConfirmado = async (s) => {
     await supabase.from("movimientos_yolo").delete().eq("referencia_id", s.id);
     await supabase.from("notificaciones_sistema").delete().eq("suscripcion_id", s.id);
-    await supabase.from("suscripciones").delete().eq("id", s.id);
+    const { error } = await supabase.from("suscripciones").delete().eq("id", s.id).select("id").single();
+    if (error) {
+      await recargarTodo();
+      return notificar("No se pudo eliminar la cuenta definitivamente.", "error");
+    }
     setConfirmarEliminarDefinitivoId(null);
     await recargarTodo();
     notificar("🗑️ Cuenta eliminada para siempre.");

@@ -1,6 +1,7 @@
 "use client";
 import React, { useState, useMemo, useEffect } from "react";
 import { coincideBusquedaTelefono } from "@/utils/telefonos";
+import { esCobroPendienteRevendedor, perteneceAlRevendedor } from "@/utils/cobrosRevendedor";
 import { liberarPerfil } from "@/utils/perfiles";
 import { generarAvisoRenovacion } from "@/utils/avisosRenovacion";
 import { limpiarMontoConSigno, diasHastaFecha,
@@ -270,15 +271,11 @@ export default function PortalRevendedor({
   const misVentas = useMemo(() => {
     if (!revendedor) return [];
     return suscripciones
-      .filter((s) => {
-        if (s.en_papelera) return false;
-        if (s.tipo_comprador !== "revendedor") return false;
-        return s.revendedor_id === revendedor.id || s.telefono_cliente === revendedor.telefono;
-      })
+      .filter((s) => !s.en_papelera && perteneceAlRevendedor(s, revendedor))
       .sort((a, b) => String(b.creado_en || "").localeCompare(String(a.creado_en || "")));
   }, [suscripciones, revendedor]);
 
-  const cuentasSinPagarAlAdmin = misVentas.filter((s) => s.pagado_al_admin === false);
+  const cuentasSinPagarAlAdmin = misVentas.filter(esCobroPendienteRevendedor);
   const bloqueadoPorDeuda = cuentasSinPagarAlAdmin.length >= 3;
 
   const misVentasTarjetasTop = useMemo(() => {
@@ -1269,7 +1266,7 @@ export default function PortalRevendedor({
                               No renovó
                             </span>
                           )}
-                          {s.pagado_al_admin === false ? (
+                          {esCobroPendienteRevendedor(s) ? (
                             <span className="px-2 py-0.5 text-[11px] font-semibold rounded-full bg-amber-500 text-black">
                               ⏳ Por pagar: Bs {Number(s.precio_venta || 0).toFixed(2)}
                             </span>

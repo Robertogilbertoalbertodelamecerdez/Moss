@@ -1,5 +1,6 @@
 "use client";
 import { esReventaSinCobro } from "@/utils/ventasRegistradas";
+import { admiteCobroRevendedor, esCobroPendienteRevendedor } from "@/utils/cobrosRevendedor";
 import React, { useState, useEffect, useCallback, useRef } from "react";
 import { limpiarMontoConSigno, diasHastaFecha,
   supabase,
@@ -676,23 +677,51 @@ export default function MossCRM() {
     notificar(`✅ ¡Toda la deuda de ${sa.nombre} marcada como Pagada (+Bs ${estado.deudaRestante.toFixed(2)} en tu banco)!`);
   };
 
-  const misNotificacionesCobro = notificaciones.filter(
+  const cuentasRevendedorPendientes = suscripciones.filter((s) =>
+    (s.admin_propietario || "admin") === adminKeyActual && esCobroPendienteRevendedor(s)
+  );
+  const cuentasRevendedorPorId = new Map(suscripciones.filter(admiteCobroRevendedor).map((s) => [s.id, s]));
+  const avisosDeCobro = notificaciones.filter(
     (n) =>
       n.tipo === "venta_revendedor" &&
-      (n.admin_destino || "admin") === adminKeyActual
+      (n.admin_destino || "admin") === adminKeyActual &&
+      (n.pagado || cuentasRevendedorPorId.has(n.suscripcion_id))
   );
+  const cuentasConAvisoPendiente = new Set(avisosDeCobro.filter((n) => !n.pagado).map((n) => n.suscripcion_id));
+  const misNotificacionesCobro = [
+    ...avisosDeCobro,
+    ...cuentasRevendedorPendientes.filter((s) => !cuentasConAvisoPendiente.has(s.id)).map((s) => ({
+      id: `cuenta-${s.id}`,
+      suscripcion_id: s.id,
+      sinNotificacion: true,
+      pagado: false,
+      titulo: `${s.nombre_cliente} · ${s.plataforma}`,
+      mensaje: s.nombre_cliente_final ? `Cliente final: ${s.nombre_cliente_final}` : "Cuenta pendiente de pago",
+      nombre_revendedor: s.nombre_cliente,
+      monto_cobrar: s.precio_venta,
+      creado_en: s.creado_en || s.fecha_venta
+    }))
+  ];
 
   const marcarCobroRevendedorComoPagado = async (notif) => {
-    await supabase
-      .from("notificaciones_sistema")
-      .update({ pagado: true, leido: true })
-      .eq("id", notif.id);
+    if (!notif.sinNotificacion) {
+      await supabase
+        .from("notificaciones_sistema")
+        .update({ pagado: true, leido: true })
+        .eq("id", notif.id);
+    }
 
     if (notif.suscripcion_id) {
-      await supabase
+      const { error } = await supabase
         .from("suscripciones")
         .update({ pagado_al_admin: true })
-        .eq("id", notif.suscripcion_id);
+        .eq("id", notif.suscripcion_id)
+        .select("id")
+        .single();
+      if (error) {
+        await recargarTodo();
+        return notificar("No se pudo marcar la cuenta como pagada.", "error");
+      }
     }
 
     if (Number(notif.monto_cobrar) > 0) {
@@ -719,7 +748,9 @@ export default function MossCRM() {
     let sumaTotal = 0;
     for (const n of pendientes) {
       sumaTotal += Number(n.monto_cobrar || 0);
-      await supabase.from("notificaciones_sistema").update({ pagado: true, leido: true }).eq("id", n.id);
+      if (!n.sinNotificacion) {
+        await supabase.from("notificaciones_sistema").update({ pagado: true, leido: true }).eq("id", n.id);
+      }
       if (n.suscripcion_id) {
         await supabase.from("suscripciones").update({ pagado_al_admin: true }).eq("id", n.suscripcion_id);
       }
@@ -1743,7 +1774,7 @@ export default function MossCRM() {
                               <Check className="w-4 h-4" /> Marcar Pagado (+Bs {n.monto_cobrar})
                             </button>
                           )}
-                          <button
+                          {n.pagado && <button
                             onClick={async () => {
                               await supabase.from("notificaciones_sistema").delete().eq("id", n.id);
                               await recargarTodo();
@@ -1751,7 +1782,7 @@ export default function MossCRM() {
                             className="p-1.5 text-gray-500 hover:text-red-400"
                           >
                             <Trash2 className="w-4 h-4" />
-                          </button>
+                          </button>}
                         </div>
                       </div>
                     ))
