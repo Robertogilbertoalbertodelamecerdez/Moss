@@ -114,6 +114,7 @@ export default function ModuloStock({
   const [matrizRenovarModal, setMatrizRenovarModal] = useState(null);
   const [diasRenovarMatriz, setDiasRenovarMatriz] = useState(30);
   const [costoRenovarMatriz, setCostoRenovarMatriz] = useState("");
+  const [guardandoRenovacionMatriz, setGuardandoRenovacionMatriz] = useState(false);
 
   const [ultimaRenovacionDeshacer, setUltimaRenovacionDeshacer] = useState(null);
 
@@ -1225,63 +1226,89 @@ export default function ModuloStock({
 
   const confirmarRenovarMatrizModal = async (e) => {
     e.preventDefault();
-    if (!matrizRenovarModal) return;
-    const diasSumar = Math.max(1, Number(diasRenovarMatriz || 30));
-    const fechaAnterior = extraerFechaLocalISO(matrizRenovarModal.fecha_corte_matriz) || obtenerHoyBoliviaISO();
-    const nuevaCorteStr = sumarDiasISO(fechaAnterior, diasSumar);
+    if (!matrizRenovarModal || guardandoRenovacionMatriz) return;
+    const diasSumar = Number(diasRenovarMatriz);
     const costoVal =
       costoRenovarMatriz !== "" ? Number(costoRenovarMatriz) : Number(matrizRenovarModal.costo_total || 0);
-
-    await supabase
-      .from("matrices_stock")
-      .update({ fecha_corte_matriz: nuevaCorteStr, estado: "Activa" })
-      .eq("id", matrizRenovarModal.id);
-
-    let movIdCreado = null;
-    if (costoVal > 0) {
-      const { data: movData } = await supabase
-        .from("movimientos_yolo")
-        .insert([
-          {
-            admin_propietario: matrizRenovarModal.admin_propietario || adminKeyActual,
-            tipo: "Costo Matriz",
-            monto: -Math.abs(costoVal),
-            afecta_ganancia_neta: true,
-            descripcion: `Renovación matriz ${matrizRenovarModal.plataforma} (${matrizRenovarModal.correo}) +${diasSumar}d`,
-            referencia_id: matrizRenovarModal.id
-          }
-        ])
-        .select()
-        .single();
-      movIdCreado = movData?.id || null;
+    if (!Number.isSafeInteger(diasSumar) || diasSumar < 1 || !Number.isFinite(costoVal) || costoVal < 0) {
+      return notificar("Ingresa una cantidad válida de días y un costo igual o mayor a cero.", "error");
     }
 
-    const hoyRenov = obtenerHoyBoliviaISO();
-    const nuevoItemHistorial = {
-      id: `ren_${Date.now()}_${matrizRenovarModal.id}`,
-      fechaRenovacion: hoyRenov,
-      hora: new Date().toLocaleTimeString("es-BO", { hour: "2-digit", minute: "2-digit" }),
-      matrizId: matrizRenovarModal.id,
-      plataforma: matrizRenovarModal.plataforma,
-      correo: matrizRenovarModal.correo,
-      fechaAnterior,
-      nuevaCorte: nuevaCorteStr,
-      estadoAnterior: matrizRenovarModal.estado || "Activa",
-      costo: costoVal,
-      movimientoId: movIdCreado,
-      anulada: false
-    };
+    setGuardandoRenovacionMatriz(true);
+    try {
+      const hoyRenov = obtenerHoyBoliviaISO();
+      const fechaAnterior = extraerFechaLocalISO(matrizRenovarModal.fecha_corte_matriz) || hoyRenov;
+      const nuevaCorteStr = sumarDiasISO(fechaAnterior, diasSumar);
+      const actualizarMatriz = supabase
+        .from("matrices_stock")
+        .update({ fecha_corte_matriz: nuevaCorteStr, estado: "Activa" })
+        .eq("id", matrizRenovarModal.id);
+      const corteGuardado = matrizRenovarModal.fecha_corte_matriz;
+      const actualizarSiMismoCorte = corteGuardado == null
+        ? actualizarMatriz.is("fecha_corte_matriz", null)
+        : actualizarMatriz.eq("fecha_corte_matriz", corteGuardado);
+      const { data: matrizRenovada, error: errorMatriz } = await actualizarSiMismoCorte.select("id").maybeSingle();
 
-    guardarHistorialRenovacionesStorage([nuevoItemHistorial, ...historialRenovacionesMatrices]);
+      if (errorMatriz) {
+        return notificar(`No se pudo renovar la matriz. ${errorMatriz.message}`, "error");
+      }
+      if (!matrizRenovada) {
+        setMatrizRenovarModal(null);
+        await recargarTodo();
+        return notificar("No se pudo renovar la matriz porque el registro cambió o ya no está disponible.", "error");
+      }
 
-    setUltimaRenovacionDeshacer({
-      etiqueta: `${matrizRenovarModal.plataforma} (${matrizRenovarModal.correo})`,
-      registros: [nuevoItemHistorial]
-    });
+      let movIdCreado = null;
+      if (costoVal > 0) {
+        const { data: movData } = await supabase
+          .from("movimientos_yolo")
+          .insert([
+            {
+              admin_propietario: matrizRenovarModal.admin_propietario || adminKeyActual,
+              tipo: "Costo Matriz",
+              monto: -costoVal,
+              afecta_ganancia_neta: true,
+              descripcion: `Renovación matriz ${matrizRenovarModal.plataforma} (${matrizRenovarModal.correo}) +${diasSumar}d`,
+              referencia_id: matrizRenovarModal.id
+            }
+          ])
+          .select("id")
+          .single();
+        movIdCreado = movData?.id || null;
+      }
 
-    setMatrizRenovarModal(null);
-    await recargarTodo();
-    notificar(`Matriz renovada +${diasSumar} días (Nuevo corte: ${formatearFechaDMA(nuevaCorteStr)})`);
+      const nuevoItemHistorial = {
+        id: `ren_${Date.now()}_${matrizRenovarModal.id}`,
+        fechaRenovacion: hoyRenov,
+        hora: new Date().toLocaleTimeString("es-BO", { hour: "2-digit", minute: "2-digit" }),
+        matrizId: matrizRenovarModal.id,
+        plataforma: matrizRenovarModal.plataforma,
+        correo: matrizRenovarModal.correo,
+        fechaAnterior,
+        nuevaCorte: nuevaCorteStr,
+        estadoAnterior: matrizRenovarModal.estado || "Activa",
+        costo: costoVal,
+        movimientoId: movIdCreado,
+        anulada: false
+      };
+
+      guardarHistorialRenovacionesStorage([nuevoItemHistorial, ...historialRenovacionesMatrices]);
+      setUltimaRenovacionDeshacer({
+        etiqueta: `${matrizRenovarModal.plataforma} (${matrizRenovarModal.correo})`,
+        registros: [nuevoItemHistorial]
+      });
+
+      setMatrizRenovarModal(null);
+      await recargarTodo();
+      const avisoRenovacion = `Matriz renovada +${diasSumar} días (Nuevo corte: ${formatearFechaDMA(nuevaCorteStr)})`;
+      if (costoVal > 0 && !movIdCreado) {
+        notificar(`${avisoRenovacion}. No se pudo registrar el costo.`, "error");
+      } else {
+        notificar(avisoRenovacion);
+      }
+    } finally {
+      setGuardandoRenovacionMatriz(false);
+    }
   };
 
   const renovarUnaMatrizDesdeCalendario = async (m) => {
@@ -2967,6 +2994,66 @@ export default function ModuloStock({
               <Trash2 className="w-4 h-4" /> 🗑️ Eliminar Matriz
             </button>
           </div>
+        </div>
+      )}
+
+      {matrizRenovarModal && (
+        <div className="fixed inset-0 bg-black/85 flex items-center justify-center p-4 z-50">
+          <form
+            onSubmit={confirmarRenovarMatrizModal}
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="titulo-renovar-matriz"
+            className="bg-panel border border-edge rounded-2xl shadow-2xl shadow-black/50 p-6 max-w-sm w-full space-y-4"
+          >
+            <div className="min-w-0">
+              <h3 id="titulo-renovar-matriz" className="font-bold text-accent">
+                Renovar matriz de {matrizRenovarModal.plataforma}
+              </h3>
+              <p className="text-xs text-gray-400 font-mono truncate">{matrizRenovarModal.correo}</p>
+            </div>
+            <fieldset disabled={guardandoRenovacionMatriz} className="grid grid-cols-2 gap-3">
+              <label className="text-xs text-gray-400">
+                Días a sumar
+                <input
+                  type="number"
+                  min="1"
+                  required
+                  value={diasRenovarMatriz}
+                  onChange={(e) => setDiasRenovarMatriz(e.target.value)}
+                  className="w-full mt-1 bg-well border border-edge rounded-xl p-2 text-xs text-white"
+                />
+              </label>
+              <label className="text-xs text-gray-400">
+                Costo de renovación (Bs)
+                <input
+                  type="number"
+                  min="0"
+                  step="0.01"
+                  value={costoRenovarMatriz}
+                  onChange={(e) => setCostoRenovarMatriz(e.target.value)}
+                  className="w-full mt-1 bg-well border border-edge rounded-xl p-2 text-xs text-white"
+                />
+              </label>
+            </fieldset>
+            <div className="flex gap-2">
+              <button
+                type="button"
+                disabled={guardandoRenovacionMatriz}
+                onClick={() => setMatrizRenovarModal(null)}
+                className="flex-1 py-2.5 bg-gray-800 rounded-xl text-xs font-bold"
+              >
+                Cancelar
+              </button>
+              <button
+                type="submit"
+                disabled={guardandoRenovacionMatriz}
+                className="flex-1 py-2.5 bg-accent text-black rounded-xl text-xs font-bold cursor-pointer disabled:opacity-60"
+              >
+                {guardandoRenovacionMatriz ? "Renovando..." : "Confirmar renovación"}
+              </button>
+            </div>
+          </form>
         </div>
       )}
 
