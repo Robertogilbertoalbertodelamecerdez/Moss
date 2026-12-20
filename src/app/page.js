@@ -71,6 +71,7 @@ export default function MossCRM() {
   const [paletaAbierta, setPaletaAbierta] = useState(false);
   // Búsqueda que llega desde la paleta al abrir Directorio o Stock
   const [busquedaDestino, setBusquedaDestino] = useState({ tab: null, texto: "", token: 0 });
+  const [perfilesCreadosPorMatriz, setPerfilesCreadosPorMatriz] = useState({});
   const [nombreBilletera, setNombreBilletera] = useState("Yolo");
   const [linkWhatsappMoss, setLinkWhatsappMoss] = useState("");
   const [plataformasList, setPlataformasList] = useState(PLATAFORMAS);
@@ -249,7 +250,10 @@ export default function MossCRM() {
       );
     }
 
-    if (ajuRes.data && ajuRes.data.length > 0) {
+    if (ajuRes.data) {
+      setPerfilesCreadosPorMatriz(Object.fromEntries(ajuRes.data
+        .filter(({ clave }) => clave.startsWith("perfiles_creados_matriz:"))
+        .map(({ clave, valor }) => [clave.slice("perfiles_creados_matriz:".length), valor === "true"])));
       const bDB = ajuRes.data.find((a) => a.clave === "nombre_billetera");
       const lDB = ajuRes.data.find((a) => a.clave === "link_whatsapp_moss");
       if (bDB?.valor) setNombreBilletera(bDB.valor);
@@ -1434,6 +1438,7 @@ export default function MossCRM() {
                 adminKeyActual={adminKeyActual}
                 subAdmins={subAdmins}
                 matrices={matrices}
+                perfilesCreadosPorMatriz={perfilesCreadosPorMatriz}
                 suscripciones={suscripciones}
                 proveedores={proveedores}
                 plataformasList={plataformasList}

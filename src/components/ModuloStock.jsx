@@ -90,6 +90,7 @@ export default function ModuloStock({
   subAdmins = [],
   matrices = [],
   suscripciones = [],
+  perfilesCreadosPorMatriz = {},
   proveedores = [],
   revendedores = [],
   plataformasList = PLATAFORMAS,
@@ -97,6 +98,8 @@ export default function ModuloStock({
   notificar
 }) {
   const [modalNuevaMatriz, setModalNuevaMatriz] = useState(false);
+  const [perfilesCreadosNueva, setPerfilesCreadosNueva] = useState(false);
+  const [guardandoEstadoPerfiles, setGuardandoEstadoPerfiles] = useState(false);
   const [modalNuevoProv, setModalNuevoProv] = useState(false);
   const [matrizEditar, setMatrizEditar] = useState(null);
 
@@ -1085,6 +1088,29 @@ export default function ModuloStock({
 
   const esSpotifyMatriz = plataforma.toLowerCase().includes("spotify");
 
+  const usaPerfiles = (nombre) => {
+    const nombreNormalizado = String(nombre || "").toLowerCase();
+    const config = plataformasList.find((p) => p.nombre.toLowerCase() === nombreNormalizado);
+    return /netflix|disney|hbo|\bmax\b|prime|amazon|crunchy|paramount/.test(nombreNormalizado) || config?.pidePerfil === true;
+  };
+
+  const guardarEstadoPerfiles = (matrizId, creados) => supabase.from("ajustes_sistema").upsert(
+    { clave: "perfiles_creados_matriz:" + matrizId, valor: String(creados) },
+    { onConflict: "clave" }
+  );
+
+  const cambiarEstadoPerfiles = async (matriz, creados) => {
+    if (guardandoEstadoPerfiles) return;
+    setGuardandoEstadoPerfiles(true);
+    try {
+      const { error } = await guardarEstadoPerfiles(matriz.id, creados);
+      if (error) return notificar("No se pudo guardar el estado de los perfiles.", "error");
+      await recargarTodo(["ajustes_sistema"]);
+    } finally {
+      setGuardandoEstadoPerfiles(false);
+    }
+  };
+
   const crearMatriz = async (e) => {
     e.preventDefault();
     if (!correo || costoTotal === "") return notificar("Completa correo y costo", "error");
@@ -1164,6 +1190,9 @@ export default function ModuloStock({
         }]);
       }
 
+      const resultadoEstado = usaPerfiles(plataforma) && perfilesCreadosNueva
+        ? await guardarEstadoPerfiles(nuevaMatriz.id, true)
+        : null;
       setCorreo("");
       setPassword("");
       setSpotifyLinkMatriz("");
@@ -1173,7 +1202,11 @@ export default function ModuloStock({
       setTextoProveedorMatriz("");
       setModalNuevaMatriz(false);
       await recargarTodo();
-      notificar("Matriz creada en tu Stock");
+      if (resultadoEstado?.error) {
+        notificar("Matriz creada. Quedó pendiente marcar sus perfiles como creados.", "error");
+      } else {
+        notificar("Matriz creada en tu Stock");
+      }
     } catch (err) {
       notificar("Error: " + err.message, "error");
     } finally {
@@ -1780,7 +1813,7 @@ export default function ModuloStock({
             + Nuevo Proveedor
           </button>
           <button
-            onClick={() => setModalNuevaMatriz(true)}
+            onClick={() => { setPerfilesCreadosNueva(false); setModalNuevaMatriz(true); }}
             className="px-5 py-3 bg-accent text-black font-bold text-xs sm:text-sm rounded-2xl cursor-pointer"
           >
             + NUEVA MATRIZ
@@ -1874,6 +1907,11 @@ export default function ModuloStock({
                           <span className="px-2.5 py-0.5 text-xs font-bold rounded-full bg-accent/20 text-accent">
                             {matriz.plataforma}
                           </span>
+                          {usaPerfiles(matriz.plataforma) && (
+                            <span className={perfilesCreadosPorMatriz[matriz.id] ? "text-xs text-emerald-300" : "text-xs text-amber-300"}>
+                              {perfilesCreadosPorMatriz[matriz.id] ? "Perfiles creados" : "Perfiles por crear"}
+                            </span>
+                          )}
                           {matrizYaVencio && (
                             <span className="px-2 py-0.5 text-[11px] font-bold rounded-full bg-gray-700 text-white">
                               Matriz vencida
@@ -2822,6 +2860,16 @@ export default function ModuloStock({
                 <X className="w-5 h-5" />
               </button>
             </div>
+
+            {usaPerfiles(matrizMenuModal.plataforma) && (
+              <label className="flex items-center gap-2 text-sm">
+                <input type="checkbox" role="switch" className="accent-accent"
+                  checked={Boolean(perfilesCreadosPorMatriz[matrizMenuModal.id])}
+                  disabled={guardandoEstadoPerfiles}
+                  onChange={(e) => cambiarEstadoPerfiles(matrizMenuModal, e.target.checked)} />
+                Perfiles creados
+              </label>
+            )}
 
             <button
               type="button"
@@ -3918,6 +3966,14 @@ export default function ModuloStock({
               <input type="number" placeholder="Cupos" value={capacidad} onChange={(e) => setCapacidad(e.target.value)} className="bg-well border border-edge rounded-xl p-2 text-white text-xs" />
               <input type="date" value={fechaCompra} onChange={(e) => setFechaCompra(e.target.value)} className="bg-well border border-edge rounded-xl p-2 text-white text-xs" />
             </div>
+
+            {usaPerfiles(plataforma) && (
+              <label className="flex items-center gap-2 text-sm">
+                <input type="checkbox" role="switch" className="accent-accent"
+                  checked={perfilesCreadosNueva} onChange={(e) => setPerfilesCreadosNueva(e.target.checked)} />
+                Perfiles creados
+              </label>
+            )}
 
             <div>
               <label className="text-xs text-cyan-300 font-bold">📝 Notas / Código 2FA:</label>
