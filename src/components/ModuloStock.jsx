@@ -107,12 +107,10 @@ export default function ModuloStock({
 
   const [matricesExpandidas, setMatricesExpandidas] = useState({});
   const [matricesHabilitadasRev, setMatricesHabilitadasRev] = useState({});
-  const [porRevocarPorMatriz, setPorRevocarPorMatriz] = useState({});
   const [filtroFechaCalendario, setFiltroFechaCalendario] = useState("");
 
   const [matrizMenuModal, setMatrizMenuModal] = useState(null);
   const [matrizHistorialModal, setMatrizHistorialModal] = useState(null);
-  const [revocadosLocalesMatriz, setRevocadosLocalesMatriz] = useState({});
 
   const [matrizRenovarModal, setMatrizRenovarModal] = useState(null);
   const [diasRenovarMatriz, setDiasRenovarMatriz] = useState(30);
@@ -174,6 +172,8 @@ export default function ModuloStock({
 
   const [matrizCambioPass, setMatrizCambioPass] = useState(null);
   const [nuevaPass, setNuevaPass] = useState("");
+  const [guardandoPass, setGuardandoPass] = useState(false);
+  const [clavesAnteriores, setClavesAnteriores] = useState([]);
 
   // Reemplazo por caída de matriz (incluye opción 'revendida')
   const [matrizReemplazarCompleta, setMatrizReemplazarCompleta] = useState(null);
@@ -254,129 +254,61 @@ export default function ModuloStock({
   };
 
   const marcarNoRenuevaYLiberarCupo = async (perfil, matriz, subOcup) => {
-    if (!perfil) return;
-    const quedoLibre = await liberarPerfil(perfil.id, subOcup?.id, { caido: false });
-    if (subOcup) {
-      await supabase
-        .from("suscripciones")
-        .update({ estado: "Por Revocar", perfil_id: null })
-        .eq("id", subOcup.id);
+    if (!perfil || !subOcup) return;
+    const { error } = await supabase.from("suscripciones")
+      .update({ estado: "Por Revocar", perfil_id: null, nombre_perfil: subOcup.nombre_perfil || perfil.nombre_perfil })
+      .eq("id", subOcup.id).eq("perfil_id", perfil.id).select("id").single();
+    if (error) return notificar("No se pudo liberar la suscripción.", "error");
 
-      setPorRevocarPorMatriz((prev) => {
-        const actuales = prev[matriz.id] || [];
-        if (actuales.some((item) => item.subId === subOcup.id)) return prev;
-        return {
-          ...prev,
-          [matriz.id]: [
-            ...actuales,
-            {
-              subId: subOcup.id,
-              perfilNombre: perfil.nombre_perfil,
-              cliente: subOcup.nombre_cliente,
-              telefono: subOcup.telefono_cliente,
-              correo: subOcup.correo_cuenta
-            }
-          ]
-        };
-      });
-    }
-    if (perfilModal?.perfil?.id === perfil.id) {
-      setPerfilModal(null);
-    }
+    const libre = await liberarPerfil(perfil.id, subOcup.id, { caido: false });
+    if (perfilModal?.perfil?.id === perfil.id) setPerfilModal(null);
     await recargarTodo();
-    notificar(
-      quedoLibre
-        ? `Cupo liberado y marcado Por revocar hasta cambiar la contraseña de ${matriz.correo}`
-        : `${subOcup?.nombre_cliente || "Cliente"} dado de baja. ${perfil.nombre_perfil} sigue ocupado por otro cliente`
-    );
+    notificar(libre ? `Cupo liberado. Falta revocar el acceso en ${matriz.correo}.` : "El cliente quedó por revocar. Revisa la ocupación del perfil.");
   };
 
-  const clientesPorLiberar = (matriz) => {
+  const estadosLiberables = ["Activa", "Caida", "Vencida"];
+  const clientesPorLiberar = (matriz, soloVencidos = false) => {
     const perfiles = new Set((matriz.perfiles_matriz || []).map((perfil) => perfil.id));
-    return suscripciones.filter((sub) => {
-      if (!perfiles.has(sub.perfil_id) || sub.en_papelera || sub.estado !== "Activa") return false;
-      const dias = calcularDiasRestantes(sub.fecha_corte);
-      return dias === 0 || dias === 1;
-    });
+    return suscripciones.filter((sub) => perfiles.has(sub.perfil_id) && !sub.en_papelera &&
+      estadosLiberables.includes(sub.estado) &&
+      calcularDiasRestantes(sub.fecha_corte) <= (soloVencidos ? -1 : 1));
   };
 
-  const liberarPorVencerHoyO1Dia = async (matriz) => {
+  const liberarClientesMatriz = async (matriz, soloVencidos = false) => {
     const porPerfil = new Map();
-    for (const sub of clientesPorLiberar(matriz)) {
+    for (const sub of clientesPorLiberar(matriz, soloVencidos)) {
       const ids = porPerfil.get(sub.perfil_id) || [];
       ids.push(sub.id);
       porPerfil.set(sub.perfil_id, ids);
     }
     const hoy = obtenerHoyBoliviaISO();
-    const fechas = [hoy, sumarDiasISO(hoy, 1)];
+    const corte = sumarDiasISO(hoy, soloVencidos ? -1 : 1);
     let clientes = 0;
-    let cuposLibres = 0;
+    let cupos = 0;
     let huboError = false;
-
     for (const [perfilId, ids] of porPerfil) {
       const { data, error } = await supabase.from("suscripciones")
-        .update({ estado: "Vencida", perfil_id: null })
-        .in("id", ids)
-        .in("fecha_corte", fechas)
-        .eq("perfil_id", perfilId)
-        .eq("estado", "Activa")
-        .not("en_papelera", "is", true)
-        .select("id");
+        .update({ estado: "Por Revocar", perfil_id: null })
+        .in("id", ids).lte("fecha_corte", corte).eq("perfil_id", perfilId)
+        .in("estado", estadosLiberables).not("en_papelera", "is", true).select("id");
       if (error) {
         huboError = true;
         continue;
       }
       if (data?.length) {
         clientes += data.length;
-        if (await liberarPerfil(perfilId, data.map((sub) => sub.id), { caido: false })) cuposLibres += 1;
+        if (await liberarPerfil(perfilId, data.map((sub) => sub.id), { caido: false })) cupos += 1;
       }
     }
 
     await recargarTodo();
-    if (huboError) return notificar(`Se procesaron ${clientes} cliente(s). Algunos cambios fallaron; revisa la matriz.`, "error");
-    notificar(clientes > 0
-      ? `Se dieron de baja ${clientes} cliente(s). Cupos liberados: ${cuposLibres}.`
-      : "No hay perfiles con corte hoy o mañana para liberar");
+    const mensaje = clientes ? `Clientes por revocar: ${clientes}. Cupos liberados: ${cupos}.` : "No hay clientes para liberar.";
+    notificar(huboError ? mensaje + " Algunos cambios fallaron." : mensaje, huboError ? "error" : "exito");
   };
 
-  const revocarPerfilesVencidosDeMatriz = async (matriz) => {
-    const perfiles = matriz.perfiles_matriz || [];
-    const movidosAlHistorial = [];
-
-    for (const pf of perfiles) {
-      const vencidas = suscripciones.filter(
-        (s) => s.perfil_id === pf.id && !s.en_papelera && calcularDiasRestantes(s.fecha_corte) < 0
-      );
-      if (vencidas.length === 0) continue;
-      for (const subOcup of vencidas) {
-        movidosAlHistorial.push({
-          id: subOcup.id,
-          cliente: subOcup.nombre_cliente,
-          telefono: subOcup.telefono_cliente,
-          correo: subOcup.correo_cuenta,
-          perfil: pf.nombre_perfil,
-          fecha: new Date().toLocaleDateString("es-BO")
-        });
-      }
-      const idsVencidas = vencidas.map((s) => s.id);
-      await liberarPerfil(pf.id, idsVencidas, { caido: false });
-      await supabase.from("suscripciones").update({ estado: "Revocada", perfil_id: null }).in("id", idsVencidas);
-    }
-
-    if (movidosAlHistorial.length > 0) {
-      setRevocadosLocalesMatriz((prev) => ({
-        ...prev,
-        [matriz.id]: [...(prev[matriz.id] || []), ...movidosAlHistorial]
-      }));
-    }
-
-    await recargarTodo();
-    notificar(
-      movidosAlHistorial.length > 0
-        ? `Revocados ${movidosAlHistorial.length} vencido(s) y enviados al Historial`
-        : "No hay perfiles vencidos para revocar"
-    );
-  };
+  const cuentasRevocadas = (matriz) => suscripciones.filter((sub) =>
+    sub.matriz_id === matriz.id && !sub.en_papelera && sub.estado === "Revocada"
+  );
 
   const calcularBalanceMatriz = (matriz) => {
     const costoMatriz = Number(matriz.costo_total || 0);
@@ -1039,7 +971,6 @@ export default function ModuloStock({
         .eq("matriz_id", perfilModal.matriz.id)
         .eq("estado", "Activa");
 
-      setPorRevocarPorMatriz((prev) => ({ ...prev, [perfilModal.matriz.id]: [] }));
     }
 
     await recargarTodo();
@@ -1222,7 +1153,6 @@ export default function ModuloStock({
       .update({
         plataforma: matrizEditar.plataforma,
         correo: matrizEditar.correo,
-        password: matrizEditar.password,
         notas: matrizEditar.notas || "",
         costo_total: Number(matrizEditar.costo_total),
         fecha_corte_matriz: matrizEditar.fecha_corte_matriz,
@@ -1237,24 +1167,60 @@ export default function ModuloStock({
     notificar("Matriz, proveedor y notas actualizados");
   };
 
-  const guardarNuevaPassMatriz = async () => {
-    if (!nuevaPass.trim() || !matrizCambioPass) return;
-    await supabase.from("matrices_stock").update({ password: nuevaPass.trim() }).eq("id", matrizCambioPass.id);
-    await supabase
-      .from("suscripciones")
-      .update({ password_cuenta: nuevaPass.trim() })
-      .eq("matriz_id", matrizCambioPass.id)
-      .eq("estado", "Activa");
-    await supabase
-      .from("suscripciones")
-      .update({ estado: "Revocada" })
-      .eq("matriz_id", matrizCambioPass.id)
-      .eq("estado", "Por Revocar");
+  const claveHistorial = (matriz) => `moss_claves_matriz_${adminKeyActual}_${matriz.id}`;
 
-    setPorRevocarPorMatriz((prev) => ({ ...prev, [matrizCambioPass.id]: [] }));
-    setMatrizCambioPass({ ...matrizCambioPass, password: nuevaPass.trim() });
-    await recargarTodo();
-    notificar("Contraseña cambiada. Los usuarios Por revocar ya quedaron revocados.");
+  const abrirCambioPass = (matriz) => {
+    setMatrizCambioPass(matriz);
+    setNuevaPass("");
+    try {
+      const historial = JSON.parse(localStorage.getItem(claveHistorial(matriz)) || "[]");
+      setClavesAnteriores(Array.isArray(historial) ? historial : []);
+    } catch {
+      setClavesAnteriores([]);
+    }
+  };
+
+  const guardarNuevaPassMatriz = async (e) => {
+    e.preventDefault();
+    const matriz = matrizCambioPass;
+    const clave = nuevaPass.trim();
+    if (!clave || !matriz || guardandoPass) return;
+    const cambioReal = clave !== matriz.password;
+    setGuardandoPass(true);
+    try {
+      if (cambioReal) {
+        const historial = matriz.password
+          ? [{ clave: matriz.password, fecha: new Date().toISOString() }, ...clavesAnteriores].slice(0, 10)
+          : clavesAnteriores;
+        localStorage.setItem(claveHistorial(matriz), JSON.stringify(historial));
+        const cambio = supabase.from("matrices_stock").update({ password: clave }).eq("id", matriz.id);
+        const { error } = await (matriz.password == null ? cambio.is("password", null) : cambio.eq("password", matriz.password))
+          .select("id").single();
+        if (error) return notificar("No se pudo guardar la contraseña. Revisa si la matriz cambió.", "error");
+        setClavesAnteriores(historial);
+        setMatrizCambioPass({ ...matriz, password: clave, cambioPendiente: true });
+      } else if (!matriz.cambioPendiente) {
+        return notificar("Ingresa una contraseña distinta a la actual.", "error");
+      }
+
+      const { error: errorPerfiles } = await supabase.from("suscripciones")
+        .update({ password_cuenta: clave }).eq("matriz_id", matriz.id)
+        .in("estado", ["Activa", "Caida"]).not("en_papelera", "is", true);
+      if (errorPerfiles) return notificar("La contraseña quedó guardada. Pulsa Guardar otra vez para sincronizar los perfiles.", "error");
+
+      const { error: errorHistorial } = await supabase.from("suscripciones")
+        .update({ estado: "Revocada" }).eq("matriz_id", matriz.id)
+        .in("estado", ["Por Revocar", "Vencida"]).is("perfil_id", null).not("en_papelera", "is", true);
+      if (errorHistorial) return notificar("La contraseña quedó guardada. Pulsa Guardar otra vez para completar el historial.", "error");
+
+      setMatrizCambioPass(null);
+      await recargarTodo();
+      notificar("Contraseña guardada. Los perfiles liberados pasaron al historial.");
+    } catch {
+      notificar("No se pudo completar el cambio de contraseña. Revisa la matriz antes de reintentar.", "error");
+    } finally {
+      setGuardandoPass(false);
+    }
   };
 
   const confirmarRenovarMatrizModal = async (e) => {
@@ -1595,16 +1561,10 @@ export default function ModuloStock({
 
   const infoMenuMatriz = matrizMenuModal
     ? (() => {
-        const perfiles = matrizMenuModal.perfiles_matriz || [];
         const diasVida = calcularDiasRestantes(matrizMenuModal.fecha_corte_matriz);
         const matrizYaVencio = diasVida < 0;
         const cantPorLiberar01d = clientesPorLiberar(matrizMenuModal).length;
-        const cantVencidosParaRevocar = suscripciones.filter(
-          (s) =>
-            perfiles.some((pf) => pf.id === s.perfil_id) &&
-            !s.en_papelera &&
-            calcularDiasRestantes(s.fecha_corte) < 0
-        ).length;
+        const cantVencidosParaRevocar = clientesPorLiberar(matrizMenuModal, true).length;
         return { matrizYaVencio, cantPorLiberar01d, cantVencidosParaRevocar };
       })()
     : null;
@@ -1879,7 +1839,10 @@ export default function ModuloStock({
                 const expandida = Boolean(matricesExpandidas[matriz.id]);
                 const esSpotInv = String(matriz.plataforma || "").toLowerCase().includes("spotify");
 
-                const pendientesPorRevocarEstaMatriz = porRevocarPorMatriz[matriz.id] || [];
+                const pendientesPorRevocarEstaMatriz = suscripciones.filter((sub) =>
+                  sub.matriz_id === matriz.id && !sub.en_papelera && !sub.perfil_id &&
+                  ["Por Revocar", "Vencida"].includes(sub.estado)
+                );
                 const porLiberar01d = clientesPorLiberar(matriz).length;
 
                 const habilitadaRev =
@@ -1919,7 +1882,7 @@ export default function ModuloStock({
                           )}
                           {!matriz.en_papelera && (
                             <span className="px-2 py-0.5 text-[11px] font-bold rounded-full bg-purple-950 text-purple-200">
-                              Clientes para revocar hoy o mañana: {porLiberar01d}
+                              Clientes vencidos o por vencer: {porLiberar01d}
                             </span>
                           )}
                           {porVencerMatriz && (
@@ -2034,8 +1997,7 @@ export default function ModuloStock({
                           <button
                             type="button"
                             onClick={() => {
-                              setMatrizCambioPass(matriz);
-                              setNuevaPass(matriz.password || "");
+                              abrirCambioPass(matriz);
                             }}
                             className="px-2.5 py-1 bg-purple-600 text-white rounded-lg text-xs font-bold cursor-pointer"
                           >
@@ -2045,9 +2007,9 @@ export default function ModuloStock({
                         {pendientesPorRevocarEstaMatriz.map((item, idx) => (
                           <div key={idx} className="flex justify-between items-center text-xs text-rose-100">
                             <span>
-                              {item.perfilNombre} · {item.cliente} ({item.telefono})
+                              {item.nombre_perfil} · {item.nombre_cliente} ({item.telefono_cliente})
                             </span>
-                            <span className="font-mono text-rose-300">{item.correo}</span>
+                            <span className="font-mono text-rose-300">{item.correo_cuenta}</span>
                           </div>
                         ))}
                       </div>
@@ -2890,24 +2852,24 @@ export default function ModuloStock({
               onClick={() => {
                 const target = matrizMenuModal;
                 setMatrizMenuModal(null);
-                liberarPorVencerHoyO1Dia(target);
+                liberarClientesMatriz(target);
               }}
               className="w-full px-3.5 py-2.5 rounded-xl bg-well hover:bg-raised text-left font-bold text-purple-300 flex items-center gap-2 cursor-pointer"
             >
-              <Sparkles className="w-4 h-4" /> ✨ Liberar hoy / 1 día ({infoMenuMatriz.cantPorLiberar01d} clientes)
+              <Sparkles className="w-4 h-4" /> ✨ Liberar vencidos, hoy y mañana ({infoMenuMatriz.cantPorLiberar01d} clientes)
             </button>
 
-            {!infoMenuMatriz.matrizYaVencio && (
+            {infoMenuMatriz.cantVencidosParaRevocar > 0 && (
               <button
                 type="button"
                 onClick={() => {
                   const target = matrizMenuModal;
                   setMatrizMenuModal(null);
-                  revocarPerfilesVencidosDeMatriz(target);
+                  liberarClientesMatriz(target, true);
                 }}
                 className="w-full px-3.5 py-2.5 rounded-xl bg-well hover:bg-red-950/60 text-left font-bold text-red-300 flex items-center gap-2 cursor-pointer"
               >
-                <UserX className="w-4 h-4" /> 🚫 Revocar Vencidos ({infoMenuMatriz.cantVencidosParaRevocar})
+                <UserX className="w-4 h-4" /> 🚫 Liberar solo vencidos ({infoMenuMatriz.cantVencidosParaRevocar})
               </button>
             )}
 
@@ -2960,8 +2922,7 @@ export default function ModuloStock({
               onClick={() => {
                 const target = matrizMenuModal;
                 setMatrizMenuModal(null);
-                setMatrizCambioPass(target);
-                setNuevaPass(target.password || "");
+                abrirCambioPass(target);
               }}
               className="w-full px-3.5 py-2.5 rounded-xl bg-well hover:bg-raised text-left font-bold text-white flex items-center gap-2 cursor-pointer"
             >
@@ -2977,7 +2938,7 @@ export default function ModuloStock({
               }}
               className="w-full px-3.5 py-2.5 rounded-xl bg-well hover:bg-raised text-left font-bold text-gray-200 flex items-center gap-2 cursor-pointer"
             >
-              <History className="w-4 h-4 text-cyan-300" /> 📜 Historial de la Matriz ({(revocadosLocalesMatriz[matrizMenuModal.id] || []).length})
+              <History className="w-4 h-4 text-cyan-300" /> 📜 Historial de la Matriz ({cuentasRevocadas(matrizMenuModal).length})
             </button>
 
             <button
@@ -3105,7 +3066,47 @@ export default function ModuloStock({
         </div>
       )}
 
-      {/* MODAL HISTORIAL DE LA MATRIZ */}
+      {matrizCambioPass && (
+        <div className="fixed inset-0 z-50 bg-black/85 flex items-center justify-center p-4">
+          <form onSubmit={guardarNuevaPassMatriz} role="dialog" aria-modal="true" aria-labelledby="titulo-clave-matriz"
+            className="bg-panel border border-edge rounded-2xl max-w-md w-full p-5 space-y-4">
+            <h3 id="titulo-clave-matriz" className="font-bold text-accent">Cambiar contraseña</h3>
+            <p className="text-xs text-gray-300">{matrizCambioPass.correo}</p>
+            <label className="block text-sm">Nueva contraseña
+              <input required autoFocus type="password" autoComplete="new-password" value={nuevaPass}
+                onChange={(e) => setNuevaPass(e.target.value)}
+                className="block w-full rounded-xl p-2 bg-well border border-edge" />
+            </label>
+            <details className="text-xs max-h-48 overflow-y-auto">
+              <summary className="cursor-pointer">Historial de contraseñas en este navegador</summary>
+              {clavesAnteriores.length === 0 && <p className="mt-2 text-gray-400">Todavía no hay contraseñas anteriores.</p>}
+              {clavesAnteriores.map((item, i) => (
+                <div key={i} className="my-2 flex justify-between items-center gap-2">
+                  <span>{new Date(item.fecha).toLocaleString("es-BO")}</span>
+                  <button type="button" disabled={guardandoPass} className="text-accent" onClick={() => setNuevaPass(item.clave)}>
+                    Usar contraseña anterior
+                  </button>
+                  <button type="button" className="text-accent" onClick={async () => {
+                    try {
+                      await navigator.clipboard.writeText(item.clave);
+                      notificar("Contraseña anterior copiada.");
+                    } catch {
+                      notificar("No se pudo copiar la contraseña.", "error");
+                    }
+                  }}>Copiar</button>
+                </div>
+              ))}
+            </details>
+            <div className="flex justify-end gap-3">
+              <button type="button" disabled={guardandoPass} onClick={() => setMatrizCambioPass(null)}>Cancelar</button>
+              <button type="submit" disabled={guardandoPass} className="bg-accent text-black rounded-xl px-4 py-2 font-bold">
+                {guardandoPass ? "Guardando..." : "Guardar contraseña"}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
       {matrizHistorialModal && (
         <div className="fixed inset-0 bg-black/85 flex items-center justify-center p-4 z-50">
           <div className="bg-panel border border-cyan-500/50 rounded-2xl shadow-2xl shadow-black/50 p-6 max-w-lg w-full space-y-4 animate-modal">
@@ -3118,21 +3119,21 @@ export default function ModuloStock({
               </button>
             </div>
             <div className="space-y-2 max-h-72 overflow-y-auto text-xs">
-              {(revocadosLocalesMatriz[matrizHistorialModal.id] || []).length === 0 ? (
+              {cuentasRevocadas(matrizHistorialModal).length === 0 ? (
                 <p className="text-gray-500 text-center py-6">
                   Aún no hay perfiles revocados enviados al historial de esta matriz.
                 </p>
               ) : (
-                (revocadosLocalesMatriz[matrizHistorialModal.id] || []).map((item, i) => (
-                  <div key={i} className="bg-well border border-edge-soft rounded-xl p-3 flex justify-between items-center">
+                cuentasRevocadas(matrizHistorialModal).map((item) => (
+                  <div key={item.id} className="bg-well border border-edge-soft rounded-xl p-3 flex justify-between items-center">
                     <div>
                       <p className="font-bold text-white">
-                        {item.cliente} ({item.telefono}) · {item.perfil}
+                        {item.nombre_cliente} ({item.telefono_cliente}) · {item.nombre_perfil}
                       </p>
-                      <p className="text-[11px] text-gray-400 font-mono">{item.correo}</p>
+                      <p className="text-[11px] text-gray-400 font-mono">{item.correo_cuenta}</p>
                     </div>
                     <span className="px-2 py-0.5 rounded bg-red-950 text-red-300 font-bold text-[11px]">
-                      Revocado · {item.fecha}
+                      Revocado
                     </span>
                   </div>
                 ))
@@ -3854,15 +3855,6 @@ export default function ModuloStock({
                   type="text"
                   value={matrizEditar.correo}
                   onChange={(e) => setMatrizEditar({ ...matrizEditar, correo: e.target.value })}
-                  className="w-full mt-1 bg-well border border-edge rounded-xl p-2 text-xs text-white"
-                />
-              </div>
-              <div>
-                <label className="text-xs text-gray-400">Contraseña / Link</label>
-                <input
-                  type="text"
-                  value={matrizEditar.password || ""}
-                  onChange={(e) => setMatrizEditar({ ...matrizEditar, password: e.target.value })}
                   className="w-full mt-1 bg-well border border-edge rounded-xl p-2 text-xs text-white"
                 />
               </div>
