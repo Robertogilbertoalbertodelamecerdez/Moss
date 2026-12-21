@@ -1,0 +1,202 @@
+import "server-only";
+import { createClient } from "@supabase/supabase-js";
+import { SUPABASE_URL, extraerFechaLocalISO, formatearFechaDMA, obtenerFechaBoliviaISO, obtenerLunesDeSemanaBolivia, sumarDiasBoliviaISO } from "@/config";
+import { admiteCobroRevendedor, esCobroPendienteRevendedor } from "@/utils/cobrosRevendedor";
+import { esReventaSinCobro } from "@/utils/ventasRegistradas";
+
+const moneda = (monto) => `Bs ${monto.toFixed(2)}`;
+const importe = (valor) => Number.isFinite(Number(valor)) ? Number(valor) : 0;
+const nombre = (valor, respaldo) => String(valor || respaldo).replace(/\s+/g, " ").trim().slice(0, 70);
+const columnasCobros = "id,estado,en_papelera,tipo_comprador,pagado_al_admin,precio_venta,nombre_cliente";
+const ayuda = [
+  "MOSS · Consultas privadas",
+  "/reporte — ventas de ayer, pagos pendientes y vencimientos",
+  "/vencimientos — hoy y mañana",
+  "/ventas — hoy, ayer, semana o mes. Ejemplo /ventas ayer",
+  "/pagos — cobros pendientes de revendedores y fiado de subadministradores",
+  "También puedes escribir «¿Cuánto vendí ayer?» o «¿Qué vence mañana?»."
+].join("\n");
+
+function baseDeDatos() {
+  const llave = process.env.SUPABASE_SECRET_KEY || process.env.SUPABASE_SERVICE_ROLE_KEY;
+  if (!llave) throw new Error("Falta la configuración de Supabase para Telegram.");
+  return createClient(SUPABASE_URL, llave, {
+    auth: { persistSession: false, autoRefreshToken: false },
+    global: {
+      fetch: (input, init) => {
+        const headers = new Headers(init?.headers);
+        if (llave.startsWith("sb_secret_") && headers.get("Authorization") === `Bearer ${llave}`) {
+          headers.delete("Authorization");
+        }
+        return fetch(input, { ...init, headers, cache: "no-store", signal: AbortSignal.timeout(8500) });
+      }
+    }
+  });
+}
+
+const delAdmin = (consulta, campo = "admin_propietario") => consulta.or(`${campo}.eq.admin,${campo}.is.null`);
+
+async function leerFilas(crearConsulta) {
+  const filas = [];
+  let ultimoId;
+  while (true) {
+    let consulta = crearConsulta().order("id", { ascending: true }).limit(500);
+    if (ultimoId != null) consulta = consulta.gt("id", ultimoId);
+    const { data, error } = await consulta;
+    if (error) throw new Error("No se pudo leer un informe de MOSS.");
+    if (!data.length) return filas;
+    filas.push(...data);
+    ultimoId = data.at(-1).id;
+  }
+}
+
+function interpretarConsulta(texto) {
+  const consulta = texto.normalize("NFD").replace(/\p{Diacritic}/gu, "").toLowerCase().trim()
+    .replace(/^\/(\w+)@\w+/, "/$1");
+  const periodo = consulta.includes("ayer") ? "ayer" : consulta.includes("semana") ? "semana" :
+    /\bmes\b/.test(consulta) ? "mes" : "hoy";
+  if (/\b(reporte|resumen)\b/.test(consulta)) return { tipo: "reporte" };
+  if (/\b(vencimientos?|vencen?|vencer|caducan?)\b/.test(consulta)) {
+    const hoy = /\bhoy\b/.test(consulta);
+    const manana = /\bmanana\b/.test(consulta);
+    return { tipo: "vencimientos", solo: hoy === manana ? null : hoy ? "hoy" : "manana" };
+  }
+  if (/\b(pendientes?|pagos?|deben|deudas?|cobros?)\b/.test(consulta)) return { tipo: "pagos" };
+  if (/\b(ventas?|vendi|vendimos|vendido|facture|cobre)\b/.test(consulta)) return { tipo: "ventas", periodo };
+  return { tipo: "ayuda" };
+}
+
+async function informeVentas(db, hoy, periodo) {
+  const hasta = periodo === "ayer" ? sumarDiasBoliviaISO(-1, hoy) : hoy;
+  const desde = periodo === "semana" ? obtenerLunesDeSemanaBolivia(hoy) :
+    periodo === "mes" ? `${hoy.slice(0, 7)}-01` : hasta;
+  const fin = sumarDiasBoliviaISO(1, hasta);
+  const [ventas, movimientos] = await Promise.all([
+    leerFilas(() => delAdmin(db.from("suscripciones").select("id,precio_venta,origen,estado,plataforma")
+      .not("en_papelera", "is", true).gte("fecha_venta", desde).lt("fecha_venta", fin))),
+    leerFilas(() => delAdmin(db.from("movimientos_yolo").select("id,tipo,monto,fecha")
+      .in("tipo", ["Ingreso Venta", "Renovacion", "Reembolso"]).gte("fecha", desde)
+      .lt("fecha", sumarDiasBoliviaISO(1, fin))))
+  ]);
+  const registradas = ventas.filter((venta) => venta.estado !== "Reembolsada" && !esReventaSinCobro(venta));
+  const total = registradas.reduce((suma, venta) => suma + importe(venta.precio_venta), 0);
+  const cobrado = movimientos.reduce((suma, mov) => {
+    const fecha = extraerFechaLocalISO(mov.fecha);
+    if (fecha < desde || fecha > hasta) return suma;
+    const monto = importe(mov.monto);
+    return suma + (mov.tipo === "Reembolso" ? -Math.abs(monto) : monto);
+  }, 0);
+  const fecha = desde === hasta ? formatearFechaDMA(hasta) : `${formatearFechaDMA(desde)} al ${formatearFechaDMA(hasta)}`;
+  return `Ventas · ${fecha}\nRegistradas en MOSS: ${registradas.length} · ${moneda(total)}${listarPlataformas(registradas)}\nCobrado en banco, neto de reembolsos: ${moneda(cobrado)}`;
+}
+
+const sumarPorNombre = (grupos, etiqueta, monto) => grupos.set(etiqueta, (grupos.get(etiqueta) || 0) + monto);
+
+async function informePagos(db) {
+  const [avisos, cuentasPendientes, fiadas, abonos, subAdmins] = await Promise.all([
+    leerFilas(() => delAdmin(db.from("notificaciones_sistema")
+      .select("id,suscripcion_id,monto_cobrar,nombre_revendedor").eq("tipo", "venta_revendedor")
+      .not("pagado", "is", true), "admin_destino")),
+    leerFilas(() => delAdmin(db.from("suscripciones").select(columnasCobros).eq("tipo_comprador", "revendedor")
+      .eq("pagado_al_admin", false).not("en_papelera", "is", true))),
+    leerFilas(() => db.from("suscripciones").select("id,admin_propietario,tipo_comprador,matriz_id,nombre_proveedor,costo_proveedor")
+      .neq("admin_propietario", "admin").not("pagado_al_admin", "is", true).not("en_papelera", "is", true)),
+    leerFilas(() => delAdmin(db.from("movimientos_yolo").select("id,referencia_id,monto").eq("tipo", "Abono Fie Admin"))),
+    leerFilas(() => db.from("sub_admins").select("id,nombre"))
+  ]);
+  const cuentasPorId = new Map(cuentasPendientes.map((cuenta) => [cuenta.id, cuenta]));
+  const faltantes = [...new Set(avisos.map((aviso) => aviso.suscripcion_id).filter((id) => id && !cuentasPorId.has(id)))];
+  for (let i = 0; i < faltantes.length; i += 80) {
+    const ids = faltantes.slice(i, i + 80);
+    const cuentas = await leerFilas(() => db.from("suscripciones").select(columnasCobros).in("id", ids));
+    for (const cuenta of cuentas) cuentasPorId.set(cuenta.id, cuenta);
+  }
+  const conAviso = new Set();
+  const revendedores = new Map();
+  let cantidad = 0;
+  for (const aviso of avisos) {
+    const cuenta = cuentasPorId.get(aviso.suscripcion_id);
+    if (!admiteCobroRevendedor(cuenta)) continue;
+    conAviso.add(cuenta.id);
+    const monto = importe(aviso.monto_cobrar);
+    if (monto <= 0) continue;
+    sumarPorNombre(revendedores, nombre(aviso.nombre_revendedor || cuenta.nombre_cliente, "Revendedor"), monto);
+    cantidad++;
+  }
+  for (const cuenta of cuentasPendientes) {
+    if (conAviso.has(cuenta.id) || !esCobroPendienteRevendedor(cuenta)) continue;
+    sumarPorNombre(revendedores, nombre(cuenta.nombre_cliente, "Revendedor"), importe(cuenta.precio_venta));
+    cantidad++;
+  }
+  const totalRev = [...revendedores.values()].reduce((suma, monto) => suma + monto, 0);
+  const lineas = [`Pagos pendientes de revendedores: ${cantidad} · ${moneda(totalRev)}`,
+    ...[...revendedores].sort((a, b) => b[1] - a[1]).slice(0, 12).map(([persona, monto]) => `• ${persona} — ${moneda(monto)}`)];
+  if (revendedores.size > 12) lineas.push(`• Otros revendedores: ${revendedores.size - 12}`);
+
+  if (fiadas.length) {
+    const matrices = await leerFilas(() => db.from("matrices_stock").select("id,admin_propietario"));
+    const propietarios = new Map(matrices.map((matriz) => [matriz.id, matriz.admin_propietario || "admin"]));
+    const saldos = new Map();
+    for (const cuenta of fiadas) {
+      const matrizDelAdmin = cuenta.matriz_id && (propietarios.get(cuenta.matriz_id) || "admin") === "admin";
+      if (matrizDelAdmin || cuenta.tipo_comprador === "subadmin" || /moss/i.test(cuenta.nombre_proveedor || "")) {
+        sumarPorNombre(saldos, cuenta.admin_propietario, importe(cuenta.costo_proveedor));
+      }
+    }
+    for (const abono of abonos) sumarPorNombre(saldos, abono.referencia_id, -Math.abs(importe(abono.monto)));
+    const deudores = subAdmins.filter((sub) => saldos.get(sub.id) > 0);
+    if (deudores.length) {
+      const total = deudores.reduce((suma, sub) => suma + saldos.get(sub.id), 0);
+      lineas.push(`Fiado pendiente de subadministradores: ${moneda(total)}`,
+        ...deudores.slice(0, 8).map((sub) => `• ${nombre(sub.nombre, "Subadministrador")} — ${moneda(saldos.get(sub.id))}`));
+    }
+  }
+  return lineas.join("\n");
+}
+
+function listarPlataformas(cuentas) {
+  const plataformas = new Map();
+  for (const cuenta of cuentas) sumarPorNombre(plataformas, nombre(cuenta.plataforma, "Sin plataforma"), 1);
+  const resumen = [...plataformas].slice(0, 8).map(([plataforma, cantidad]) => `${plataforma} (${cantidad})`);
+  if (plataformas.size > 8) resumen.push(`+${plataformas.size - 8} plataformas`);
+  return resumen.length ? ` · ${resumen.join(", ")}` : "";
+}
+
+async function informeVencimientos(db, hoy, solo) {
+  const manana = sumarDiasBoliviaISO(1, hoy);
+  const dias = solo === "hoy" ? [["Hoy", hoy]] : solo === "manana" ? [["Mañana", manana]] :
+    [["Hoy", hoy], ["Mañana", manana]];
+  const fechas = dias.map(([, fecha]) => fecha);
+  const [matrices, cuentas] = await Promise.all([
+    leerFilas(() => delAdmin(db.from("matrices_stock").select("id,plataforma,fecha_corte_matriz,nombre_proveedor")
+      .not("en_papelera", "is", true).in("fecha_corte_matriz", fechas))),
+    leerFilas(() => delAdmin(db.from("suscripciones").select("id,plataforma,fecha_corte,fecha_renovacion_proveedor,avisado_renovacion,estado")
+      .not("en_papelera", "is", true)
+      .or(`fecha_corte.in.(${fechas.join(",")}),fecha_renovacion_proveedor.in.(${fechas.join(",")})`)))
+  ]);
+  const activas = cuentas.filter((cuenta) => !cuenta.estado || cuenta.estado === "Activa" || cuenta.estado === "Caida");
+  return dias.map(([etiqueta, fecha]) => {
+    const matricesDia = matrices.filter((matriz) => extraerFechaLocalISO(matriz.fecha_corte_matriz) === fecha);
+    const subsDia = activas.filter((cuenta) => extraerFechaLocalISO(cuenta.fecha_corte) === fecha);
+    const proveedorDia = activas.filter((cuenta) => extraerFechaLocalISO(cuenta.fecha_renovacion_proveedor) === fecha &&
+      fecha < extraerFechaLocalISO(cuenta.fecha_corte));
+    const lineas = [`${etiqueta} · ${formatearFechaDMA(fecha)}`,
+      `Matrices: ${matricesDia.length}${listarPlataformas(matricesDia)}`,
+      ...matricesDia.slice(0, 5).map((matriz) => `• ${nombre(matriz.plataforma, "Matriz")} · ${nombre(matriz.nombre_proveedor, "Sin proveedor asignado")}`),
+      `Suscripciones: ${subsDia.length} · por avisar: ${subsDia.filter((cuenta) => !cuenta.avisado_renovacion).length}${listarPlataformas(subsDia)}`];
+    if (proveedorDia.length) lineas.push(`Renovaciones con proveedor antes del corte del cliente: ${proveedorDia.length}`);
+    return lineas.join("\n");
+  }).join("\n\n");
+}
+
+export async function responderConsultaTelegram(texto, ahora = new Date()) {
+  const consulta = interpretarConsulta(texto);
+  if (consulta.tipo === "ayuda") return ayuda;
+  const db = baseDeDatos();
+  const hoy = obtenerFechaBoliviaISO(ahora);
+  if (consulta.tipo === "ventas") return informeVentas(db, hoy, consulta.periodo);
+  if (consulta.tipo === "pagos") return informePagos(db);
+  if (consulta.tipo === "vencimientos") return informeVencimientos(db, hoy, consulta.solo);
+  const partes = await Promise.all([informeVentas(db, hoy, "ayer"), informeVencimientos(db, hoy), informePagos(db)]);
+  return [`MOSS · Reporte del ${formatearFechaDMA(hoy)}`, ...partes].join("\n\n");
+}
