@@ -1,7 +1,7 @@
 "use client";
 import React, { useState, useEffect, useMemo, useRef } from "react";
 import { matrizVigente, diasHastaFecha, supabase, PLATAFORMAS, formatearFechaDMA, extraerFechaLocalISO } from "@/config";
-import { calcularCicloMatriz, describirRenovacionMatriz } from "@/utils/ciclosMatriz";
+import { calcularCicloMatriz, describirRenovacionMatriz, leerHistorialAnteriorStock, limiteHistorialInicial } from "@/utils/ciclosMatriz";
 import { coincideBusquedaTelefono } from "@/utils/telefonos";
 import { liberarPerfil, ocupantesDePerfil } from "@/utils/perfiles";
 import { extraerDatosProveedor } from "@/utils/extractorProveedor";
@@ -54,6 +54,13 @@ const agruparPor = (filas, campo) => {
     grupos.get(id).push(fila);
   }
   return grupos;
+};
+
+const unirHistorial = (actuales, anteriores) => {
+  if (!anteriores?.length) return actuales;
+  const porId = new Map(anteriores.map((fila) => [fila.id, fila]));
+  for (const fila of actuales) porId.set(fila.id, fila);
+  return [...porId.values()];
 };
 
 const claseAccionMatriz = "inline-flex min-h-8 items-center gap-1.5 rounded-lg border border-edge bg-well px-2.5 py-1.5 text-xs font-semibold text-gray-200 hover:bg-raised cursor-pointer";
@@ -343,10 +350,34 @@ export default function ModuloStock({
   );
 
   const cuentasPorMatriz = useMemo(() => agruparPor(suscripciones, "matriz_id"), [suscripciones]);
-  const movimientosPorReferencia = useMemo(() => agruparPor(movimientosYolo, "referencia_id"), [movimientosYolo]);
+  const corteBanco = movimientosYolo.length >= limiteHistorialInicial ? movimientosYolo.at(-1)?.fecha : null;
+  const corteCuentas = suscripciones.length >= limiteHistorialInicial ? suscripciones.at(-1)?.creado_en : null;
+  const [historialAnteriorStock, setHistorialAnteriorStock] = useState(null);
+  useEffect(() => {
+    if (!corteBanco && !corteCuentas) return;
+    let activo = true;
+    leerHistorialAnteriorStock(corteBanco, corteCuentas).then(([movimientos, cuentas]) => {
+      if (activo) setHistorialAnteriorStock({ corteBanco, corteCuentas, movimientos, cuentas });
+    }, () => {
+      if (activo) setHistorialAnteriorStock({ corteBanco, corteCuentas, error: true });
+    });
+    return () => { activo = false; };
+  }, [corteBanco, corteCuentas]);
+  const historialCoincide = historialAnteriorStock?.corteBanco === corteBanco &&
+    historialAnteriorStock?.corteCuentas === corteCuentas;
+  const historialPendiente = Boolean(corteBanco || corteCuentas) && !historialCoincide;
+  const historialError = historialCoincide && historialAnteriorStock.error;
+  const cuentasAnteriores = historialAnteriorStock?.cuentas;
+  const movimientosAnteriores = historialAnteriorStock?.movimientos;
+  const cuentasParaBalances = useMemo(() => (
+    cuentasAnteriores ? agruparPor(unirHistorial(suscripciones, cuentasAnteriores), "matriz_id") : cuentasPorMatriz
+  ), [suscripciones, cuentasAnteriores, cuentasPorMatriz]);
+  const movimientosPorReferencia = useMemo(() => (
+    agruparPor(unirHistorial(movimientosYolo, movimientosAnteriores), "referencia_id")
+  ), [movimientosYolo, movimientosAnteriores]);
   const balancesPorMatriz = useMemo(() => new Map(matrices.map((matriz) => [
-    matriz.id, calcularCicloMatriz(matriz, cuentasPorMatriz.get(matriz.id) || [], movimientosPorReferencia)
-  ])), [matrices, cuentasPorMatriz, movimientosPorReferencia]);
+    matriz.id, calcularCicloMatriz(matriz, cuentasParaBalances.get(matriz.id) || [], movimientosPorReferencia)
+  ])), [matrices, cuentasParaBalances, movimientosPorReferencia]);
   const calcularBalanceMatriz = (matriz) => balancesPorMatriz.get(matriz.id)
     ?? calcularCicloMatriz(matriz, [], movimientosPorReferencia);
 
@@ -1262,7 +1293,7 @@ export default function ModuloStock({
 
   const confirmarRenovarMatrizModal = async (e) => {
     e.preventDefault();
-    if (!matrizRenovarModal || renovandoMatrizRef.current) return;
+    if (!matrizRenovarModal || renovandoMatrizRef.current || historialPendiente) return;
     const diasSumar = Number(diasRenovarMatriz);
     const costoVal =
       costoRenovarMatriz !== "" ? Number(costoRenovarMatriz) : Number(matrizRenovarModal.costo_total || 0);
@@ -1700,6 +1731,12 @@ export default function ModuloStock({
         </div>
       )}
 
+      {(historialPendiente || historialError) && (
+        <p role="status" className="text-xs text-amber-300">
+          {historialPendiente ? "Cargando movimientos anteriores para completar los ciclos…"
+            : "Algunos movimientos anteriores no se pudieron cargar. Los cálculos históricos pueden estar incompletos."}
+        </p>
+      )}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
         <div className="bg-panel border border-edge-soft rounded-2xl p-3.5">
           <p className="text-[11px] text-gray-400 uppercase font-bold">Inversión Total en Matrices</p>
@@ -1901,10 +1938,21 @@ export default function ModuloStock({
                           )}
                         </p>
                         {bal.anterior && (
-                          <p className="text-xs text-gray-400 mt-1">
-                            Ciclo anterior · Recuperado <b className="text-white">Bs {bal.anterior.recuperado.toFixed(2)}</b>
-                            {" · "}Costo Bs {bal.anterior.costo.toFixed(2)} · Resultado Bs {bal.anterior.ganancia.toFixed(2)}
-                          </p>
+                          <div className="text-xs text-gray-400 mt-1">
+                            <p>
+                              Ciclo anterior · Recuperado <b className="text-white">Bs {bal.anterior.recuperado.toFixed(2)}</b>
+                              {bal.anterior.costo != null && (
+                                <> · Costo Bs {bal.anterior.costo.toFixed(2)} · Resultado Bs {bal.anterior.ganancia.toFixed(2)}</>
+                              )}
+                            </p>
+                            {bal.anterior.reconstruido && (
+                              <p className="mt-0.5">
+                                Según movimientos vinculados
+                                {bal.anterior.desde && ` · Desde el ${formatearFechaDMA(bal.anterior.desde)}`}
+                                {` hasta la renovación del ${formatearFechaDMA(bal.anterior.hasta)}`}
+                              </p>
+                            )}
+                          </div>
                         )}
                         <p className="text-xs text-gray-400 mt-1">Clientes con plan vigente: {clientesVigentes}</p>
                       </div>
@@ -2966,10 +3014,10 @@ export default function ModuloStock({
               </button>
               <button
                 type="submit"
-                disabled={guardandoRenovacionMatriz}
+                disabled={guardandoRenovacionMatriz || historialPendiente}
                 className="flex-1 py-2.5 bg-accent text-black rounded-xl text-xs font-bold cursor-pointer disabled:opacity-60"
               >
-                {guardandoRenovacionMatriz ? "Renovando..." : "Confirmar renovación"}
+                {guardandoRenovacionMatriz ? "Renovando..." : historialPendiente ? "Cargando historial..." : "Confirmar renovación"}
               </button>
             </div>
           </form>
