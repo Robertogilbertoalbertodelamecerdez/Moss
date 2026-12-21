@@ -105,6 +105,7 @@ $null = Invoke-MossTelegram 'setMyCommands' @{ commands = @(
     @{ command = 'vencimientos'; description = 'Vencimientos de hoy y mañana' },
     @{ command = 'ventas'; description = 'Ventas de hoy, ayer, semana o mes' },
     @{ command = 'pagos'; description = 'Pagos pendientes' },
-    @{ command = 'ayuda'; description = 'Cómo consultar a MOSS' }
+    @{ command = 'ayuda'; description = 'Lista de comandos' },
+    @{ command = 'help'; description = 'Lista de comandos' }
 ) }
 Write-Host "Reporte de prueba confirmado. Escribe /ayuda en el chat privado con @$($bot.username)."

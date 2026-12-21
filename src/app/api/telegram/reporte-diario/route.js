@@ -1,5 +1,5 @@
 import { responderConsultaTelegram } from "@/lib/server/informesTelegram";
-import { coincideSecreto, configuracionTelegram, enviarMensajeTelegram } from "@/lib/server/telegramMoss";
+import { asegurarConsultasTelegram, coincideSecreto, configuracionTelegram, enviarMensajeTelegram } from "@/lib/server/telegramMoss";
 
 export const maxDuration = 45;
 
@@ -11,11 +11,17 @@ export async function GET(request) {
   const bot = configuracionTelegram();
   if (!bot) return new Response(null, { status: 503 });
 
-  try {
-    await enviarMensajeTelegram(bot, await responderConsultaTelegram("/reporte"));
-    return new Response(null, { status: 204 });
-  } catch {
+  const mantenerConsultas = async () => {
+    if (process.env.VERCEL_ENV === "production") await asegurarConsultasTelegram(bot);
+  };
+  const enviarReporte = async () => enviarMensajeTelegram(bot, await responderConsultaTelegram("/reporte"));
+  const [consultas, reporte] = await Promise.allSettled([mantenerConsultas(), enviarReporte()]);
+  if (consultas.status === "rejected") {
+    console.error("[telegram] No se pudo verificar la configuración de consultas.");
+  }
+  if (reporte.status === "rejected") {
     console.error("[telegram] No se pudo confirmar el reporte diario.");
     return new Response(null, { status: 502 });
   }
+  return new Response(null, { status: 204 });
 }

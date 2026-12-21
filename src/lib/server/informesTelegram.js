@@ -14,6 +14,7 @@ const ayuda = [
   "/vencimientos — hoy y mañana",
   "/ventas — hoy, ayer, semana o mes. Ejemplo /ventas ayer",
   "/pagos — cobros pendientes de revendedores y fiado de subadministradores",
+  "/ayuda o /help — muestra esta lista",
   "También puedes escribir «¿Cuánto vendí ayer?» o «¿Qué vence mañana?»."
 ].join("\n");
 
@@ -53,6 +54,7 @@ async function leerFilas(crearConsulta) {
 function interpretarConsulta(texto) {
   const consulta = texto.normalize("NFD").replace(/\p{Diacritic}/gu, "").toLowerCase().trim()
     .replace(/^\/(\w+)@\w+/, "/$1");
+  if (/^\/(ayuda|help|start)(\s|$)/.test(consulta)) return { tipo: "ayuda" };
   const periodo = consulta.includes("ayer") ? "ayer" : consulta.includes("semana") ? "semana" :
     /\bmes\b/.test(consulta) ? "mes" : "hoy";
   if (/\b(reporte|resumen)\b/.test(consulta)) return { tipo: "reporte" };
