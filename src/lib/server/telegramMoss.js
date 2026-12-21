@@ -4,7 +4,8 @@ import { createHmac, timingSafeEqual } from "node:crypto";
 const webhookMoss = "https://moss-five-ecru.vercel.app/api/telegram";
 const comandosMoss = [
   { command: "reporte", description: "Resumen diario de MOSS" },
-  { command: "vencimientos", description: "Vencimientos de hoy y mañana" },
+  { command: "vencimientos", description: "Matrices y clientes vigentes de hoy y mañana" },
+  { command: "liberar", description: "Matrices con clientes por vencer y accesos por revocar" },
   { command: "ventas", description: "Ventas de hoy, ayer, semana o mes" },
   { command: "pagos", description: "Pagos pendientes" },
   { command: "ayuda", description: "Lista de comandos" },

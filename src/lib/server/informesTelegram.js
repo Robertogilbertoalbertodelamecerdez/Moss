@@ -8,10 +8,14 @@ const moneda = (monto) => `Bs ${monto.toFixed(2)}`;
 const importe = (valor) => Number.isFinite(Number(valor)) ? Number(valor) : 0;
 const nombre = (valor, respaldo) => String(valor || respaldo).replace(/\s+/g, " ").trim().slice(0, 70);
 const columnasCobros = "id,estado,en_papelera,tipo_comprador,pagado_al_admin,precio_venta,nombre_cliente";
+const columnasMatriz = "id,plataforma,correo,fecha_corte_matriz,nombre_proveedor";
+const columnasAcceso = "id,matriz_id,perfil_id,estado,fecha_corte";
+const estadosLiberables = ["Activa", "Caida", "Vencida"];
 const ayuda = [
   "MOSS · Consultas privadas",
   "/reporte — ventas de ayer, pagos pendientes y vencimientos",
-  "/vencimientos — hoy y mañana",
+  "/vencimientos — matrices, proveedor y clientes vigentes de hoy y mañana",
+  "/liberar — matrices con clientes que vencen hoy y accesos por revocar. Usa /liberar mañana para ver el siguiente día",
   "/ventas — hoy, ayer, semana o mes. Ejemplo /ventas ayer",
   "/pagos — cobros pendientes de revendedores y fiado de subadministradores",
   "/ayuda o /help — muestra esta lista",
@@ -51,6 +55,14 @@ async function leerFilas(crearConsulta) {
   }
 }
 
+async function leerPorIds(ids, crearConsulta) {
+  const filas = [];
+  for (let i = 0; i < ids.length; i += 80) {
+    filas.push(...await leerFilas(() => crearConsulta(ids.slice(i, i + 80))));
+  }
+  return filas;
+}
+
 function interpretarConsulta(texto) {
   const consulta = texto.normalize("NFD").replace(/\p{Diacritic}/gu, "").toLowerCase().trim()
     .replace(/^\/(\w+)@\w+/, "/$1");
@@ -58,10 +70,13 @@ function interpretarConsulta(texto) {
   const periodo = consulta.includes("ayer") ? "ayer" : consulta.includes("semana") ? "semana" :
     /\bmes\b/.test(consulta) ? "mes" : "hoy";
   if (/\b(reporte|resumen)\b/.test(consulta)) return { tipo: "reporte" };
+  const pideHoy = /\bhoy\b/.test(consulta);
+  const pideManana = /\bmanana\b/.test(consulta);
+  if (/^\/liberar(\s|$)/.test(consulta)) {
+    return { tipo: "liberar", solo: pideHoy && pideManana ? null : pideManana ? "manana" : "hoy" };
+  }
   if (/\b(vencimientos?|vencen?|vencer|caducan?)\b/.test(consulta)) {
-    const hoy = /\bhoy\b/.test(consulta);
-    const manana = /\bmanana\b/.test(consulta);
-    return { tipo: "vencimientos", solo: hoy === manana ? null : hoy ? "hoy" : "manana" };
+    return { tipo: "vencimientos", solo: pideHoy === pideManana ? null : pideHoy ? "hoy" : "manana" };
   }
   if (/\b(pendientes?|pagos?|deben|deudas?|cobros?)\b/.test(consulta)) return { tipo: "pagos" };
   if (/\b(ventas?|vendi|vendimos|vendido|facture|cobre)\b/.test(consulta)) return { tipo: "ventas", periodo };
@@ -164,31 +179,113 @@ function listarPlataformas(cuentas) {
   return resumen.length ? ` · ${resumen.join(", ")}` : "";
 }
 
-async function informeVencimientos(db, hoy, solo) {
+function diasDelInforme(hoy, solo) {
   const manana = sumarDiasBoliviaISO(1, hoy);
-  const dias = solo === "hoy" ? [["Hoy", hoy]] : solo === "manana" ? [["Mañana", manana]] :
+  return solo === "hoy" ? [["Hoy", hoy]] : solo === "manana" ? [["Mañana", manana]] :
     [["Hoy", hoy], ["Mañana", manana]];
+}
+
+const estadoConPlanVigente = (cuenta) => !cuenta.estado || cuenta.estado === "Activa" || cuenta.estado === "Caida";
+
+function contarPlanesPorMatriz(cuentas, desde) {
+  const totales = new Map();
+  for (const cuenta of cuentas) {
+    const fecha = extraerFechaLocalISO(cuenta.fecha_corte);
+    if (estadoConPlanVigente(cuenta) && fecha >= desde) {
+      sumarPorNombre(totales, cuenta.matriz_id, 1);
+    }
+  }
+  return totales;
+}
+
+function leerPlanesVigentes(db, matrices, hoy) {
+  return leerPorIds(matrices.map((matriz) => matriz.id), (ids) => db.from("suscripciones")
+    .select(columnasAcceso).not("en_papelera", "is", true).in("matriz_id", ids).gte("fecha_corte", hoy)
+    .or("estado.in.(Activa,Caida),estado.is.null"));
+}
+
+function identificarMatriz(matriz) {
+  const correo = String(matriz.correo || "").replace(/\s+/g, " ").trim().slice(0, 254);
+  return `• ${nombre(matriz.plataforma, "Matriz")} · ${correo || "Sin correo"} · Proveedor: ${nombre(matriz.nombre_proveedor, "Sin asignar")}`;
+}
+
+async function informeVencimientos(db, hoy, solo, detallado = true) {
+  const dias = diasDelInforme(hoy, solo);
   const fechas = dias.map(([, fecha]) => fecha);
   const [matrices, cuentas] = await Promise.all([
-    leerFilas(() => delAdmin(db.from("matrices_stock").select("id,plataforma,fecha_corte_matriz,nombre_proveedor")
+    leerFilas(() => delAdmin(db.from("matrices_stock").select(columnasMatriz)
       .not("en_papelera", "is", true).in("fecha_corte_matriz", fechas))),
     leerFilas(() => delAdmin(db.from("suscripciones").select("id,plataforma,fecha_corte,fecha_renovacion_proveedor,avisado_renovacion,estado")
       .not("en_papelera", "is", true)
       .or(`fecha_corte.in.(${fechas.join(",")}),fecha_renovacion_proveedor.in.(${fechas.join(",")})`)))
   ]);
-  const activas = cuentas.filter((cuenta) => !cuenta.estado || cuenta.estado === "Activa" || cuenta.estado === "Caida");
+  const activas = cuentas.filter(estadoConPlanVigente);
+  const planes = detallado ? await leerPlanesVigentes(db, matrices, hoy) : [];
+  const clientesVigentes = contarPlanesPorMatriz(planes, hoy);
   return dias.map(([etiqueta, fecha]) => {
     const matricesDia = matrices.filter((matriz) => extraerFechaLocalISO(matriz.fecha_corte_matriz) === fecha);
     const subsDia = activas.filter((cuenta) => extraerFechaLocalISO(cuenta.fecha_corte) === fecha);
     const proveedorDia = activas.filter((cuenta) => extraerFechaLocalISO(cuenta.fecha_renovacion_proveedor) === fecha &&
       fecha < extraerFechaLocalISO(cuenta.fecha_corte));
+    const siguen = contarPlanesPorMatriz(planes, sumarDiasBoliviaISO(1, fecha));
+    const detalleMatrices = detallado
+      ? matricesDia.map((matriz) => `${identificarMatriz(matriz)}\n  Vigentes hoy: ${clientesVigentes.get(matriz.id) || 0} · Siguen vigentes después del corte: ${siguen.get(matriz.id) || 0}`)
+      : matricesDia.slice(0, 5).map((matriz) => `• ${nombre(matriz.plataforma, "Matriz")} · ${nombre(matriz.nombre_proveedor, "Sin proveedor asignado")}`);
     const lineas = [`${etiqueta} · ${formatearFechaDMA(fecha)}`,
       `Matrices: ${matricesDia.length}${listarPlataformas(matricesDia)}`,
-      ...matricesDia.slice(0, 5).map((matriz) => `• ${nombre(matriz.plataforma, "Matriz")} · ${nombre(matriz.nombre_proveedor, "Sin proveedor asignado")}`),
+      ...detalleMatrices,
       `Suscripciones: ${subsDia.length} · por avisar: ${subsDia.filter((cuenta) => !cuenta.avisado_renovacion).length}${listarPlataformas(subsDia)}`];
     if (proveedorDia.length) lineas.push(`Renovaciones con proveedor antes del corte del cliente: ${proveedorDia.length}`);
     return lineas.join("\n");
   }).join("\n\n");
+}
+
+async function informeLiberar(db, hoy, solo) {
+  const dias = diasDelInforme(hoy, solo);
+  const fechas = dias.map(([, fecha]) => fecha);
+  const [conCorte, porRevocar] = await Promise.all([
+    leerFilas(() => db.from("suscripciones").select(columnasAcceso).not("en_papelera", "is", true)
+      .not("perfil_id", "is", null).in("estado", estadosLiberables).in("fecha_corte", fechas)),
+    leerFilas(() => db.from("suscripciones").select("id,matriz_id").not("en_papelera", "is", true)
+      .is("perfil_id", null).not("matriz_id", "is", null).in("estado", ["Por Revocar", "Vencida"]))
+  ]);
+  const perfilIds = [...new Set(conCorte.map((cuenta) => cuenta.perfil_id))];
+  const perfiles = await leerPorIds(perfilIds, (ids) => db.from("perfiles_matriz").select("id,matriz_id").in("id", ids));
+  const matrizPorPerfil = new Map(perfiles.map((perfil) => [perfil.id, perfil.matriz_id]));
+  const vencenPorDia = new Map(fechas.map((fecha) => [fecha, new Map()]));
+  for (const cuenta of conCorte) {
+    const matrizId = matrizPorPerfil.get(cuenta.perfil_id);
+    const conteo = vencenPorDia.get(extraerFechaLocalISO(cuenta.fecha_corte));
+    if (matrizId != null && conteo) sumarPorNombre(conteo, matrizId, 1);
+  }
+  const pendientes = new Map();
+  for (const cuenta of porRevocar) sumarPorNombre(pendientes, cuenta.matriz_id, 1);
+
+  const matrizIds = [...new Set([...pendientes.keys(), ...[...vencenPorDia.values()].flatMap((mapa) => [...mapa.keys()])])];
+  const matrices = await leerPorIds(matrizIds, (ids) => delAdmin(db.from("matrices_stock").select(columnasMatriz)
+    .not("en_papelera", "is", true).in("id", ids)));
+  const planes = await leerPlanesVigentes(db, matrices, hoy);
+  const secciones = dias.map(([etiqueta, fecha]) => {
+    const vence = vencenPorDia.get(fecha);
+    const siguen = contarPlanesPorMatriz(planes, sumarDiasBoliviaISO(1, fecha));
+    const detalle = matrices.filter((matriz) => vence.has(matriz.id)).map((matriz) => {
+      const corteMatriz = extraerFechaLocalISO(matriz.fecha_corte_matriz);
+      const estado = corteMatriz && corteMatriz < hoy ? " · Matriz vencida, revisar soporte" :
+        corteMatriz && corteMatriz <= fecha ? " · La matriz vence para esa fecha" : "";
+      return `${identificarMatriz(matriz)}\n  Clientes que vencen: ${vence.get(matriz.id)} · Siguen vigentes después: ${siguen.get(matriz.id) || 0}${estado}`;
+    });
+    return [`${etiqueta} · ${formatearFechaDMA(fecha)}`,
+      ...(detalle.length ? detalle : ["Ninguna matriz con clientes que vencen ese día."])].join("\n");
+  });
+  const listos = matrices.filter((matriz) => pendientes.has(matriz.id));
+  if (listos.length) {
+    secciones.push(["Cambio de contraseña pendiente · Accesos por revocar en Stock",
+      ...listos.map((matriz) => `${identificarMatriz(matriz)}\n  Accesos por revocar: ${pendientes.get(matriz.id)}`)].join("\n"));
+  }
+  if (matrices.length) {
+    secciones.push("Cuando termine el plan, revisa Liberar en Stock. Si cambias la contraseña de la plataforma, actualízala en MOSS y comparte la nueva con quienes siguen vigentes.");
+  }
+  return ["MOSS · Liberar cupos", ...secciones].join("\n\n");
 }
 
 export async function responderConsultaTelegram(texto, ahora = new Date()) {
@@ -199,6 +296,7 @@ export async function responderConsultaTelegram(texto, ahora = new Date()) {
   if (consulta.tipo === "ventas") return informeVentas(db, hoy, consulta.periodo);
   if (consulta.tipo === "pagos") return informePagos(db);
   if (consulta.tipo === "vencimientos") return informeVencimientos(db, hoy, consulta.solo);
-  const partes = await Promise.all([informeVentas(db, hoy, "ayer"), informeVencimientos(db, hoy), informePagos(db)]);
+  if (consulta.tipo === "liberar") return informeLiberar(db, hoy, consulta.solo);
+  const partes = await Promise.all([informeVentas(db, hoy, "ayer"), informeVencimientos(db, hoy, null, false), informePagos(db)]);
   return [`MOSS · Reporte del ${formatearFechaDMA(hoy)}`, ...partes].join("\n\n");
 }

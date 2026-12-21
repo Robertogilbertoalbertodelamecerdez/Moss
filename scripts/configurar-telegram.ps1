@@ -102,7 +102,8 @@ try {
 $null = Invoke-MossTelegram 'setWebhook' @{ url = $mossWebhook; secret_token = $secretWebhook; allowed_updates = @('message') }
 $null = Invoke-MossTelegram 'setMyCommands' @{ commands = @(
     @{ command = 'reporte'; description = 'Resumen diario de MOSS' },
-    @{ command = 'vencimientos'; description = 'Vencimientos de hoy y mañana' },
+    @{ command = 'vencimientos'; description = 'Matrices y clientes vigentes de hoy y mañana' },
+    @{ command = 'liberar'; description = 'Matrices con clientes por vencer y accesos por revocar' },
     @{ command = 'ventas'; description = 'Ventas de hoy, ayer, semana o mes' },
     @{ command = 'pagos'; description = 'Pagos pendientes' },
     @{ command = 'ayuda'; description = 'Lista de comandos' },
