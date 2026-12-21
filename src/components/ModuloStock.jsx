@@ -51,7 +51,7 @@ function pinNuevoPerfil(plataforma, numeroPerfil, config) {
   if (prime || /netflix|disney|hbo|\bmax\b|crunchy/.test(nombre)) {
     const largo = prime ? 5 : 4;
     return numeroPerfil === 1
-      ? "2020".padStart(largo, "0")
+      ? (prime ? "20202" : "2020")
       : String(numeroPerfil - 1).repeat(largo).slice(0, largo);
   }
   if (/chat|spotify/.test(nombre) || config?.pidePin === false) return "";
