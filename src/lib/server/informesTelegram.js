@@ -3,6 +3,7 @@ import { createClient } from "@supabase/supabase-js";
 import { SUPABASE_URL, extraerFechaLocalISO, formatearFechaDMA, obtenerFechaBoliviaISO, obtenerLunesDeSemanaBolivia, sumarDiasBoliviaISO } from "@/config";
 import { admiteCobroRevendedor, esCobroPendienteRevendedor } from "@/utils/cobrosRevendedor";
 import { esReventaSinCobro } from "@/utils/ventasRegistradas";
+import { escaparTelegram as escapar, negritaTelegram as negrita } from "@/lib/server/telegramMoss";
 
 const moneda = (monto) => `Bs ${monto.toFixed(2)}`;
 const importe = (valor) => Number.isFinite(Number(valor)) ? Number(valor) : 0;
@@ -12,15 +13,14 @@ const columnasMatriz = "id,plataforma,correo,fecha_corte_matriz,nombre_proveedor
 const columnasAcceso = "id,matriz_id,perfil_id,estado,fecha_corte";
 const estadosLiberables = ["Activa", "Caida", "Vencida"];
 const ayuda = [
-  "MOSS · Consultas privadas",
-  "/reporte — ventas de ayer, pagos pendientes y vencimientos",
-  "/vencimientos — matrices, proveedor y clientes vigentes de hoy y mañana",
-  "/liberar — matrices con clientes que vencen hoy y accesos por revocar. Usa /liberar mañana para ver el siguiente día",
-  "/ventas — hoy, ayer, semana o mes. Ejemplo /ventas ayer",
-  "/pagos — cobros pendientes de revendedores y fiado de subadministradores",
-  "/ayuda o /help — muestra esta lista",
-  "También puedes escribir «¿Cuánto vendí ayer?» o «¿Qué vence mañana?»."
-].join("\n");
+  negrita("MOSS · Comandos"),
+  `${negrita("/reporte")} — ventas de ayer, pagos pendientes y vencimientos`,
+  `${negrita("/vencimientos")} — matrices, proveedores y clientes vigentes`,
+  `${negrita("/liberar")} — clientes que vencen hoy y accesos por revocar. Usa /liberar mañana para ver el siguiente día`,
+  `${negrita("/ventas")} — hoy, ayer, semana o mes. Ejemplo: /ventas ayer`,
+  `${negrita("/pagos")} — cobros pendientes de revendedores y fiado de subadministradores`,
+  `${negrita("/ayuda")} o ${negrita("/help")} — muestra esta lista`
+].join("\n\n");
 
 function baseDeDatos() {
   const llave = process.env.SUPABASE_SECRET_KEY || process.env.SUPABASE_SERVICE_ROLE_KEY;
@@ -104,7 +104,14 @@ async function informeVentas(db, hoy, periodo) {
     return suma + (mov.tipo === "Reembolso" ? -Math.abs(monto) : monto);
   }, 0);
   const fecha = desde === hasta ? formatearFechaDMA(hasta) : `${formatearFechaDMA(desde)} al ${formatearFechaDMA(hasta)}`;
-  return `Ventas · ${fecha}\nRegistradas en MOSS: ${registradas.length} · ${moneda(total)}${listarPlataformas(registradas)}\nCobrado en banco, neto de reembolsos: ${moneda(cobrado)}`;
+  const lineas = [
+    negrita(`Ventas · ${fecha}`),
+    `Ventas registradas: ${registradas.length}`,
+    `Importe de las ventas: ${moneda(total)}`,
+    `Cobrado en banco, descontando reembolsos: ${moneda(cobrado)}`
+  ];
+  if (registradas.length) lineas.push("", negrita("Ventas por plataforma"), ...listarPlataformas(registradas));
+  return lineas.join("\n");
 }
 
 const sumarPorNombre = (grupos, etiqueta, monto) => grupos.set(etiqueta, (grupos.get(etiqueta) || 0) + monto);
@@ -146,8 +153,14 @@ async function informePagos(db) {
     cantidad++;
   }
   const totalRev = [...revendedores.values()].reduce((suma, monto) => suma + monto, 0);
-  const lineas = [`Pagos pendientes de revendedores: ${cantidad} · ${moneda(totalRev)}`,
-    ...[...revendedores].sort((a, b) => b[1] - a[1]).slice(0, 12).map(([persona, monto]) => `• ${persona} — ${moneda(monto)}`)];
+  const lineas = [
+    negrita("Pagos pendientes"),
+    "",
+    negrita("Revendedores"),
+    `Cobros pendientes: ${cantidad}`,
+    `Total por cobrar: ${moneda(totalRev)}`,
+    ...[...revendedores].sort((a, b) => b[1] - a[1]).slice(0, 12).map(([persona, monto]) => `• ${negrita(persona)}: ${moneda(monto)}`)
+  ];
   if (revendedores.size > 12) lineas.push(`• Otros revendedores: ${revendedores.size - 12}`);
 
   if (fiadas.length) {
@@ -164,8 +177,8 @@ async function informePagos(db) {
     const deudores = subAdmins.filter((sub) => saldos.get(sub.id) > 0);
     if (deudores.length) {
       const total = deudores.reduce((suma, sub) => suma + saldos.get(sub.id), 0);
-      lineas.push(`Fiado pendiente de subadministradores: ${moneda(total)}`,
-        ...deudores.slice(0, 8).map((sub) => `• ${nombre(sub.nombre, "Subadministrador")} — ${moneda(saldos.get(sub.id))}`));
+      lineas.push("", negrita("Fiado de subadministradores"), `Total por cobrar: ${moneda(total)}`,
+        ...deudores.slice(0, 8).map((sub) => `• ${negrita(nombre(sub.nombre, "Subadministrador"))}: ${moneda(saldos.get(sub.id))}`));
     }
   }
   return lineas.join("\n");
@@ -174,9 +187,13 @@ async function informePagos(db) {
 function listarPlataformas(cuentas) {
   const plataformas = new Map();
   for (const cuenta of cuentas) sumarPorNombre(plataformas, nombre(cuenta.plataforma, "Sin plataforma"), 1);
-  const resumen = [...plataformas].slice(0, 8).map(([plataforma, cantidad]) => `${plataforma} (${cantidad})`);
-  if (plataformas.size > 8) resumen.push(`+${plataformas.size - 8} plataformas`);
-  return resumen.length ? ` · ${resumen.join(", ")}` : "";
+  const resumen = [...plataformas].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], "es"));
+  const lineas = resumen.slice(0, 8).map(([plataforma, cantidad]) => `• ${negrita(plataforma)}: ${cantidad}`);
+  if (plataformas.size > 8) {
+    const otros = resumen.slice(8).reduce((suma, [, cantidad]) => suma + cantidad, 0);
+    lineas.push(`• ${negrita("Otras plataformas")}: ${otros}`);
+  }
+  return lineas;
 }
 
 function diasDelInforme(hoy, solo) {
@@ -206,7 +223,11 @@ function leerPlanesVigentes(db, matrices, hoy) {
 
 function identificarMatriz(matriz) {
   const correo = String(matriz.correo || "").replace(/\s+/g, " ").trim().slice(0, 254);
-  return `• ${nombre(matriz.plataforma, "Matriz")} · ${correo || "Sin correo"} · Proveedor: ${nombre(matriz.nombre_proveedor, "Sin asignar")}`;
+  return [
+    negrita(nombre(matriz.plataforma, "Matriz")),
+    `Correo: ${escapar(correo || "Sin correo")}`,
+    `Proveedor: ${escapar(nombre(matriz.nombre_proveedor, "Sin asignar"))}`
+  ].join("\n");
 }
 
 async function informeVencimientos(db, hoy, solo, detallado = true) {
@@ -222,22 +243,34 @@ async function informeVencimientos(db, hoy, solo, detallado = true) {
   const activas = cuentas.filter(estadoConPlanVigente);
   const planes = detallado ? await leerPlanesVigentes(db, matrices, hoy) : [];
   const clientesVigentes = contarPlanesPorMatriz(planes, hoy);
-  return dias.map(([etiqueta, fecha]) => {
+  const secciones = dias.map(([etiqueta, fecha]) => {
     const matricesDia = matrices.filter((matriz) => extraerFechaLocalISO(matriz.fecha_corte_matriz) === fecha);
     const subsDia = activas.filter((cuenta) => extraerFechaLocalISO(cuenta.fecha_corte) === fecha);
     const proveedorDia = activas.filter((cuenta) => extraerFechaLocalISO(cuenta.fecha_renovacion_proveedor) === fecha &&
       fecha < extraerFechaLocalISO(cuenta.fecha_corte));
     const siguen = contarPlanesPorMatriz(planes, sumarDiasBoliviaISO(1, fecha));
-    const detalleMatrices = detallado
-      ? matricesDia.map((matriz) => `${identificarMatriz(matriz)}\n  Vigentes hoy: ${clientesVigentes.get(matriz.id) || 0} · Siguen vigentes después del corte: ${siguen.get(matriz.id) || 0}`)
-      : matricesDia.slice(0, 5).map((matriz) => `• ${nombre(matriz.plataforma, "Matriz")} · ${nombre(matriz.nombre_proveedor, "Sin proveedor asignado")}`);
-    const lineas = [`${etiqueta} · ${formatearFechaDMA(fecha)}`,
-      `Matrices: ${matricesDia.length}${listarPlataformas(matricesDia)}`,
-      ...detalleMatrices,
-      `Suscripciones: ${subsDia.length} · por avisar: ${subsDia.filter((cuenta) => !cuenta.avisado_renovacion).length}${listarPlataformas(subsDia)}`];
-    if (proveedorDia.length) lineas.push(`Renovaciones con proveedor antes del corte del cliente: ${proveedorDia.length}`);
-    return lineas.join("\n");
-  }).join("\n\n");
+    const resumenMatrices = negrita(`Matrices que vencen: ${matricesDia.length}`);
+    const detalleMatrices = detallado ? matricesDia.map((matriz) => [
+      identificarMatriz(matriz),
+      `Clientes vigentes hoy: ${clientesVigentes.get(matriz.id) || 0}`,
+      `Siguen vigentes después del corte: ${siguen.get(matriz.id) || 0}`
+    ].join("\n")) : matricesDia.slice(0, 5).map((matriz) =>
+      `• ${negrita(nombre(matriz.plataforma, "Matriz"))} · Proveedor: ${escapar(nombre(matriz.nombre_proveedor, "Sin asignar"))}`);
+    if (!detallado && matricesDia.length > 5) {
+      detalleMatrices.push(`Otras matrices: ${matricesDia.length - 5}. Consulta /vencimientos para verlas.`);
+    }
+    const resumenClientes = [
+      negrita("Suscripciones de clientes"),
+      `Vencen: ${subsDia.length}`,
+      `Falta avisar a: ${subsDia.filter((cuenta) => !cuenta.avisado_renovacion).length}`,
+      ...listarPlataformas(subsDia)
+    ];
+    if (proveedorDia.length) resumenClientes.push(`Renovaciones con proveedor antes del corte del cliente: ${proveedorDia.length}`);
+    const fichas = detallado ? detalleMatrices : [detalleMatrices.join("\n")].filter(Boolean);
+    return [negrita(`${etiqueta} · ${formatearFechaDMA(fecha)}`), resumenMatrices, ...fichas,
+      resumenClientes.join("\n")].join("\n\n");
+  });
+  return [negrita("Vencimientos"), ...secciones].join("\n\n");
 }
 
 async function informeLiberar(db, hoy, solo) {
@@ -270,22 +303,28 @@ async function informeLiberar(db, hoy, solo) {
     const siguen = contarPlanesPorMatriz(planes, sumarDiasBoliviaISO(1, fecha));
     const detalle = matrices.filter((matriz) => vence.has(matriz.id)).map((matriz) => {
       const corteMatriz = extraerFechaLocalISO(matriz.fecha_corte_matriz);
-      const estado = corteMatriz && corteMatriz < hoy ? " · Matriz vencida, revisar soporte" :
-        corteMatriz && corteMatriz <= fecha ? " · La matriz vence para esa fecha" : "";
-      return `${identificarMatriz(matriz)}\n  Clientes que vencen: ${vence.get(matriz.id)} · Siguen vigentes después: ${siguen.get(matriz.id) || 0}${estado}`;
+      const estado = corteMatriz && corteMatriz < hoy ? "Estado: matriz vencida. Revisar soporte." :
+        corteMatriz && corteMatriz <= fecha ? "Estado: la matriz vence para esa fecha." : "";
+      const lineas = [
+        identificarMatriz(matriz),
+        `Clientes que vencen: ${vence.get(matriz.id)}`,
+        `Siguen vigentes después: ${siguen.get(matriz.id) || 0}`
+      ];
+      if (estado) lineas.push(estado);
+      return lineas.join("\n");
     });
-    return [`${etiqueta} · ${formatearFechaDMA(fecha)}`,
-      ...(detalle.length ? detalle : ["Ninguna matriz con clientes que vencen ese día."])].join("\n");
+    return [negrita(`${etiqueta} · ${formatearFechaDMA(fecha)}`),
+      ...(detalle.length ? detalle : ["Ninguna matriz con clientes que vencen ese día."])].join("\n\n");
   });
   const listos = matrices.filter((matriz) => pendientes.has(matriz.id));
   if (listos.length) {
-    secciones.push(["Cambio de contraseña pendiente · Accesos por revocar en Stock",
-      ...listos.map((matriz) => `${identificarMatriz(matriz)}\n  Accesos por revocar: ${pendientes.get(matriz.id)}`)].join("\n"));
+    secciones.push([negrita("Cambios de contraseña pendientes"),
+      ...listos.map((matriz) => `${identificarMatriz(matriz)}\nAccesos por revocar en Stock: ${pendientes.get(matriz.id)}`)].join("\n\n"));
   }
   if (matrices.length) {
     secciones.push("Cuando termine el plan, revisa Liberar en Stock. Si cambias la contraseña de la plataforma, actualízala en MOSS y comparte la nueva con quienes siguen vigentes.");
   }
-  return ["MOSS · Liberar cupos", ...secciones].join("\n\n");
+  return [negrita("Liberar cupos"), ...secciones].join("\n\n");
 }
 
 export async function responderConsultaTelegram(texto, ahora = new Date()) {
@@ -298,5 +337,5 @@ export async function responderConsultaTelegram(texto, ahora = new Date()) {
   if (consulta.tipo === "vencimientos") return informeVencimientos(db, hoy, consulta.solo);
   if (consulta.tipo === "liberar") return informeLiberar(db, hoy, consulta.solo);
   const partes = await Promise.all([informeVentas(db, hoy, "ayer"), informeVencimientos(db, hoy, null, false), informePagos(db)]);
-  return [`MOSS · Reporte del ${formatearFechaDMA(hoy)}`, ...partes].join("\n\n");
+  return [negrita(`MOSS · Reporte del ${formatearFechaDMA(hoy)}`), ...partes].join("\n\n");
 }

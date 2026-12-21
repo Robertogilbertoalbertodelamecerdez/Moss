@@ -27,6 +27,11 @@ export function configuracionTelegram() {
   return { token, chatId, secretoWebhook };
 }
 
+export const escaparTelegram = (valor) => String(valor).replaceAll("&", "&amp;")
+  .replaceAll("<", "&lt;").replaceAll(">", "&gt;");
+
+export const negritaTelegram = (valor) => `<b>${escaparTelegram(valor)}</b>`;
+
 async function llamarTelegram(token, metodo, datos = {}) {
   const respuesta = await fetch(`https://api.telegram.org/bot${token}/${metodo}`, {
     method: "POST",
@@ -69,12 +74,18 @@ export async function asegurarConsultasTelegram({ token, secretoWebhook }) {
 export async function enviarMensajeTelegram({ token, chatId }, texto) {
   let pendiente = texto;
   while (pendiente) {
+    // Los informes cierran las etiquetas de negrita en la misma línea.
     const limite = 3900;
-    const salto = pendiente.lastIndexOf("\n", limite);
-    const fin = pendiente.length <= limite ? pendiente.length : salto > 0 ? salto : limite;
+    let fin = pendiente.length;
+    if (fin > limite) {
+      const bloque = pendiente.lastIndexOf("\n\n", limite);
+      fin = bloque > limite / 2 ? bloque : pendiente.lastIndexOf("\n", limite);
+      if (fin <= 0) throw new Error("Una línea del informe supera el límite de Telegram.");
+    }
     await llamarTelegram(token, "sendMessage", {
       chat_id: chatId,
       text: pendiente.slice(0, fin),
+      parse_mode: "HTML",
       protect_content: true,
       link_preview_options: { is_disabled: true }
     });

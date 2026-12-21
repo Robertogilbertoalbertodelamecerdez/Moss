@@ -45,6 +45,19 @@ const esPlataformaNoRenovableDefecto = (nombrePlat = "") => {
   return p.includes("chat") || p.includes("gpt") || p.includes("prime") || p.includes("amazon");
 };
 
+function pinNuevoPerfil(plataforma, numeroPerfil, config) {
+  const nombre = String(plataforma || "").toLowerCase();
+  const prime = /\bprime\b|amazon/.test(nombre);
+  if (prime || /netflix|disney|hbo|\bmax\b|crunchy/.test(nombre)) {
+    const largo = prime ? 5 : 4;
+    return numeroPerfil === 1
+      ? "2020".padStart(largo, "0")
+      : String(numeroPerfil - 1).repeat(largo).slice(0, largo);
+  }
+  if (/chat|spotify/.test(nombre) || config?.pidePin === false) return "";
+  return String(Math.floor(1000 + Math.random() * 9000));
+}
+
 const agruparPor = (filas, campo) => {
   const grupos = new Map();
   for (const fila of filas) {
@@ -278,8 +291,6 @@ export default function ModuloStock({
         : `🔒 Matriz ${matriz.correo} ocultada para revendedores`
     );
   };
-
-  const generarPinAleatorio = () => Math.floor(1000 + Math.random() * 9000).toString();
 
   const hoyISO = obtenerHoyBoliviaISO();
   const calcularDiasRestantes = (fechaCorte) => diasHastaFecha(fechaCorte, hoyISO);
@@ -718,17 +729,12 @@ export default function ModuloStock({
     const nuevaCapacidad = perfilesActuales.length + 1;
 
     const cfgPlat = plataformasList.find((p) => p.nombre === matriz.plataforma);
-    const llevaPin =
-      !matriz.plataforma.toLowerCase().includes("chat") &&
-      !matriz.plataforma.toLowerCase().includes("spotify") &&
-      (cfgPlat ? cfgPlat.pidePin !== false : true);
-
     const { error } = await supabase.from("perfiles_matriz").insert([
       {
         matriz_id: matriz.id,
         numero_slot: nuevoNumeroSlot,
         nombre_perfil: `Perfil ${nuevoNumeroSlot}`,
-        pin: llevaPin ? generarPinAleatorio() : "",
+        pin: pinNuevoPerfil(matriz.plataforma, nuevoNumeroSlot, cfgPlat),
         es_extra_final: false,
         ocupado: false,
         caido: false
@@ -1152,26 +1158,19 @@ export default function ModuloStock({
       if (errMatriz) throw errMatriz;
 
       const cfgPlat = plataformasList.find((p) => p.nombre === plataforma);
-      const usaPinEstaPlat =
-        !plataforma.toLowerCase().includes("chat") &&
-        !esSpotifyMatriz &&
-        (cfgPlat ? cfgPlat.pidePin !== false : true);
       const esNetflix = plataforma.toLowerCase().includes("netflix") && Number(capacidad) === 6;
 
       const perfilesInsertar = [];
       for (let i = 1; i <= Number(capacidad); i++) {
+        const esExtraNetflix = esNetflix && i === 6;
         perfilesInsertar.push({
           matriz_id: nuevaMatriz.id,
           numero_slot: i,
-          nombre_perfil: esNetflix && i === 6 ? "Perfil 1 (Extra)" : `Perfil ${i}`,
+          nombre_perfil: esExtraNetflix ? "Perfil 1 (Extra)" : `Perfil ${i}`,
           pin: esSpotifyMatriz
             ? spotifyDireccionMatriz.trim()
-            : !usaPinEstaPlat
-            ? ""
-            : esNetflix && i === 6
-            ? "2020"
-            : generarPinAleatorio(),
-          es_extra_final: esNetflix && i === 6,
+            : pinNuevoPerfil(plataforma, esExtraNetflix ? 1 : i, cfgPlat),
+          es_extra_final: esExtraNetflix,
           ocupado: false,
           caido: false
         });
