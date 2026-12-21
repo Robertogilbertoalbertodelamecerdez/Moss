@@ -1480,7 +1480,6 @@ export default function MossCRM() {
                 suscripciones={misSuscripcionesPropias}
                 matrices={matrices.filter((m) => (m.admin_propietario || "admin") === adminKeyActual)}
                 proveedores={proveedores}
-                revendedores={misRevendedoresPropios}
                 recargarTodo={recargarTodo}
                 notificar={notificar}
               />

@@ -11,8 +11,8 @@ import { liberarPerfil } from "@/utils/perfiles";
 import { generarAvisoRenovacion } from "@/utils/avisosRenovacion";
 import { guardarRenovacion } from "@/utils/renovarSuscripcion";
 import { extraerDatosProveedor } from "@/utils/extractorProveedor";
+import { coincideBusquedaTelefono } from "@/utils/telefonos";
 import {
-  generarMensajeLoteRenovacionRevendedor,
   generarMensajeRenovado,
   enviarWhatsappDirecto
 } from "@/utils/mensajesMoss";
@@ -22,21 +22,27 @@ import {
   RefreshCw,
   XCircle,
   X,
-  Users,
   Truck,
   Send,
-  Layers
+  Layers,
+  Search
 } from "lucide-react";
+
+function esClienteDirecto(suscripcion) {
+  const tipo = String(suscripcion.tipo_comprador || "").trim().toLowerCase();
+  return (!tipo || tipo === "cliente") && !suscripcion.revendedor_id &&
+    !suscripcion.nombre_cliente_final && !suscripcion.telefono_cliente_final;
+}
 
 export default function ModuloRenovaciones({
   suscripciones = [],
   matrices = [],
   proveedores = [],
-  revendedores = [],
   recargarTodo,
   notificar
 }) {
   const [subTab, setSubTab] = useState("por_avisar");
+  const [busqueda, setBusqueda] = useState("");
   const [subRenovar, setSubRenovar] = useState(null);
   const [guardandoRenovacion, setGuardandoRenovacion] = useState(false);
   const [confirmandoNoRenuevaId, setConfirmandoNoRenuevaId] = useState(null);
@@ -61,18 +67,17 @@ export default function ModuloRenovaciones({
   const estaActiva = (estado) =>
     !estado || String(estado).trim().toLowerCase() === "activa";
 
-  const subsActivasTodas = suscripciones.filter(
-    (s) => !s.en_papelera && estaActiva(s.estado)
+  const subsActivasDirectas = suscripciones.filter(
+    (s) => !s.en_papelera && estaActiva(s.estado) && esClienteDirecto(s)
   );
 
-  const subsPorVencer = subsActivasTodas
+  const subsPorVencer = subsActivasDirectas
     .filter((s) => {
       const d = calcularDias(s.fecha_corte);
       return d === 0 || d === 1;
-    })
-    .sort((a, b) => calcularDias(a.fecha_corte) - calcularDias(b.fecha_corte));
+    });
 
-  const subsProveedorPorRenovar = subsActivasTodas.filter((s) => {
+  const subsProveedorPorRenovar = subsActivasDirectas.filter((s) => {
     if (!s.fecha_renovacion_proveedor) return false;
     const fProv = extraerFechaLocalISO(s.fecha_renovacion_proveedor);
     const fCorte = extraerFechaLocalISO(s.fecha_corte);
@@ -83,17 +88,6 @@ export default function ModuloRenovaciones({
 
   const listaPorAvisar = subsPorVencer.filter((s) => !s.avisado_renovacion);
   const listaAvisados = subsPorVencer.filter((s) => s.avisado_renovacion);
-
-  const lotesPorRevendedor = revendedores
-    .map((r) => {
-      const cuentasDeEsteRev = subsPorVencer.filter(
-        (s) =>
-          s.tipo_comprador === "revendedor" &&
-          (s.revendedor_id === r.id || s.telefono_cliente === r.telefono)
-      );
-      return { revendedor: r, cuentas: cuentasDeEsteRev };
-    })
-    .filter((grupo) => grupo.cuentas.length > 0);
 
   const avanzarCicloProveedor = async (sub, mesesAgregar = null) => {
     const intervalo = Number(mesesAgregar || sub.cada_cuantos_meses_avisar_prov || 1);
@@ -244,274 +238,179 @@ export default function ModuloRenovaciones({
     }
   };
 
-  const listaMostrar = subTab === "por_avisar" ? listaPorAvisar : listaAvisados;
+  const bandejas = [
+    { id: "por_avisar", etiqueta: "Por avisar", cuentas: listaPorAvisar },
+    { id: "avisados", etiqueta: "Avisados", cuentas: listaAvisados },
+    { id: "proveedores_largos", etiqueta: "Pagos a proveedores", cuentas: subsProveedorPorRenovar }
+  ];
+  const bandeja = bandejas.find((item) => item.id === subTab);
+  const viendoProveedores = subTab === "proveedores_largos";
+  const consulta = busqueda.trim().toLowerCase();
+  const listaMostrar = bandeja.cuentas.filter((s) => !consulta ||
+    [s.nombre_cliente, s.plataforma, s.correo_cuenta, s.nombre_proveedor]
+      .some((valor) => String(valor || "").toLowerCase().includes(consulta)) ||
+    coincideBusquedaTelefono(s.telefono_cliente, consulta)
+  );
+  const grupos = [0, 1].map((dias) => ({
+    dias,
+    titulo: dias === 0 ? "Hoy" : "Mañana",
+    fecha: sumarDiasBoliviaISO(dias, hoyISO),
+    cuentas: listaMostrar.filter((s) =>
+      calcularDias(viendoProveedores ? s.fecha_renovacion_proveedor : s.fecha_corte) === dias)
+  }));
 
   return (
     <div className="space-y-5">
-      <div className="flex flex-wrap gap-2">
-        <button
-          onClick={() => setSubTab("por_avisar")}
-          className={`px-4 py-2.5 rounded-xl text-xs font-semibold border cursor-pointer ${
-            subTab === "por_avisar" ? "bg-accent text-black border-accent" : "bg-panel text-gray-300 border-edge-soft"
-          }`}
-        >
-          ⏳ No Avisados Hoy / Mañana ({listaPorAvisar.length})
-        </button>
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <nav aria-label="Bandejas de renovaciones" className="flex flex-wrap gap-2">
+          {bandejas.map(({ id, etiqueta, cuentas }) => (
+            <button
+              key={id}
+              type="button"
+              aria-pressed={subTab === id}
+              onClick={() => setSubTab(id)}
+              className={`inline-flex items-center gap-2 rounded-xl border px-3.5 py-2 text-xs font-semibold cursor-pointer ${
+                subTab === id ? "border-accent bg-accent text-black" : "border-edge bg-panel text-gray-300 hover:bg-raised"
+              }`}
+            >
+              {etiqueta}
+              <span className={`rounded-md px-1.5 py-0.5 tabular-nums ${subTab === id ? "bg-black/15" : "bg-well text-gray-300"}`}>
+                {cuentas.length}
+              </span>
+            </button>
+          ))}
+        </nav>
 
-        <button
-          onClick={() => setSubTab("avisados")}
-          className={`px-4 py-2.5 rounded-xl text-xs font-semibold border cursor-pointer ${
-            subTab === "avisados" ? "bg-emerald-500 text-black border-emerald-400" : "bg-panel text-emerald-300 border-emerald-600/40"
-          }`}
-        >
-          ✓ Ya Avisados ({listaAvisados.length})
-        </button>
-
-        <button
-          onClick={() => setSubTab("lote_revendedores")}
-          className={`px-4 py-2.5 rounded-xl text-xs font-semibold border flex items-center gap-1.5 cursor-pointer ${
-            subTab === "lote_revendedores"
-              ? "bg-purple-500 text-white border-purple-400"
-              : "bg-panel text-purple-300 border-purple-600/40"
-          }`}
-        >
-          <Users className="w-4 h-4" /> Avisar Lote a Revendedores ({lotesPorRevendedor.length})
-        </button>
-
-        <button
-          onClick={() => setSubTab("proveedores_largos")}
-          className={`px-4 py-2.5 rounded-xl text-xs font-semibold border flex items-center gap-1.5 cursor-pointer ${
-            subTab === "proveedores_largos"
-              ? "bg-amber-400 text-black border-amber-400"
-              : "bg-panel text-amber-300 border-amber-500/50"
-          }`}
-        >
-          <Truck className="w-4 h-4" /> Pagos a Proveedor Planes Largos ({subsProveedorPorRenovar.length})
-        </button>
+        <label className="flex w-full items-center gap-2 rounded-xl border border-edge bg-well px-3 focus-within:border-accent/60 sm:w-72">
+          <Search className="w-4 h-4 shrink-0 text-gray-400" aria-hidden="true" />
+          <input
+            type="search"
+            aria-label="Buscar renovaciones"
+            placeholder="Cliente, teléfono, plataforma o correo"
+            value={busqueda}
+            onChange={(e) => setBusqueda(e.target.value)}
+            className="w-full min-w-0 bg-transparent py-2.5 text-xs text-white outline-none"
+          />
+        </label>
       </div>
 
-      {subTab === "proveedores_largos" ? (
-        <div className="space-y-3">
-          {subsProveedorPorRenovar.length === 0 ? (
-            <div className="bg-panel border border-edge-soft rounded-2xl p-8 text-center text-gray-400 text-xs">
-              No tienes pagos intermedios a proveedores para Hoy o Mañana.
-            </div>
-          ) : (
-            subsProveedorPorRenovar.map((s) => {
-              const diasProv = calcularDias(s.fecha_renovacion_proveedor);
-              const diasTot = s.dias_totales || Number(s.meses_contratados || 1) * 30;
+      {listaMostrar.length === 0 ? (
+        <p className="rounded-2xl border border-edge-soft bg-panel p-8 text-center text-sm text-gray-400">
+          {consulta ? "No hay coincidencias en esta bandeja." : viendoProveedores
+            ? "No hay pagos a proveedores para hoy o mañana."
+            : subTab === "avisados" ? "Aún no marcaste clientes como avisados para hoy o mañana."
+              : "No hay clientes pendientes de avisar para hoy o mañana."}
+        </p>
+      ) : grupos.filter((grupo) => grupo.cuentas.length > 0).map(({ dias, titulo, fecha, cuentas }) => (
+        <section key={fecha} aria-labelledby={`renovaciones-${fecha}`} className="space-y-2">
+          <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1 border-b border-edge-soft pb-2">
+            <h2 id={`renovaciones-${fecha}`} className="text-sm font-bold text-white">{titulo}</h2>
+            <span className="text-xs text-gray-400">{formatearFechaDMA(fecha)}</span>
+            <span className="ml-auto text-xs font-semibold text-gray-300">
+              {cuentas.length} {viendoProveedores ? (cuentas.length === 1 ? "pago" : "pagos") : (cuentas.length === 1 ? "cliente" : "clientes")}
+            </span>
+          </div>
+
+          {cuentas.map((s) => {
+            if (viendoProveedores) {
               return (
-                <div
-                  key={s.id}
-                  className="bg-panel border border-amber-400/70 rounded-2xl p-4 flex flex-wrap justify-between items-center gap-3"
-                >
-                  <div className="space-y-1">
-                    <div className="flex items-center gap-2">
-                      <span className="px-2.5 py-0.5 text-xs font-bold rounded-full bg-amber-400 text-black">
-                        📦 {s.plataforma} · Prov: {s.nombre_proveedor || "Proveedor"}
-                      </span>
-                      <span className="text-xs font-bold text-red-400">
-                        {diasProv === 0 ? "¡Toca pagar hoy al proveedor!" : "Falta 1d para pagar al proveedor"}
-                      </span>
-                    </div>
-                    <p className="text-sm font-bold text-white">
-                      Cliente: {s.nombre_cliente} (📞 {s.telefono_cliente}) · Correo:{" "}
-                      <span className="text-accent font-mono">{s.correo_cuenta}</span>
+                <article key={s.id} className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-edge bg-panel p-4">
+                  <div className="min-w-0 space-y-1">
+                    <h3 className="font-semibold text-white">{s.nombre_proveedor || "Proveedor externo"}</h3>
+                    <p className="break-words text-xs text-gray-300">{s.plataforma} · {s.nombre_cliente}</p>
+                    <p className="break-all font-mono text-xs text-gray-300">{s.correo_cuenta}</p>
+                    <p className="text-xs text-gray-400">
+                      Plan de {s.dias_totales || Number(s.meses_contratados || 1) * 30} días · Cliente vence el {formatearFechaDMA(s.fecha_corte)}
                     </p>
-                    <p className="text-xs text-gray-300">
-                      Plan {diasTot}d (Corte {formatearFechaDMA(s.fecha_corte)}) · Pago proveedor: {s.meses_pagados_proveedor || 1}M (Corte {formatearFechaDMA(s.fecha_renovacion_proveedor)}).
+                    <p className="text-xs text-amber-300">
+                      Meses pagados al proveedor: {s.meses_pagados_proveedor || 1}
                     </p>
                   </div>
-
                   <div className="flex flex-wrap gap-2">
-                    <button
-                      onClick={() => avanzarCicloProveedor(s, 1)}
-                      className="px-3.5 py-2 bg-accent text-black font-bold rounded-xl text-xs cursor-pointer"
-                    >
-                      ✅ Ya pagué +1 Mes (+30d)
+                    <button type="button" onClick={() => avanzarCicloProveedor(s, 1)}
+                      className="rounded-xl bg-accent px-3 py-2 text-xs font-bold text-black cursor-pointer">
+                      Registrar pago +1 mes
                     </button>
-                    <button
-                      onClick={() => avanzarCicloProveedor(s, 3)}
-                      className="px-3.5 py-2 bg-amber-400 text-black font-bold rounded-xl text-xs cursor-pointer"
-                    >
-                      ✅ Ya pagué +3 Meses (+90d)
+                    <button type="button" onClick={() => avanzarCicloProveedor(s, 3)}
+                      className="rounded-xl border border-edge bg-raised px-3 py-2 text-xs font-semibold text-gray-200 cursor-pointer">
+                      Registrar pago +3 meses
                     </button>
                   </div>
-                </div>
+                </article>
               );
-            })
-          )}
-        </div>
-      ) : subTab === "lote_revendedores" ? (
-        <div className="space-y-4">
-          {lotesPorRevendedor.length === 0 ? (
-            <div className="bg-panel border border-edge-soft rounded-2xl p-8 text-center text-gray-400 text-xs">
-              Ningún revendedor tiene cuentas que venzan Hoy o Mañana.
-            </div>
-          ) : (
-            lotesPorRevendedor.map(({ revendedor: rev, cuentas }) => {
-              const msgLote = generarMensajeLoteRenovacionRevendedor(rev.nombre, cuentas);
-              return (
-                <div key={rev.id} className="bg-panel border border-purple-500/60 rounded-2xl p-5 space-y-3">
-                  <div className="flex flex-wrap justify-between items-center gap-3">
-                    <div>
-                      <span className="px-2.5 py-0.5 text-xs font-bold rounded-full bg-purple-950 text-purple-300 border border-purple-500/40">
-                        🤝 Revendedor: {rev.nombre} (📞 {rev.telefono})
-                      </span>
-                      <h3 className="text-base font-bold text-white mt-1">
-                        Lote de Hoy y Mañana: {cuentas.length} cuenta(s)
-                      </h3>
-                    </div>
+            }
 
-                    <div className="flex gap-2">
-                      <button
-                        onClick={() => {
-                          navigator.clipboard.writeText(msgLote);
-                          notificar(`¡Lote de ${cuentas.length} cuentas copiado!`);
-                        }}
-                        className="px-4 py-2.5 bg-raised text-accent border border-accent/50 font-bold rounded-xl text-xs flex items-center gap-1.5 cursor-pointer"
-                      >
-                        <Copy className="w-4 h-4" /> Copiar Lote
-                      </button>
-
-                      <button
-                        onClick={() => enviarWhatsappDirecto(rev.telefono, msgLote)}
-                        className="px-4 py-2.5 bg-accent text-black font-bold rounded-xl text-xs flex items-center gap-1.5 cursor-pointer"
-                      >
-                        <Send className="w-4 h-4" /> 📲 Avisar Lote WhatsApp
-                      </button>
-                    </div>
-                  </div>
-                </div>
-              );
-            })
-          )}
-        </div>
-      ) : (
-        <div className="space-y-3">
-          {listaMostrar.length === 0 ? (
-            <div className="bg-panel border border-edge-soft rounded-2xl p-8 text-center text-gray-400 text-xs">
-              No hay cuentas que venzan Hoy o Mañana en esta bandeja.
-            </div>
-          ) : (
-            listaMostrar.map((s) => {
-              const dias = calcularDias(s.fecha_corte);
-              const textoDias = dias === 0 ? "¡Vence HOY!" : "Vence Mañana (1d)";
-              const matEnlazada = s.matriz_id ? matrices.find((m) => m.id === s.matriz_id) : null;
-              const esDeProveedor = s.origen === "proveedor" && !matEnlazada;
-
-              return (
-                <div key={s.id} className="bg-panel border border-edge-soft rounded-2xl p-4 space-y-3">
-                  <div className="flex flex-wrap justify-between items-start gap-2">
-                    <div className="space-y-1">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <span className="px-2 py-0.5 text-xs font-bold rounded bg-accent/20 text-accent">{s.plataforma}</span>
-                        <span className="text-xs font-bold text-orange-400">{textoDias}</span>
-                        {s.tipo_comprador === "revendedor" && (
-                          <span className="px-2 py-0.5 text-[11px] font-bold rounded-full bg-purple-950 text-purple-300 border border-purple-500/40">
-                            🤝 Rev: {s.nombre_cliente}
-                          </span>
-                        )}
-                        <span
-                          className={`px-2 py-0.5 text-[11px] font-bold rounded-full ${
-                            s.avisado_renovacion
-                              ? "bg-emerald-500 text-black"
-                              : "bg-orange-950 text-orange-300 border border-orange-500"
-                          }`}
-                        >
-                          {s.avisado_renovacion ? "✓ Ya Avisado" : "⏳ No Avisado"}
-                        </span>
-                      </div>
-
-                      <h3 className="font-bold text-base mt-1">
-                        {s.nombre_cliente_final || s.nombre_cliente} —{" "}
-                        <span className="text-accent font-mono">
-                          {s.telefono_cliente_final || s.telefono_cliente}
-                        </span>
-                      </h3>
-
-                      <p className="text-xs text-gray-300">
-                        Cuenta: <b className="text-white font-mono">{s.correo_cuenta}</b> ({s.nombre_perfil}) · Corte: {formatearFechaDMA(s.fecha_corte)}
+            const matriz = matrices.find((m) => m.id === s.matriz_id);
+            const telefono = s.telefono_cliente;
+            return (
+              <article key={s.id} className="space-y-3 rounded-2xl border border-edge-soft bg-panel p-4">
+                <div className="flex flex-wrap items-start justify-between gap-2">
+                  <div className="min-w-0 space-y-1">
+                    <h3 className="break-words text-sm font-bold text-white">{s.nombre_cliente || "Cliente sin nombre"}</h3>
+                    <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs">
+                      <span className="font-semibold text-accent">{s.plataforma}</span>
+                      {telefono && <span className="font-mono text-gray-300">{telefono}</span>}
+                      {s.avisado_renovacion && <span className="text-emerald-300">Avisado</span>}
+                    </p>
+                    <p className="break-all text-xs text-gray-300">
+                      <span className="font-mono">{s.correo_cuenta || "Sin correo"}</span>
+                      {s.nombre_perfil && ` · ${s.nombre_perfil}`}
+                    </p>
+                    {matriz ? (
+                      <p className="flex flex-wrap items-center gap-1 break-all text-xs text-cyan-300">
+                        <Layers className="w-3.5 h-3.5" /> Matriz: <span className="font-mono">{matriz.correo}</span>
+                        <span>· Vence el {formatearFechaDMA(matriz.fecha_corte_matriz)}</span>
                       </p>
-
-                      <p className="text-xs font-bold">
-                        {matEnlazada ? (
-                          <span className="text-cyan-300 inline-flex items-center gap-1">
-                            <Layers className="w-3.5 h-3.5" /> Enlazada a Matriz: <b className="font-mono">{matEnlazada.correo}</b> · Matriz vence: <b>{formatearFechaDMA(matEnlazada.fecha_corte_matriz)}</b>
-                          </span>
-                        ) : esDeProveedor ? (
-                          <span className="text-amber-300 inline-flex items-center gap-1">
-                            <Truck className="w-3.5 h-3.5" /> Origen: <b>Proveedor ({s.nombre_proveedor || "Externo"})</b>
-                          </span>
-                        ) : null}
+                    ) : s.origen === "proveedor" && (
+                      <p className="flex items-center gap-1 text-xs text-amber-300">
+                        <Truck className="w-3.5 h-3.5" /> Proveedor: {s.nombre_proveedor || "Externo"}
                       </p>
-                    </div>
-
-                    <div className="flex flex-wrap gap-1.5">
-                      <button
-                        onClick={() => {
-                          navigator.clipboard.writeText(generarAvisoRenovacion(s, dias));
-                          notificar("Aviso de renovación copiado");
-                        }}
-                        className="px-3 py-1.5 bg-raised text-accent border border-accent/40 rounded-xl text-xs font-bold flex items-center gap-1 cursor-pointer"
-                      >
-                        <Copy className="w-3.5 h-3.5" /> Copiar Aviso
-                      </button>
-
-                      <button
-                        onClick={() =>
-                          enviarWhatsappDirecto(
-                            s.telefono_cliente_final || s.telefono_cliente,
-                            generarAvisoRenovacion(s, dias)
-                          )
-                        }
-                        className="px-3 py-1.5 bg-accent text-black rounded-xl text-xs font-bold flex items-center gap-1 cursor-pointer"
-                      >
-                        <Send className="w-3.5 h-3.5" /> 📲 Enviar a WhatsApp
-                      </button>
-                    </div>
-                  </div>
-
-                  <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-edge-soft">
-                    <button
-                      onClick={() => marcarComoAvisado(s, !s.avisado_renovacion)}
-                      className={`px-3 py-1.5 rounded-xl text-xs font-bold flex items-center gap-1 cursor-pointer ${
-                        s.avisado_renovacion
-                          ? "bg-orange-950 text-orange-300 border border-orange-500"
-                          : "bg-emerald-500 text-black"
-                      }`}
-                    >
-                      <Check className="w-3.5 h-3.5" />{" "}
-                      {s.avisado_renovacion ? "Pasar a No Avisado" : "Marcar como Ya Avisado"}
-                    </button>
-
-                    <button
-                      onClick={() => abrirModalRenovar(s)}
-                      className="px-3 py-1.5 bg-accent text-black rounded-xl text-xs font-semibold flex items-center gap-1 cursor-pointer"
-                    >
-                      <RefreshCw className="w-3.5 h-3.5" /> Renovar (Sube de 1ro al Directorio)
-                    </button>
-
-                    {confirmandoNoRenuevaId === s.id ? (
-                      <div className="ml-auto flex gap-1.5">
-                        <button onClick={() => ejecutarNoVaARenovar(s)} className="px-2.5 py-1 bg-red-600 text-white rounded-lg text-xs font-bold cursor-pointer">Sí, liberar</button>
-                        <button onClick={() => setConfirmandoNoRenuevaId(null)} className="px-2.5 py-1 bg-gray-800 text-xs rounded-lg cursor-pointer">No</button>
-                      </div>
-                    ) : (
-                      <button
-                        onClick={() => setConfirmandoNoRenuevaId(s.id)}
-                        className="ml-auto px-3 py-1.5 bg-red-950/70 text-red-300 border border-red-800/50 rounded-xl text-xs font-bold flex items-center gap-1 cursor-pointer"
-                      >
-                        <XCircle className="w-3.5 h-3.5" /> No va a renovar
-                      </button>
                     )}
                   </div>
+                  <div className="flex flex-wrap gap-2">
+                    <button type="button" onClick={async () => {
+                      try {
+                        await navigator.clipboard.writeText(generarAvisoRenovacion(s, dias));
+                        notificar("Aviso de renovación copiado");
+                      } catch {
+                        notificar("No se pudo copiar el aviso de renovación.", "error");
+                      }
+                    }} className="flex items-center gap-1 rounded-xl border border-edge bg-raised px-3 py-1.5 text-xs font-semibold text-gray-200 cursor-pointer">
+                      <Copy className="w-3.5 h-3.5" /> Copiar aviso
+                    </button>
+                    <button type="button" onClick={() => enviarWhatsappDirecto(telefono, generarAvisoRenovacion(s, dias))}
+                      className="flex items-center gap-1 rounded-xl bg-accent px-3 py-1.5 text-xs font-bold text-black cursor-pointer">
+                      <Send className="w-3.5 h-3.5" /> WhatsApp
+                    </button>
+                  </div>
                 </div>
-              );
-            })
-          )}
-        </div>
-      )}
+
+                <div className="flex flex-wrap items-center gap-2 border-t border-edge-soft pt-2">
+                  <button type="button" onClick={() => marcarComoAvisado(s, !s.avisado_renovacion)}
+                    className="flex items-center gap-1 rounded-xl border border-edge px-3 py-1.5 text-xs font-semibold text-gray-200 hover:bg-raised cursor-pointer">
+                    <Check className="w-3.5 h-3.5" /> {s.avisado_renovacion ? "Desmarcar aviso" : "Marcar avisado"}
+                  </button>
+                  <button type="button" onClick={() => abrirModalRenovar(s)}
+                    className="flex items-center gap-1 rounded-xl border border-accent/40 bg-raised px-3 py-1.5 text-xs font-semibold text-accent cursor-pointer">
+                    <RefreshCw className="w-3.5 h-3.5" /> Renovar
+                  </button>
+                  {confirmandoNoRenuevaId === s.id ? (
+                    <div className="ml-auto flex gap-1.5">
+                      <button type="button" onClick={() => ejecutarNoVaARenovar(s)} className="rounded-lg bg-red-600 px-2.5 py-1 text-xs font-bold text-white cursor-pointer">Sí, liberar</button>
+                      <button type="button" onClick={() => setConfirmandoNoRenuevaId(null)} className="rounded-lg bg-gray-800 px-2.5 py-1 text-xs cursor-pointer">Cancelar</button>
+                    </div>
+                  ) : (
+                    <button type="button" onClick={() => setConfirmandoNoRenuevaId(s.id)}
+                      className="ml-auto flex items-center gap-1 rounded-xl border border-red-900/60 px-3 py-1.5 text-xs font-semibold text-red-300 hover:bg-red-950/70 cursor-pointer">
+                      <XCircle className="w-3.5 h-3.5" /> No renueva
+                    </button>
+                  )}
+                </div>
+              </article>
+            );
+          })}
+        </section>
+      ))}
 
       {subRenovar && (
         <div className="fixed inset-0 bg-black/85 flex items-center justify-center p-4 z-50 overflow-y-auto">

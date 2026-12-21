@@ -27,23 +27,9 @@ function esPlataformaChatGPT(nombrePlataforma = "") {
   return p.includes("chat") || p.includes("gpt");
 }
 
-function plataformaUsaPin(nombrePlataforma = "") {
+function mostrarPinEnMensaje(nombrePlataforma = "") {
   const p = String(nombrePlataforma || "").toLowerCase();
-  if (
-    esPlataformaChatGPT(p) ||
-    p.includes("crunchy") ||
-    p.includes("flujo") ||
-    p.includes("iptv") ||
-    p.includes("capcut") ||
-    p.includes("canva") ||
-    p.includes("claude") ||
-    p.includes("gemini") ||
-    p.includes("youtube") ||
-    p.includes("spotify")
-  ) {
-    return false;
-  }
-  return true;
+  return p.includes("netflix") || p.includes("disney");
 }
 
 function construirBloqueReglasGarantia(listaItems) {
@@ -158,7 +144,7 @@ function armarDetalleCuentaTexto(item, esCombo, idx, paraRevendedor = false) {
       : "";
 
   const mostrarPin =
-    (platLower.includes("netflix") || platLower.includes("disney")) &&
+    mostrarPinEnMensaje(item.plataforma) &&
     item.pinFinal &&
     item.tipoCuenta === "1 Dispositivo" &&
     !esInv;
@@ -237,31 +223,6 @@ export function generarMensajeEntrega(
   return { completo, resumido: completo, telefono: tel, cliente: nombre };
 }
 
-export function generarMensajeLoteRenovacionRevendedor(nombreRevendedor, listaSubs) {
-  const items = listaSubs
-    .map((s, idx) => {
-      const cliNombre = s.nombre_cliente_final || "Cliente sin anotar";
-      const cliTel = s.telefono_cliente_final || s.telefono_cliente || "S/N";
-      const dias = Number(s.dias_totales || Number(s.meses_contratados || 1) * 30);
-      const montoCliente =
-        Number(s.precio_venta_revendedor) > 0
-          ? `Bs ${Number(s.precio_venta_revendedor).toFixed(2)} (Tu costo: Bs ${s.precio_venta})`
-          : `Costo revendedor: Bs ${s.precio_venta}`;
-      const esChat = esPlataformaChatGPT(s.plataforma);
-      const perfil =
-        !esChat &&
-        s.nombre_perfil &&
-        !["1 Dispositivo", "Cuenta / Invitación"].includes(s.nombre_perfil)
-          ? ` | 👤 ${s.nombre_perfil}`
-          : "";
-
-      return `*${idx + 1}. ${s.plataforma}*${perfil}\n👤 *Cliente:* ${cliNombre} | 📞 *Tel:* ${cliTel}\n📧 *Cuenta:* ${s.correo_cuenta}\n⏳ *Plan:* ${dias} días | 💰 *Último pago:* ${montoCliente}\n📅 *Corte:* ${formatearFechaDMA(s.fecha_corte)}`;
-    })
-    .join("\n\n──────────────────\n\n");
-
-  return `📋 *LISTA DE RENOVACIONES PENDIENTES (${listaSubs.length} CUENTAS)*\n🤝 *Revendedor:* ${nombreRevendedor}\n\n${items}\n\n_Confírmame cuáles de tus clientes van a renovar para mantenerles el cupo activo._`;
-}
-
 export function generarMensajeCambioCredencial(
   tipoCambio,
   plataforma,
@@ -275,7 +236,8 @@ export function generarMensajeCambioCredencial(
   const esChat = esPlataformaChatGPT(plataforma);
   const lineaPass = password ? `\n🔑 *Contraseña:* ${password}` : "";
   const lineaPerfil = !esChat && perfil ? `\n👤 *Perfil:* ${perfil}` : "";
-  const mostrarPin = plataformaUsaPin(plataforma) && pin;
+  const mostrarPin = pin && !esChat &&
+    !/crunchy|flujo|iptv|capcut|canva|claude|gemini|youtube|spotify/i.test(plataforma || "");
   const lineaPin = mostrarPin ? ` | 📌 *PIN:* ${pin}` : "";
   const lineaSoporte = construirLineaSoporte(telefonoRevendedor, telefonoAdmin);
 
@@ -298,7 +260,8 @@ export function generarMensajeRenovado(s, cambioDeCuenta = false) {
     !esChat &&
     s.nombre_perfil &&
     !["1 Dispositivo", "Por Invitación", "Cuenta / Invitación", "Cuenta Completa"].includes(s.nombre_perfil);
-  const pin = plataformaUsaPin(s.plataforma) && s.pin_perfil && !esInv ? s.pin_perfil : "";
+  const pin = mostrarPinEnMensaje(s.plataforma) && s.pin_perfil && !esInv && s.tipo_cuenta !== "Cuenta Completa"
+    ? s.pin_perfil : "";
   if (perfilValido) lineas.push(`👤 *Perfil:* ${s.nombre_perfil}${pin ? ` | 📌 *PIN:* ${pin}` : ""}`);
   else if (pin) lineas.push(`📌 *PIN:* ${pin}`);
   lineas.push(`📅 *Vence:* ${formatearFechaDMA(s.fecha_corte)}`);
