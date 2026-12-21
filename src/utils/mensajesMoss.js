@@ -158,7 +158,7 @@ function armarDetalleCuentaTexto(item, esCombo, idx, paraRevendedor = false) {
       : "";
 
   const mostrarPin =
-    plataformaUsaPin(item.plataforma) &&
+    (platLower.includes("netflix") || platLower.includes("disney")) &&
     item.pinFinal &&
     item.tipoCuenta === "1 Dispositivo" &&
     !esInv;
