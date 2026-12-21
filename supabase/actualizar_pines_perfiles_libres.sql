@@ -9,7 +9,8 @@ with perfiles as (
     p.id,
     p.matriz_id,
     m.plataforma,
-    case when p.es_extra_final is true then 1 else p.numero_slot end as perfil_real,
+    case when p.es_extra_final is true and m.plataforma ~* 'netflix'
+      then 1 else p.numero_slot end as perfil_real,
     m.plataforma ~* '(\mprime\M|amazon)' as es_prime,
     p.ocupado is true or p.caido is true or exists (
       select 1
