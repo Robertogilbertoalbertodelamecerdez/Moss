@@ -78,6 +78,16 @@ const unirHistorial = (actuales, anteriores) => {
 
 const claseAccionMatriz = "inline-flex min-h-8 items-center gap-1.5 rounded-lg border border-edge bg-well px-2.5 py-1.5 text-xs font-semibold text-gray-200 hover:bg-raised cursor-pointer";
 
+const perfilesLibresMatriz = (matriz) => {
+  const estado = String(matriz.estado || "Activa").trim().toLowerCase();
+  if (matriz.en_papelera || !["activa", "disponible", ""].includes(estado)) return [];
+  return (matriz.perfiles_matriz || []).filter((perfil) => !perfil.ocupado && !perfil.caido);
+};
+
+const cuentasPendientesDeRevocar = (cuentas) => cuentas.filter((sub) =>
+  !sub.en_papelera && !sub.perfil_id && ["Por Revocar", "Vencida"].includes(sub.estado)
+);
+
 const recortarLinkVisual = (texto = "") => {
   const s = String(texto || "").trim();
   if (!s) return "";
@@ -135,6 +145,8 @@ export default function ModuloStock({
   const [guardandoEstadoPerfiles, setGuardandoEstadoPerfiles] = useState(false);
   const [modalNuevoProv, setModalNuevoProv] = useState(false);
   const [matrizEditar, setMatrizEditar] = useState(null);
+  const [guardandoMatrizEditar, setGuardandoMatrizEditar] = useState(false);
+  const guardandoMatrizEditarRef = useRef(false);
 
   const [modalCalendarioAbierto, setModalCalendarioAbierto] = useState(false);
 
@@ -318,8 +330,8 @@ export default function ModuloStock({
 
   const estadosLiberables = ["Activa", "Caida", "Vencida"];
   const clientesPorLiberar = (matriz, soloVencidos = false) => {
-    const perfiles = new Set((matriz.perfiles_matriz || []).map((perfil) => perfil.id));
-    return suscripciones.filter((sub) => perfiles.has(sub.perfil_id) && !sub.en_papelera &&
+    const cuentas = (matriz.perfiles_matriz || []).flatMap((perfil) => cuentasPorPerfil.get(perfil.id) || []);
+    return cuentas.filter((sub) => !sub.en_papelera &&
       estadosLiberables.includes(sub.estado) &&
       calcularDiasRestantes(sub.fecha_corte) <= (soloVencidos ? -1 : 1));
   };
@@ -361,6 +373,7 @@ export default function ModuloStock({
   );
 
   const cuentasPorMatriz = useMemo(() => agruparPor(suscripciones, "matriz_id"), [suscripciones]);
+  const cuentasPorPerfil = agruparPor(suscripciones, "perfil_id");
   const corteBanco = movimientosYolo.length >= limiteHistorialInicial ? movimientosYolo.at(-1)?.fecha : null;
   const corteCuentas = suscripciones.length >= limiteHistorialInicial ? suscripciones.at(-1)?.creado_en : null;
   const [historialAnteriorStock, setHistorialAnteriorStock] = useState(null);
@@ -1070,14 +1083,14 @@ export default function ModuloStock({
     notificar("Proveedor registrado y compartido");
   };
 
+  const cuposPorDefecto = (nombrePlat, respaldo = 5) => {
+    const found = plataformasList.find((p) => p.nombre === nombrePlat);
+    return nombrePlat.toLowerCase().includes("chatgpt") ? 15 : found?.perfilesDefault || respaldo;
+  };
+
   const handleSelectPlataforma = (nombrePlat) => {
     setPlataforma(nombrePlat);
-    const found = plataformasList.find((p) => p.nombre === nombrePlat);
-    if (nombrePlat.toLowerCase().includes("chatgpt")) {
-      setCapacidad(15);
-    } else if (found) {
-      setCapacidad(found.perfilesDefault || 5);
-    }
+    setCapacidad(cuposPorDefecto(nombrePlat, capacidad));
   };
 
   const procesarTextoMatriz = (texto) => {
@@ -1214,24 +1227,54 @@ export default function ModuloStock({
 
   const guardarEdicionMatriz = async (e) => {
     e.preventDefault();
-    const provObj = proveedores.find((p) => p.id === matrizEditar.proveedor_id);
-    await supabase
-      .from("matrices_stock")
-      .update({
-        plataforma: matrizEditar.plataforma,
-        correo: matrizEditar.correo,
-        notas: matrizEditar.notas || "",
-        costo_total: Number(matrizEditar.costo_total),
-        fecha_corte_matriz: matrizEditar.fecha_corte_matriz,
-        proveedor_id: provObj ? provObj.id : null,
-        nombre_proveedor: provObj ? provObj.nombre : null,
-        telefono_proveedor: provObj ? provObj.telefono : null
-      })
-      .eq("id", matrizEditar.id);
-
-    setMatrizEditar(null);
-    await recargarTodo();
-    notificar("Matriz, proveedor y notas actualizados");
+    if (guardandoMatrizEditarRef.current) return;
+    const cupos = Number(matrizEditar.cupos);
+    if (!Number.isSafeInteger(cupos) || cupos < 1) return notificar("Ingresa una cantidad válida de cupos.", "error");
+    const provObj = proveedores.find((p) => String(p.id) === String(matrizEditar.proveedor_id));
+    const plataformaNueva = matrizEditar.plataforma;
+    const cambios = {
+      correo: matrizEditar.correo,
+      notas: matrizEditar.notas || "",
+      costo_total: Number(matrizEditar.costo_total),
+      fecha_corte_matriz: matrizEditar.fecha_corte_matriz || null,
+      proveedor_id: provObj ? provObj.id : null,
+      nombre_proveedor: provObj ? provObj.nombre : null,
+      telefono_proveedor: provObj ? provObj.telefono : null
+    };
+    const cambioPlataforma = plataformaNueva !== matrizEditar.plataformaOriginal;
+    const ajustarPerfiles = cambioPlataforma || cupos !== Number(matrizEditar.capacidad_total) ||
+      cupos !== (matrizEditar.perfiles_matriz || []).length;
+    guardandoMatrizEditarRef.current = true;
+    setGuardandoMatrizEditar(true);
+    try {
+      const config = plataformasList.find((p) => p.nombre === plataformaNueva);
+      const { data, error } = ajustarPerfiles
+        ? await supabase.rpc("moss_editar_matriz_stock", {
+          p_id: String(matrizEditar.id),
+          p_plataforma_original: matrizEditar.plataformaOriginal,
+          p_cambios: { ...cambios, plataforma: plataformaNueva },
+          p_cupos: cupos,
+          p_pide_pin: config?.pidePin !== false
+        })
+        : await supabase.from("matrices_stock").update(cambios).eq("id", matrizEditar.id).select("id").single();
+      if (error) {
+        const mensaje = error.code === "42501" || error.code === "PGRST301"
+          ? "Vuelve a iniciar sesión como administrador para ajustar los perfiles."
+          : error.message;
+        return notificar(mensaje || "No se pudo guardar la matriz.", "error");
+      }
+      if (cambioPlataforma && filtroPlatStock === matrizEditar.plataformaOriginal) setFiltroPlatStock(plataformaNueva);
+      setMatrizEditar(null);
+      await recargarTodo();
+      notificar(ajustarPerfiles
+        ? data.capacidad > cupos
+          ? `Matriz actualizada con ${data.capacidad} cupos. Se conservaron los perfiles en uso o vinculados a ventas.`
+          : `Matriz actualizada con ${data.capacidad} cupos.`
+        : "Matriz, proveedor y notas actualizados.");
+    } finally {
+      guardandoMatrizEditarRef.current = false;
+      setGuardandoMatrizEditar(false);
+    }
   };
 
   const claveHistorial = (matriz) => `moss_claves_matriz_${adminKeyActual}_${matriz.id}`;
@@ -1499,18 +1542,14 @@ export default function ModuloStock({
   const cantidadEnPapelera = matricesDelPropietario.filter((m) => m.en_papelera).length;
 
   const textoBusquedaStock = busquedaStock.trim().toLowerCase();
-  const vencidasPorCorreo = textoBusquedaStock
-    ? matricesVencidasLista.filter((matriz) => String(matriz.correo || "").toLowerCase().includes(textoBusquedaStock))
-    : [];
   const matricesActivas =
     estadoVistaMatriz === "papelera"
       ? matricesDelPropietario.filter((m) => m.en_papelera)
       : estadoVistaMatriz === "historial_vencidas"
       ? matricesVencidasLista
-      : [
-          ...(estadoVistaMatriz === "por_vencer" ? matricesPorVencerLista : matricesNoVencidasLista),
-          ...vencidasPorCorreo
-        ];
+      : estadoVistaMatriz === "por_vencer"
+      ? matricesPorVencerLista
+      : sinPapelera;
 
   const resumenGlobalMatrices = (() => {
     let inversionTotal = 0;
@@ -1553,19 +1592,16 @@ export default function ModuloStock({
       return true;
     });
 
-    return [...lista].sort((a, b) => {
-      const dA = diasHastaFecha(a.fecha_corte_matriz, hoyISO);
-      const dB = diasHastaFecha(b.fecha_corte_matriz, hoyISO);
-      const pvA = dA >= 0 && dA <= 3 ? 1 : 0;
-      const pvB = dB >= 0 && dB <= 3 ? 1 : 0;
-      if (pvA !== pvB) return pvB - pvA;
-
-      const libA = (a.perfiles_matriz || []).filter((p) => !p.ocupado && !p.caido).length > 0 ? 1 : 0;
-      const libB = (b.perfiles_matriz || []).filter((p) => !p.ocupado && !p.caido).length > 0 ? 1 : 0;
-      if (libA !== libB) return libB - libA;
-
-      return dA - dB;
-    });
+    return lista.map((matriz) => {
+      const dias = calcularDiasRestantes(matriz.fecha_corte_matriz);
+      let prioridad = 3;
+      if (dias < 0) prioridad = 4;
+      else if (perfilesLibresMatriz(matriz).length) prioridad = 0;
+      else if (clientesPorLiberar(matriz).length || cuentasPendientesDeRevocar(cuentasPorMatriz.get(matriz.id) || []).length) prioridad = 1;
+      else if (dias <= 3) prioridad = 2;
+      return { matriz, dias, prioridad };
+    }).sort((a, b) => a.prioridad - b.prioridad || (a.prioridad === 4 ? b.dias - a.dias : a.dias - b.dias))
+      .map(({ matriz }) => matriz);
   })();
 
   const gruposPorCategoria = (() => {
@@ -1856,9 +1892,9 @@ export default function ModuloStock({
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               {listaCat.map((matriz) => {
                 const perfiles = [...(matriz.perfiles_matriz || [])].sort((a, b) => a.numero_slot - b.numero_slot);
-                const libres = perfiles.filter((p) => !p.ocupado && !p.caido).length;
                 const diasVida = calcularDiasRestantes(matriz.fecha_corte_matriz);
                 const matrizYaVencio = diasVida < 0;
+                const libres = matrizYaVencio ? 0 : perfilesLibresMatriz(matriz).length;
                 const porVencerMatriz = !matrizYaVencio && diasVida <= 3;
                 const bal = calcularBalanceMatriz(matriz);
                 const cuentas = cuentasPorMatriz.get(matriz.id) || [];
@@ -1867,10 +1903,7 @@ export default function ModuloStock({
                 const expandida = Boolean(matricesExpandidas[matriz.id]);
                 const esSpotInv = String(matriz.plataforma || "").toLowerCase().includes("spotify");
 
-                const pendientesPorRevocarEstaMatriz = cuentas.filter((sub) =>
-                  !sub.en_papelera && !sub.perfil_id &&
-                  ["Por Revocar", "Vencida"].includes(sub.estado)
-                );
+                const pendientesPorRevocarEstaMatriz = cuentasPendientesDeRevocar(cuentas);
                 const porLiberar01d = clientesPorLiberar(matriz).length;
 
                 const habilitadaRev =
@@ -2922,7 +2955,11 @@ export default function ModuloStock({
               onClick={() => {
                 const target = matrizMenuModal;
                 setMatrizMenuModal(null);
-                setMatrizEditar(target);
+                setMatrizEditar({
+                  ...target,
+                  plataformaOriginal: target.plataforma,
+                  cupos: Number(target.capacidad_total) || target.perfiles_matriz?.length || 1
+                });
               }}
               className="w-full px-3.5 py-2.5 rounded-xl bg-well hover:bg-raised text-left font-bold text-gray-200 flex items-center gap-2 cursor-pointer"
             >
@@ -3781,77 +3818,108 @@ export default function ModuloStock({
 
       {matrizEditar && (
         <div className="fixed inset-0 bg-black/85 flex items-center justify-center p-4 z-50 overflow-y-auto">
-          <form onSubmit={guardarEdicionMatriz} className="bg-panel border border-edge rounded-2xl shadow-2xl shadow-black/50 p-6 max-w-md w-full space-y-3">
+          <form onSubmit={guardarEdicionMatriz} role="dialog" aria-modal="true" aria-labelledby="titulo-editar-matriz"
+            className="bg-panel border border-edge rounded-2xl shadow-2xl shadow-black/50 p-6 max-w-md w-full space-y-3 max-h-[90dvh] overflow-y-auto">
             <div className="flex justify-between items-center">
-              <h3 className="font-bold text-accent">Editar Matriz, Proveedor y Notas</h3>
-              <button type="button" onClick={() => setMatrizEditar(null)} className="text-gray-400">
+              <h3 id="titulo-editar-matriz" className="font-bold text-accent">Editar matriz</h3>
+              <button type="button" disabled={guardandoMatrizEditar} aria-label="Cerrar edición" onClick={() => setMatrizEditar(null)} className="text-gray-400">
                 <X className="w-5 h-5" />
               </button>
             </div>
 
-            <div>
-              <label className="text-xs text-accent font-bold">🚚 Proveedor de la Matriz</label>
-              <select
-                value={matrizEditar.proveedor_id || ""}
-                onChange={(e) => setMatrizEditar({ ...matrizEditar, proveedor_id: e.target.value })}
-                className="w-full mt-1 bg-well border border-edge focus:border-accent/60 outline-none rounded-xl p-2 text-xs text-white font-bold"
-              >
-                <option value="">-- Seleccionar / Cambiar Proveedor --</option>
-                {proveedores.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.nombre} — 📞 {p.telefono}
-                  </option>
-                ))}
-              </select>
-            </div>
+            <fieldset disabled={guardandoMatrizEditar} className="space-y-3">
+              <div className="grid grid-cols-2 gap-2">
+                <label className="text-xs text-gray-400">Plataforma
+                  <select required value={matrizEditar.plataforma} onChange={(e) => {
+                    const plataformaNueva = e.target.value;
+                    setMatrizEditar({
+                      ...matrizEditar,
+                      plataforma: plataformaNueva,
+                      cupos: plataformaNueva === matrizEditar.plataformaOriginal
+                        ? Number(matrizEditar.capacidad_total) || matrizEditar.perfiles_matriz?.length || 1
+                        : cuposPorDefecto(plataformaNueva, matrizEditar.cupos)
+                    });
+                  }} className="w-full mt-1 bg-well border border-edge rounded-xl p-2 text-xs text-white">
+                    {!plataformasList.some((p) => p.nombre === matrizEditar.plataformaOriginal) && (
+                      <option value={matrizEditar.plataformaOriginal}>{matrizEditar.plataformaOriginal}</option>
+                    )}
+                    {plataformasList.map((p) => <option key={p.nombre} value={p.nombre}>{p.nombre}</option>)}
+                  </select>
+                </label>
+                <label className="text-xs text-gray-400">Cupos de la matriz
+                  <input required type="number" min="1" step="1" value={matrizEditar.cupos}
+                    onChange={(e) => setMatrizEditar({ ...matrizEditar, cupos: e.target.value })}
+                    className="w-full mt-1 bg-well border border-edge rounded-xl p-2 text-xs text-white" />
+                </label>
+              </div>
+              {matrizEditar.plataforma !== matrizEditar.plataformaOriginal && (
+                <p className="text-xs text-gray-300">Al cambiar de plataforma se ajustan los perfiles libres. Las ventas y sus perfiles se conservan.</p>
+              )}
 
-            <div className="grid grid-cols-2 gap-2">
               <div>
-                <label className="text-xs text-gray-400">Correo</label>
-                <input
-                  type="text"
-                  value={matrizEditar.correo}
-                  onChange={(e) => setMatrizEditar({ ...matrizEditar, correo: e.target.value })}
-                  className="w-full mt-1 bg-well border border-edge rounded-xl p-2 text-xs text-white"
+                <label className="text-xs text-accent font-bold">🚚 Proveedor de la Matriz</label>
+                <select
+                  value={matrizEditar.proveedor_id || ""}
+                  onChange={(e) => setMatrizEditar({ ...matrizEditar, proveedor_id: e.target.value })}
+                  className="w-full mt-1 bg-well border border-edge focus:border-accent/60 outline-none rounded-xl p-2 text-xs text-white font-bold"
+                >
+                  <option value="">-- Seleccionar / Cambiar Proveedor --</option>
+                  {proveedores.map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.nombre} — 📞 {p.telefono}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="grid grid-cols-2 gap-2">
+                <div>
+                  <label className="text-xs text-gray-400">Correo</label>
+                  <input
+                    type="text"
+                    value={matrizEditar.correo}
+                    onChange={(e) => setMatrizEditar({ ...matrizEditar, correo: e.target.value })}
+                    className="w-full mt-1 bg-well border border-edge rounded-xl p-2 text-xs text-white"
+                  />
+                </div>
+                <div>
+                  <label className="text-xs text-gray-400">Costo Total (Bs)</label>
+                  <input
+                    type="number"
+                    step="0.01"
+                    value={matrizEditar.costo_total}
+                    onChange={(e) => setMatrizEditar({ ...matrizEditar, costo_total: e.target.value })}
+                    className="w-full mt-1 bg-well border border-edge rounded-xl p-2 text-xs text-white"
+                  />
+                </div>
+                <div>
+                  <label className="text-xs text-gray-400">Fecha Corte</label>
+                  <input
+                    type="date"
+                    value={matrizEditar.fecha_corte_matriz}
+                    onChange={(e) => setMatrizEditar({ ...matrizEditar, fecha_corte_matriz: e.target.value })}
+                    className="w-full mt-1 bg-well border border-edge rounded-xl p-2 text-xs text-white"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="text-xs text-cyan-300 font-bold">📝 Notas / Código 2FA / Calle de la Matriz</label>
+                <textarea
+                  rows={3}
+                  value={matrizEditar.notas || ""}
+                  onChange={(e) => setMatrizEditar({ ...matrizEditar, notas: e.target.value })}
+                  className="w-full mt-1 bg-well border border-cyan-500/60 rounded-xl p-2 text-xs text-white font-mono"
                 />
               </div>
-              <div>
-                <label className="text-xs text-gray-400">Costo Total (Bs)</label>
-                <input
-                  type="number"
-                  step="0.01"
-                  value={matrizEditar.costo_total}
-                  onChange={(e) => setMatrizEditar({ ...matrizEditar, costo_total: e.target.value })}
-                  className="w-full mt-1 bg-well border border-edge rounded-xl p-2 text-xs text-white"
-                />
-              </div>
-              <div>
-                <label className="text-xs text-gray-400">Fecha Corte</label>
-                <input
-                  type="date"
-                  value={matrizEditar.fecha_corte_matriz}
-                  onChange={(e) => setMatrizEditar({ ...matrizEditar, fecha_corte_matriz: e.target.value })}
-                  className="w-full mt-1 bg-well border border-edge rounded-xl p-2 text-xs text-white"
-                />
-              </div>
-            </div>
 
-            <div>
-              <label className="text-xs text-cyan-300 font-bold">📝 Notas / Código 2FA / Calle de la Matriz</label>
-              <textarea
-                rows={3}
-                value={matrizEditar.notas || ""}
-                onChange={(e) => setMatrizEditar({ ...matrizEditar, notas: e.target.value })}
-                className="w-full mt-1 bg-well border border-cyan-500/60 rounded-xl p-2 text-xs text-white font-mono"
-              />
-            </div>
-
+            </fieldset>
             <div className="flex gap-2 pt-2">
-              <button type="button" onClick={() => setMatrizEditar(null)} className="flex-1 py-2.5 bg-gray-800 rounded-xl text-xs font-bold">
+              <button type="button" disabled={guardandoMatrizEditar} onClick={() => setMatrizEditar(null)} className="flex-1 py-2.5 bg-gray-800 rounded-xl text-xs font-bold">
                 Cancelar
               </button>
-              <button type="submit" className="flex-1 py-2.5 bg-accent text-black rounded-xl text-xs font-semibold cursor-pointer">
-                Guardar Cambios
+              <button type="submit" disabled={guardandoMatrizEditar} className="flex-1 py-2.5 bg-accent text-black rounded-xl text-xs font-semibold cursor-pointer disabled:opacity-60">
+                {guardandoMatrizEditar ? "Guardando..." : "Guardar cambios"}
               </button>
             </div>
           </form>
