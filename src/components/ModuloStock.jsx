@@ -336,7 +336,8 @@ export default function ModuloStock({
       calcularDiasRestantes(sub.fecha_corte) <= (soloVencidos ? -1 : 1));
   };
 
-  const liberarClientesMatriz = async (matriz, soloVencidos = false) => {
+  // Saca a los clientes de sus perfiles y deja libres los cupos que nadie más usa
+  const soltarClientesMatriz = async (matriz, { soloVencidos, estado, cambiosPerfil }) => {
     const porPerfil = new Map();
     for (const sub of clientesPorLiberar(matriz, soloVencidos)) {
       const ids = porPerfil.get(sub.perfil_id) || [];
@@ -350,7 +351,7 @@ export default function ModuloStock({
     let huboError = false;
     for (const [perfilId, ids] of porPerfil) {
       const { data, error } = await supabase.from("suscripciones")
-        .update({ estado: "Por Revocar", perfil_id: null })
+        .update({ estado, perfil_id: null })
         .in("id", ids).lte("fecha_corte", corte).eq("perfil_id", perfilId)
         .in("estado", estadosLiberables).not("en_papelera", "is", true).select("id");
       if (error) {
@@ -359,10 +360,31 @@ export default function ModuloStock({
       }
       if (data?.length) {
         clientes += data.length;
-        if (await liberarPerfil(perfilId, data.map((sub) => sub.id), { caido: false })) cupos += 1;
+        if (await liberarPerfil(perfilId, data.map((sub) => sub.id), cambiosPerfil)) cupos += 1;
       }
     }
+    return { clientes, cupos, huboError };
+  };
 
+  // Con la clave cambiada, los vencidos y los que estaban por revocar ya no tienen acceso
+  const revocarPorCambioDeClave = async (matriz) => {
+    const vencidos = await soltarClientesMatriz(matriz, { soloVencidos: true, estado: "Revocada", cambiosPerfil: {} });
+    const { data, error } = await supabase.from("suscripciones")
+      .update({ estado: "Revocada" }).eq("matriz_id", matriz.id)
+      .in("estado", ["Por Revocar", "Vencida"]).is("perfil_id", null).not("en_papelera", "is", true).select("id");
+    return {
+      revocados: vencidos.clientes + (data?.length || 0),
+      cupos: vencidos.cupos,
+      fallo: vencidos.huboError || Boolean(error)
+    };
+  };
+
+  const liberarClientesMatriz = async (matriz, soloVencidos = false) => {
+    const { clientes, cupos, huboError } = await soltarClientesMatriz(matriz, {
+      soloVencidos,
+      estado: "Por Revocar",
+      cambiosPerfil: { caido: false }
+    });
     await recargarTodo();
     const mensaje = clientes ? `Clientes por revocar: ${clientes}. Cupos liberados: ${cupos}.` : "No hay clientes para liberar.";
     notificar(huboError ? mensaje + " Algunos cambios fallaron." : mensaje, huboError ? "error" : "exito");
@@ -1046,22 +1068,28 @@ export default function ModuloStock({
       .eq("perfil_id", perfilModal.perfil.id)
       .eq("estado", "Activa");
 
+    let salida = null;
     if (passMatrizEnPerfilEdit.trim() !== (perfilModal.matriz.password || "")) {
-      await supabase
+      const { error } = await supabase
         .from("matrices_stock")
         .update({ password: passMatrizEnPerfilEdit.trim() })
         .eq("id", perfilModal.matriz.id);
+      if (error) return notificar("No se pudo guardar la contraseña de la matriz.", "error");
+      if (passMatrizEnPerfilEdit.trim()) salida = await revocarPorCambioDeClave(perfilModal.matriz);
 
       await supabase
         .from("suscripciones")
         .update({ password_cuenta: passMatrizEnPerfilEdit.trim() })
         .eq("matriz_id", perfilModal.matriz.id)
         .eq("estado", "Activa");
-
     }
 
+    if (salida?.revocados) setPerfilModal(null);
     await recargarTodo();
-    notificar("Datos guardados");
+    if (salida?.fallo) return notificar("Datos guardados, pero algunos perfiles no se liberaron. Revísalos en Stock.", "error");
+    notificar(salida?.revocados
+      ? `Datos guardados. Accesos revocados: ${salida.revocados}. Cupos liberados ahora: ${salida.cupos}.`
+      : "Datos guardados");
   };
 
   const guardarNuevoProveedor = async (e) => {
@@ -1296,6 +1324,12 @@ export default function ModuloStock({
     }
   };
 
+  const porRevocarAlCambiarClave = matrizCambioPass
+    ? cuentasPendientesDeRevocar(cuentasPorMatriz.get(matrizCambioPass.id) || []).length
+    : 0;
+  const vencidosAlCambiarClave = matrizCambioPass ? clientesPorLiberar(matrizCambioPass, true).length : 0;
+  const salenAlCambiarClave = porRevocarAlCambiarClave + vencidosAlCambiarClave;
+
   const guardarNuevaPassMatriz = async (e) => {
     e.preventDefault();
     const matriz = matrizCambioPass;
@@ -1315,23 +1349,24 @@ export default function ModuloStock({
         if (error) return notificar("No se pudo guardar la contraseña. Revisa si la matriz cambió.", "error");
         setClavesAnteriores(historial);
         setMatrizCambioPass({ ...matriz, password: clave, cambioPendiente: true });
-      } else if (!matriz.cambioPendiente) {
-        return notificar("Ingresa una contraseña distinta a la actual.", "error");
+      } else if (!matriz.cambioPendiente && salenAlCambiarClave === 0) {
+        return notificar("Esa ya es la contraseña guardada y no hay perfiles por revocar.", "error");
       }
+
+      // Va antes de repartir la clave nueva, para que los vencidos no la reciban
+      const salida = await revocarPorCambioDeClave(matriz);
+      if (salida.fallo) return notificar("La contraseña quedó guardada. Pulsa Guardar otra vez para terminar de liberar los perfiles.", "error");
 
       const { error: errorPerfiles } = await supabase.from("suscripciones")
         .update({ password_cuenta: clave }).eq("matriz_id", matriz.id)
         .in("estado", ["Activa", "Caida"]).not("en_papelera", "is", true);
       if (errorPerfiles) return notificar("La contraseña quedó guardada. Pulsa Guardar otra vez para sincronizar los perfiles.", "error");
 
-      const { error: errorHistorial } = await supabase.from("suscripciones")
-        .update({ estado: "Revocada" }).eq("matriz_id", matriz.id)
-        .in("estado", ["Por Revocar", "Vencida"]).is("perfil_id", null).not("en_papelera", "is", true);
-      if (errorHistorial) return notificar("La contraseña quedó guardada. Pulsa Guardar otra vez para completar el historial.", "error");
-
       setMatrizCambioPass(null);
       await recargarTodo();
-      notificar("Contraseña guardada. Los perfiles liberados pasaron al historial.");
+      notificar(salida.revocados
+        ? `Contraseña guardada. Accesos revocados: ${salida.revocados}. Cupos liberados ahora: ${salida.cupos}.`
+        : "Contraseña guardada.");
     } catch {
       notificar("No se pudo completar el cambio de contraseña. Revisa la matriz antes de reintentar.", "error");
     } finally {
@@ -3077,6 +3112,12 @@ export default function ModuloStock({
                 onChange={(e) => setNuevaPass(e.target.value)}
                 className="block w-full rounded-xl p-2 bg-well border border-edge" />
             </label>
+            {salenAlCambiarClave > 0 && (
+              <p className="text-xs text-gray-300">
+                Al guardar salen {porRevocarAlCambiarClave} por revocar y {vencidosAlCambiarClave} con plan vencido.
+                Si ya cambiaste la contraseña antes, escribe la misma.
+              </p>
+            )}
             <details className="text-xs max-h-48 overflow-y-auto">
               <summary className="cursor-pointer">Historial de contraseñas en este navegador</summary>
               {clavesAnteriores.length === 0 && <p className="mt-2 text-gray-400">Todavía no hay contraseñas anteriores.</p>}
