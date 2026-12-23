@@ -61,7 +61,6 @@ export default function GraficaGanancia({ puntos, activo, onActivo, prevision30 
   const prevista = curva(xy.slice(reales.length - 1));
   const iSel = puntos.indexOf(elegido);
   const cada = Math.ceil(44 / sep);
-  const sumaFutura = futuros.reduce((a, p) => a + p[dato], 0);
 
   const mover = (e) => {
     const r = e.currentTarget.getBoundingClientRect();
@@ -118,8 +117,8 @@ export default function GraficaGanancia({ puntos, activo, onActivo, prevision30 
       </div>
       <div className="grafica-pie">
         <span><i /> Real</span>
-        {futuros.length > 0 && <span><i className="p" /> Previsión: próximos {futuros.length} días <b>{bs(sumaFutura)}</b></span>}
-        {prevision30 > 0 && <span>En 30 días a este ritmo: <b>{bs(prevision30)}</b> de ganancia</span>}
+        {futuros.length > 0 && <span><i className="p" /> Previsión para un día con ventas</span>}
+        {prevision30 > 0 && <span>En 30 días, según tus últimos 30: <b>{bs(prevision30)}</b> de ganancia</span>}
       </div>
     </div>
   );

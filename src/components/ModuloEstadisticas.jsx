@@ -25,13 +25,14 @@ import {
   Trash2
 } from "lucide-react";
 import GraficaGanancia from "@/components/GraficaGanancia";
+import { calcularPrevision30Dias } from "@/utils/prevision";
 
 function armarSerieConPrediccion(mapaPorFecha) {
   const reales = Object.values(mapaPorFecha)
     .sort((a, b) => a.fecha.localeCompare(b.fecha))
     .slice(-12);
 
-  if (reales.length === 0) return { serie: [], prevision30d: 0 };
+  if (reales.length === 0) return { serie: [] };
 
   const n = reales.length;
   const promGan = reales.reduce((a, b) => a + b.ganancia, 0) / n;
@@ -60,8 +61,7 @@ function armarSerieConPrediccion(mapaPorFecha) {
   });
 
   return {
-    serie: [...reales, ...proyecciones],
-    prevision30d: promGan * 30
+    serie: [...reales, ...proyecciones]
   };
 }
 
@@ -380,7 +380,7 @@ export default function ModuloEstadisticas({
     .filter((s) => !esCuentaDeSubAdminVinculadaAMateus(s))
     .reduce((acc, s) => acc + Number(s.costo_proveedor || 0), 0);
 
-  const { serie: serieBursatil, prevision30d: previsionMensualProfit } = useMemo(() => {
+  const { serie: serieBursatil } = useMemo(() => {
     const mapa = {};
     ventasFiltradas.forEach((s) => {
       const f = extraerFechaLocalISO(s.fecha_venta);
@@ -391,6 +391,18 @@ export default function ModuloEstadisticas({
     });
     return armarSerieConPrediccion(mapa);
   }, [ventasFiltradas, matrices]);
+
+  // La previsión mira siempre los últimos 30 días, no el periodo elegido arriba
+  const previsionMensualProfit = calcularPrevision30Dias(
+    suscripcionesDelAdminVista
+      .filter(
+        (s) =>
+          !s.en_papelera &&
+          (filtroTipoComprador === "todos" || (s.tipo_comprador || "cliente") === filtroTipoComprador)
+      )
+      .map((s) => ({ fecha: extraerFechaLocalISO(s.fecha_venta), ganancia: calcularGananciaAdminDeVenta(s) })),
+    hoyISO
+  );
 
   // Estadísticas y Gráfica de Revendedores (Permite ver Todos o elegir un Revendedor específico)
   const {
@@ -404,6 +416,7 @@ export default function ModuloEstadisticas({
     let sumaProfitParaMi = 0;
     let sumaGananciaDeEllos = 0;
     let conteoVentas = 0;
+    const filasPrevision = [];
 
     const revObjSeleccionado =
       revendedorSeleccionadoStatsId !== "todos"
@@ -413,7 +426,6 @@ export default function ModuloEstadisticas({
     suscripcionesDelAdminVista
       .filter((s) => {
         if (s.en_papelera || s.tipo_comprador !== "revendedor") return false;
-        if (!cumplePeriodoGraficaRev(s.fecha_venta)) return false;
         if (revObjSeleccionado) {
           const coincide =
             s.revendedor_id === revObjSeleccionado.id ||
@@ -424,6 +436,11 @@ export default function ModuloEstadisticas({
       })
       .forEach((s) => {
         const f = extraerFechaLocalISO(s.fecha_venta);
+        const profitMio = calcularGananciaAdminDeVenta(s);
+        const gananciaEl = calcularGananciaPropiaDelRevendedor(s);
+        const gananciaElegida = modoMetricaRevendedores === "para_mi" ? profitMio : gananciaEl;
+        filasPrevision.push({ fecha: f, ganancia: gananciaElegida });
+        if (!cumplePeriodoGraficaRev(s.fecha_venta)) return;
         if (!mapa[f]) {
           mapa[f] = {
             fecha: f,
@@ -435,8 +452,6 @@ export default function ModuloEstadisticas({
             esPrediccion: false
           };
         }
-        const profitMio = calcularGananciaAdminDeVenta(s);
-        const gananciaEl = calcularGananciaPropiaDelRevendedor(s);
         sumaProfitParaMi += profitMio;
         sumaGananciaDeEllos += gananciaEl;
         conteoVentas += 1;
@@ -444,12 +459,13 @@ export default function ModuloEstadisticas({
         mapa[f].gananciaParaAdmin += profitMio;
         mapa[f].gananciaDeEllos += gananciaEl;
         mapa[f].ingreso += Number(s.precio_venta || 0);
-        mapa[f].ganancia += modoMetricaRevendedores === "para_mi" ? profitMio : gananciaEl;
+        mapa[f].ganancia += gananciaElegida;
       });
 
     const res = armarSerieConPrediccion(mapa);
     return {
       ...res,
+      prevision30d: calcularPrevision30Dias(filasPrevision, hoyISO),
       totalProfitParaMiRev: sumaProfitParaMi,
       totalGananciaDeEllosRev: sumaGananciaDeEllos,
       totalVentasRevFiltro: conteoVentas

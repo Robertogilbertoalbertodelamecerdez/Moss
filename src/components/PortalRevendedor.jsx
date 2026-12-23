@@ -42,6 +42,7 @@ import {
 } from "lucide-react";
 import LogoPlataforma from "@/components/LogoPlataforma";
 import GraficaGanancia from "@/components/GraficaGanancia";
+import { calcularPrevision30Dias } from "@/utils/prevision";
 
 const normalizarPlat = (txt = "") =>
   String(txt || "")
@@ -330,7 +331,7 @@ export default function PortalRevendedor({
       ? "ESTE MES"
       : "HISTÓRICO";
 
-  const { serieRevBursatil, previsionMensualRev } = useMemo(() => {
+  const serieRevBursatil = useMemo(() => {
     const mapa = {};
     misVentasEstadisticas.forEach((s) => {
       const f = extraerFechaLocalISO(s.fecha_venta);
@@ -346,7 +347,7 @@ export default function PortalRevendedor({
       .sort((a, b) => a.fecha.localeCompare(b.fecha))
       .slice(-12);
 
-    if (reales.length === 0) return { serieRevBursatil: [], previsionMensualRev: 0 };
+    if (reales.length === 0) return [];
 
     const n = reales.length;
     const promGan = reales.reduce((a, b) => a + b.ganancia, 0) / n;
@@ -372,11 +373,20 @@ export default function PortalRevendedor({
       };
     });
 
-    return {
-      serieRevBursatil: [...reales, ...proyecciones],
-      previsionMensualRev: promGan * 30
-    };
+    return [...reales, ...proyecciones];
   }, [misVentasEstadisticas]);
+
+  // Igual que la gráfica, solo suma ganancia si se anotó cuánto se cobró al cliente
+  const previsionMensualRev = calcularPrevision30Dias(
+    misVentas.map((s) => {
+      const cobro = Number(s.precio_venta_revendedor || 0);
+      return {
+        fecha: extraerFechaLocalISO(s.fecha_venta),
+        ganancia: cobro > 0 ? cobro - Number(s.precio_venta || 0) : 0
+      };
+    }),
+    hoyISO
+  );
 
   const puntosGrafica = serieRevBursatil.map((d, idx) => ({ ...d, idx }));
 
