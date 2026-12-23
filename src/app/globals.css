@@ -3,24 +3,24 @@
 /* ==========================================================================
    MOSS · Sistema de diseño
    Todos los colores del panel salen de aquí. Para cambiar la paleta completa
-   basta con editar estos valores.
+   edita estos valores y los de estilo-moss.css (claro y oscuro).
    ========================================================================== */
 @theme {
-  --font-sans: var(--font-inter), ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-sans: var(--font-figtree), ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
 
   /* Superficies (de más profunda a más elevada) */
-  --color-ink: #000000;          /* fondo de la página: negro puro */
-  --color-well: #040704;         /* inputs, cajas internas */
-  --color-panel: #080d07;        /* tarjetas y paneles */
-  --color-raised: #0f180d;       /* hover, elementos elevados */
+  --color-ink: #e3f4f0;          /* fondo de la página */
+  --color-well: #f6fcfa;         /* inputs, cajas internas */
+  --color-panel: #f3fbf9;        /* tarjetas y paneles */
+  --color-raised: #e2f3ee;       /* hover, elementos elevados */
 
-  /* Bordes (verde oscuro) */
-  --color-edge: #1f3a1a;
-  --color-edge-soft: #142312;
+  /* Bordes (menta) */
+  --color-edge: #c3dcd6;
+  --color-edge-soft: #d3e7e2;
 
-  /* Acento de marca: verde fosforescente MOSS */
-  --color-accent: #66ff00;
-  --color-accent-strong: #52cc00;
+  /* Acento de marca: verde azulado MOSS */
+  --color-accent: #0b7568;
+  --color-accent-strong: #095f55;
 }
 
 /* Brillo neón controlado del verde MOSS */
@@ -37,8 +37,8 @@
 
 :root {
   --background: var(--color-ink);
-  --foreground: #f4f5f6;
-  color-scheme: dark;
+  --foreground: #0c3a35;
+  color-scheme: light;
 }
 
 * {

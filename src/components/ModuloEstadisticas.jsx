@@ -24,6 +24,7 @@ import {
   Bell,
   Trash2
 } from "lucide-react";
+import GraficaGanancia from "@/components/GraficaGanancia";
 
 function armarSerieConPrediccion(mapaPorFecha) {
   const reales = Object.values(mapaPorFecha)
@@ -462,38 +463,14 @@ export default function ModuloEstadisticas({
     revendedoresDelAdminVista
   ]);
 
-  const construirGeometriaSVG = (serie, activeIdx) => {
-    const svgWidth = 680;
-    const svgHeight = 200;
-    const padX = 32;
-    const padY = 24;
-    const maxVal = Math.max(...serie.map((d) => Math.max(d.ingreso, d.ganancia, 10)), 10);
-
-    const puntos = serie.map((d, i) => {
-      const total = Math.max(1, serie.length - 1);
-      const x = padX + (i / total) * (svgWidth - padX * 2);
-      const yGan = svgHeight - padY - (Math.max(0, d.ganancia) / maxVal) * (svgHeight - padY * 2);
-      return { ...d, idx: i, x, yGan };
-    });
-
+  const prepararGrafica = (serie, activeIdx) => {
+    const puntos = serie.map((d, idx) => ({ ...d, idx }));
     const reales = puntos.filter((p) => !p.esPrediccion);
-    const preds = puntos.filter((p, idx) => p.esPrediccion || idx === reales.length - 1);
-
-    const rutaReal = reales.map((p, i) => `${i === 0 ? "M" : "L"} ${p.x.toFixed(1)} ${p.yGan.toFixed(1)}`).join(" ");
-    const rutaArea =
-      reales.length > 0
-        ? `${rutaReal} L ${reales[reales.length - 1].x.toFixed(1)} ${svgHeight - padY} L ${reales[0].x.toFixed(1)} ${svgHeight - padY} Z`
-        : "";
-    const rutaPred = preds.map((p, i) => `${i === 0 ? "M" : "L"} ${p.x.toFixed(1)} ${p.yGan.toFixed(1)}`).join(" ");
-
-    const seleccionado =
-      activeIdx !== null && puntos[activeIdx] ? puntos[activeIdx] : reales[reales.length - 1] || null;
-
-    return { svgWidth, svgHeight, padX, padY, puntos, rutaReal, rutaArea, rutaPred, seleccionado };
+    return { puntos, seleccionado: puntos[activeIdx] ?? reales[reales.length - 1] ?? null };
   };
 
-  const geoAdmin = construirGeometriaSVG(serieBursatil, puntoActivoIdx);
-  const geoRev = construirGeometriaSVG(serieRevendedores, puntoActivoRevIdx);
+  const geoAdmin = prepararGrafica(serieBursatil, puntoActivoIdx);
+  const geoRev = prepararGrafica(serieRevendedores, puntoActivoRevIdx);
 
   const rankingPlataformas = useMemo(() => {
     const mapa = {};
@@ -659,7 +636,7 @@ export default function ModuloEstadisticas({
       </div>
 
       {/* 5 TARJETAS COMPLETAS */}
-      <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
+      <div className="v-tira grid grid-cols-2 sm:grid-cols-5">
         <div className="bg-panel border border-edge-soft rounded-2xl p-4">
           <p className="text-[11px] text-gray-400 font-bold uppercase">Cuentas Vendidas</p>
           <p className="text-2xl font-bold text-accent mt-1">{ventasFiltradas.length}</p>
@@ -715,44 +692,10 @@ export default function ModuloEstadisticas({
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
         <div className="lg:col-span-2 bg-panel border border-edge-soft rounded-2xl p-5 space-y-4">
           <h3 className="text-sm font-bold text-accent uppercase flex items-center gap-2">
-            <TrendingUp className="w-4 h-4" /> Curva Bursátil de Profit ({nombreAdminEnVista})
+            <TrendingUp className="w-4 h-4" /> Cómo vas
           </h3>
 
-          {geoAdmin.puntos.length > 0 && (
-            <div className="relative w-full overflow-x-auto">
-              <svg viewBox={`0 0 ${geoAdmin.svgWidth} ${geoAdmin.svgHeight}`} className="w-full h-52 select-none overflow-visible">
-                <defs>
-                  <linearGradient id="mossStockGrad" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="0%" stopColor="#66FF00" stopOpacity="0.42" />
-                    <stop offset="100%" stopColor="#66FF00" stopOpacity="0.0" />
-                  </linearGradient>
-                </defs>
-                {geoAdmin.rutaArea && <path d={geoAdmin.rutaArea} fill="url(#mossStockGrad)" />}
-                {geoAdmin.rutaReal && (
-                  <path d={geoAdmin.rutaReal} fill="none" stroke="#66FF00" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" />
-                )}
-                {geoAdmin.rutaPred && (
-                  <path d={geoAdmin.rutaPred} fill="none" stroke="#22D3EE" strokeWidth="2.5" strokeDasharray="6 4" strokeLinecap="round" />
-                )}
-                {geoAdmin.puntos.map((p) => (
-                  <g
-                    key={p.fecha}
-                    onMouseEnter={() => setPuntoActivoIdx(p.idx)}
-                    onClick={() => setPuntoActivoIdx(p.idx)}
-                    className="cursor-pointer"
-                  >
-                    <circle cx={p.x} cy={p.yGan} r="4.5" fill={p.esPrediccion ? "#22D3EE" : "#66FF00"} stroke="#000000" strokeWidth="2" />
-                    <text x={p.x} y={p.yGan - 10} textAnchor="middle" fill="#66FF00" fontSize="9" fontWeight="bold">
-                      {p.ganancia.toFixed(0)}
-                    </text>
-                    <text x={p.x} y={geoAdmin.svgHeight - 6} textAnchor="middle" fill="#9CA3AF" fontSize="9">
-                      {formatearFechaDMA(p.fecha).slice(0, 5)}
-                    </text>
-                  </g>
-                ))}
-              </svg>
-            </div>
-          )}
+          <GraficaGanancia puntos={geoAdmin.puntos} activo={puntoActivoIdx} onActivo={setPuntoActivoIdx} prevision30={previsionMensualProfit} />
         </div>
 
         <div className="bg-panel border border-edge-soft rounded-2xl p-5 space-y-3">
@@ -890,66 +833,7 @@ export default function ModuloEstadisticas({
               Sin ventas de revendedores en este filtro.
             </div>
           ) : (
-            <div className="relative w-full overflow-x-auto">
-              <svg viewBox={`0 0 ${geoRev.svgWidth} ${geoRev.svgHeight}`} className="w-full h-52 select-none overflow-visible">
-                <defs>
-                  <linearGradient id="revStockGrad" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="0%" stopColor={modoMetricaRevendedores === "para_mi" ? "#66FF00" : "#A855F7"} stopOpacity="0.4" />
-                    <stop offset="100%" stopColor={modoMetricaRevendedores === "para_mi" ? "#66FF00" : "#A855F7"} stopOpacity="0.0" />
-                  </linearGradient>
-                </defs>
-                {geoRev.rutaArea && <path d={geoRev.rutaArea} fill="url(#revStockGrad)" />}
-                {geoRev.rutaReal && (
-                  <path
-                    d={geoRev.rutaReal}
-                    fill="none"
-                    stroke={modoMetricaRevendedores === "para_mi" ? "#66FF00" : "#C084FC"}
-                    strokeWidth="3"
-                    strokeLinecap="round"
-                  />
-                )}
-                {geoRev.rutaPred && (
-                  <path d={geoRev.rutaPred} fill="none" stroke="#22D3EE" strokeWidth="2.5" strokeDasharray="6 4" strokeLinecap="round" />
-                )}
-                {geoRev.puntos.map((p) => (
-                  <g
-                    key={p.fecha}
-                    onMouseEnter={() => setPuntoActivoRevIdx(p.idx)}
-                    onClick={() => setPuntoActivoRevIdx(p.idx)}
-                    className="cursor-pointer"
-                  >
-                    <circle cx={p.x} cy={p.yGan} r="14" fill="transparent" />
-                    <circle
-                      cx={p.x}
-                      cy={p.yGan}
-                      r="4.5"
-                      fill={p.esPrediccion ? "#22D3EE" : modoMetricaRevendedores === "para_mi" ? "#66FF00" : "#C084FC"}
-                      stroke="#000000"
-                      strokeWidth="2"
-                    />
-                    <text
-                      x={p.x}
-                      y={p.yGan - 10}
-                      textAnchor="middle"
-                      fill={p.esPrediccion ? "#67E8F9" : "#66FF00"}
-                      fontSize="9"
-                      fontWeight="bold"
-                    >
-                      {p.ganancia.toFixed(0)}
-                    </text>
-                    <text
-                      x={p.x}
-                      y={geoRev.svgHeight - 6}
-                      textAnchor="middle"
-                      fill="#9CA3AF"
-                      fontSize="9"
-                    >
-                      {formatearFechaDMA(p.fecha).slice(0, 5)}
-                    </text>
-                  </g>
-                ))}
-              </svg>
-            </div>
+            <GraficaGanancia puntos={geoRev.puntos} activo={puntoActivoRevIdx} onActivo={setPuntoActivoRevIdx} prevision30={previsionRevendedores30d} />
           )}
         </div>
       )}

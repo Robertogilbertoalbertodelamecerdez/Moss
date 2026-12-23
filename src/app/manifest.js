@@ -6,8 +6,8 @@ export default function manifest() {
     description: "Control de suscripciones, stock y ventas",
     start_url: "/",
     display: "standalone",
-    background_color: "#000000",
-    theme_color: "#000000",
+    background_color: "#e3f4f0",
+    theme_color: "#e3f4f0",
     lang: "es",
     icons: [
       { src: "/icono-192.png", sizes: "192x192", type: "image/png", purpose: "any" },

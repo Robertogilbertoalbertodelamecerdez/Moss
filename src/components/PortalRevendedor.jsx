@@ -40,6 +40,8 @@ import {
   Check,
   XCircle
 } from "lucide-react";
+import LogoPlataforma from "@/components/LogoPlataforma";
+import GraficaGanancia from "@/components/GraficaGanancia";
 
 const normalizarPlat = (txt = "") =>
   String(txt || "")
@@ -376,42 +378,7 @@ export default function PortalRevendedor({
     };
   }, [misVentasEstadisticas]);
 
-  const svgWidth = 680;
-  const svgHeight = 205;
-  const padX = 32;
-  const padY = 24;
-  const maxValRev = Math.max(
-    ...serieRevBursatil.map((d) => Math.max(d.ingreso, d.ganancia, 10)),
-    10
-  );
-
-  const puntosSVG = serieRevBursatil.map((d, i) => {
-    const total = Math.max(1, serieRevBursatil.length - 1);
-    const x = padX + (i / total) * (svgWidth - padX * 2);
-    const yGan = svgHeight - padY - (Math.max(0, d.ganancia) / maxValRev) * (svgHeight - padY * 2);
-    return { ...d, idx: i, x, yGan };
-  });
-
-  const puntosRealesSVG = puntosSVG.filter((p) => !p.esPrediccion);
-  const puntosPredSVG = puntosSVG.filter((p, idx) => p.esPrediccion || idx === puntosRealesSVG.length - 1);
-
-  const rutaLineaReal = puntosRealesSVG
-    .map((p, i) => `${i === 0 ? "M" : "L"} ${p.x.toFixed(1)} ${p.yGan.toFixed(1)}`)
-    .join(" ");
-
-  const rutaAreaReal =
-    puntosRealesSVG.length > 0
-      ? `${rutaLineaReal} L ${puntosRealesSVG[puntosRealesSVG.length - 1].x.toFixed(1)} ${svgHeight - padY} L ${puntosRealesSVG[0].x.toFixed(1)} ${svgHeight - padY} Z`
-      : "";
-
-  const rutaLineaPrediccion = puntosPredSVG
-    .map((p, i) => `${i === 0 ? "M" : "L"} ${p.x.toFixed(1)} ${p.yGan.toFixed(1)}`)
-    .join(" ");
-
-  const puntoSeleccionado =
-    puntoActivoIdx !== null && puntosSVG[puntoActivoIdx]
-      ? puntosSVG[puntoActivoIdx]
-      : puntosRealesSVG[puntosRealesSVG.length - 1] || null;
+  const puntosGrafica = serieRevBursatil.map((d, idx) => ({ ...d, idx }));
 
   const calcularDias = (fechaCorte) => diasHastaFecha(fechaCorte, hoyISO);
 
@@ -911,6 +878,11 @@ export default function PortalRevendedor({
         </div>
       )}
 
+      <div className="v-top">
+        <h1>{{ ventas: "¿Qué vendes hoy?", directorio: "Mi directorio", renovaciones: "Renovaciones", estadisticas: "Estadísticas" }[tabRev]}</h1>
+        {tabRev === "ventas" && <small>Toca una plataforma para vender. Cuentas sin pagar: <b>{cuentasSinPagarAlAdmin.length} de 3</b> (Bs {deudaPendienteAdmin.toFixed(2)}).</small>}
+      </div>
+      {tabRev === "estadisticas" && (<>
       <div className="flex flex-wrap items-center justify-between gap-2 bg-panel/90 px-4 py-2.5 rounded-2xl border border-edge-soft">
         <span className="text-xs text-gray-400 font-bold flex items-center gap-1.5">
           <Calendar className="w-3.5 h-3.5 text-accent" /> Mis métricas superiores mostrando:
@@ -938,7 +910,7 @@ export default function PortalRevendedor({
         </div>
       </div>
 
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+      <div className="v-tira grid grid-cols-2 sm:grid-cols-4">
         <div className="bg-panel border border-edge-soft rounded-2xl p-4">
           <p className="text-xs text-gray-400 uppercase font-bold">Total Cobrado ({etiquetaFiltroRev})</p>
           <p className="text-2xl font-bold text-white mt-1">Bs {cobradoPeriodoTop.toFixed(2)}</p>
@@ -980,7 +952,9 @@ export default function PortalRevendedor({
         </div>
       </div>
 
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 bg-panel p-2 rounded-2xl border border-edge">
+      </>)}
+
+      <div className="v-nav" role="navigation" aria-label="Secciones">
         <button
           type="button"
           onClick={() => setTabRev("ventas")}
@@ -1018,23 +992,18 @@ export default function PortalRevendedor({
             tabRev === "estadisticas" ? "bg-accent text-black" : "text-gray-300"
           }`}
         >
-          <BarChart3 className="w-4 h-4" /> Estadísticas y Banca
+          <BarChart3 className="w-4 h-4" /> Estadísticas
         </button>
       </div>
 
       {/* PESTAÑA 1: VENTAS */}
       {tabRev === "ventas" && (
         <div className="space-y-5">
-          <div className="bg-panel border border-edge rounded-2xl p-5 flex flex-col md:flex-row items-center justify-between gap-4">
-            <div className="space-y-2.5 text-center md:text-left">
-              <h2 className="text-xl sm:text-2xl font-bold text-white">
-                Selecciona una plataforma o registra una nueva venta
-              </h2>
-              <p className="text-xs text-gray-400">
-                Solo puedes vender plataformas con cupos disponibles.
-              </p>
+          <div className="space-y-4">
+            <div>
 
-              <div className="flex flex-wrap justify-center md:justify-start gap-2 pt-1">
+
+              <div className="v-grid">
                 {catalogoActivo.map((p) => {
                   const libres = contarCuposLibresPlataforma(p.nombre);
                   const precioRevPlat = obtenerPrecioFijoRevendedor(p.nombre, 1);
@@ -1044,21 +1013,22 @@ export default function PortalRevendedor({
                       key={p.nombre}
                       type="button"
                       onClick={() => abrirModalNuevaVenta(p.nombre)}
-                      className={`px-3 py-2 rounded-xl border text-xs font-bold transition flex items-center gap-2 cursor-pointer ${
+                      className={`v-plat font-bold transition flex items-center cursor-pointer ${
                         libres > 0
                           ? "bg-panel hover:bg-accent text-white hover:text-black border-accent"
                           : "bg-well/70 text-gray-500 border-gray-800 opacity-70"
                       }`}
                     >
+                      <LogoPlataforma nombre={p.nombre} />
                       <span>{p.nombre}</span>
                       <span className="text-[11px] opacity-80">Bs {precioRevPlat}</span>
                       {libres > 0 ? (
                         <span className="px-2 py-0.5 rounded-lg text-[11px] font-bold bg-accent text-black">
-                          ● {libres} {libres === 1 ? "cupo" : "cupos"}
+                          {libres} {libres === 1 ? "cupo" : "cupos"}
                         </span>
                       ) : (
                         <span className="px-2 py-0.5 rounded-lg text-[11px] font-semibold bg-gray-900 text-gray-500">
-                          0 cupos
+                          Sin cupos
                         </span>
                       )}
                     </button>
@@ -1553,49 +1523,10 @@ export default function PortalRevendedor({
 
           <div className="bg-panel border border-edge-soft rounded-2xl p-5 space-y-4">
             <h3 className="text-sm font-bold text-accent uppercase flex items-center gap-2">
-              <TrendingUp className="w-4 h-4" /> Mi Curva Bursátil de Ganancias & Predicción IA
+              <TrendingUp className="w-4 h-4" /> Cómo voy
             </h3>
 
-            {puntoSeleccionado && (
-              <div className="bg-well border border-accent/60 rounded-2xl p-3 flex flex-wrap justify-between items-center gap-2 text-xs text-white">
-                <span className="font-mono font-bold">{formatearFechaDMA(puntoSeleccionado.fecha)}</span>
-                <span>Ventas: <b>{puntoSeleccionado.ventas}</b></span>
-                <span className="text-accent font-bold">
-                  Ganancia: Bs {puntoSeleccionado.ganancia.toFixed(2)}
-                </span>
-              </div>
-            )}
-
-            {puntosSVG.length > 0 && (
-              <div className="relative w-full overflow-x-auto">
-                <svg viewBox={`0 0 ${svgWidth} ${svgHeight}`} className="w-full h-52 select-none overflow-visible">
-                  {rutaAreaReal && <path d={rutaAreaReal} fill="rgba(102,255,0,0.18)" />}
-                  {rutaLineaReal && (
-                    <path d={rutaLineaReal} fill="none" stroke="#66FF00" strokeWidth="3" strokeLinecap="round" />
-                  )}
-                  {rutaLineaPrediccion && (
-                    <path d={rutaLineaPrediccion} fill="none" stroke="#22D3EE" strokeWidth="2.5" strokeDasharray="6 4" />
-                  )}
-                  {puntosSVG.map((p) => (
-                    <g
-                      key={p.fecha}
-                      onMouseEnter={() => setPuntoActivoIdx(p.idx)}
-                      onClick={() => setPuntoActivoIdx(p.idx)}
-                      className="cursor-pointer"
-                    >
-                      <circle cx={p.x} cy={p.yGan} r="16" fill="transparent" />
-                      <circle cx={p.x} cy={p.yGan} r="4.5" fill={p.esPrediccion ? "#22D3EE" : "#66FF00"} stroke="#000000" strokeWidth="2" />
-                      <text x={p.x} y={p.yGan - 10} textAnchor="middle" fill="#66FF00" fontSize="9" fontWeight="bold">
-                        {p.ganancia.toFixed(0)}
-                      </text>
-                      <text x={p.x} y={svgHeight - 6} textAnchor="middle" fill="#9CA3AF" fontSize="9">
-                        {formatearFechaDMA(p.fecha).slice(0, 5)}
-                      </text>
-                    </g>
-                  ))}
-                </svg>
-              </div>
-            )}
+            <GraficaGanancia puntos={puntosGrafica} activo={puntoActivoIdx} onActivo={setPuntoActivoIdx} prevision30={previsionMensualRev} />
           </div>
 
           <div className="bg-panel border border-edge-soft rounded-2xl p-5 space-y-3">

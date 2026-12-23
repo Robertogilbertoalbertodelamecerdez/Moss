@@ -1,26 +1,30 @@
-import { Inter } from "next/font/google";
+import { Bricolage_Grotesque, Figtree } from "next/font/google";
 import "./globals.css";
+import "./estilo-moss.css";
 
-const inter = Inter({
-  subsets: ["latin"],
-  variable: "--font-inter",
-  display: "swap",
-});
+const figtree = Figtree({ subsets: ["latin"], variable: "--font-figtree", display: "swap" });
+const bricolage = Bricolage_Grotesque({ subsets: ["latin"], variable: "--font-bricolage", display: "swap" });
 
 export const metadata = {
   title: "MOSS CRM",
   description: "Sistema de Control de Suscripciones y Stock",
-  appleWebApp: { capable: true, title: "MOSS", statusBarStyle: "black-translucent" },
+  appleWebApp: { capable: true, title: "MOSS", statusBarStyle: "default" },
 };
 
 export const viewport = {
-  themeColor: "#000000",
+  themeColor: "#e3f4f0",
 };
 
 export default function RootLayout({ children }) {
   return (
-    <html lang="es" className={inter.variable} suppressHydrationWarning>
+    <html lang="es" className={`${figtree.variable} ${bricolage.variable}`} suppressHydrationWarning>
       <head>
+        {/* Aplica el modo oscuro guardado antes de pintar la página */}
+        <script
+          dangerouslySetInnerHTML={{
+            __html: `try{if(localStorage.getItem("moss_tema")==="noche")document.documentElement.classList.add("noche")}catch(e){}`,
+          }}
+        />
         {/* Limpiador automático contra extensiones (Bitdefender / Adblock) que rompen Next.js */}
         <script
           dangerouslySetInnerHTML={{

@@ -30,6 +30,7 @@ import {
   ShieldCheck,
   FileText
 } from "lucide-react";
+import LogoPlataforma from "@/components/LogoPlataforma";
 
 const normalizarPlat = (txt = "") =>
   String(txt || "")
@@ -133,6 +134,9 @@ export default function ModuloVentas({
   const [costoProveedor, setCostoProveedor] = useState("");
   const [precioVenta, setPrecioVenta] = useState("");
   const [precioQueTePagaMarcus, setPrecioQueTePagaMarcus] = useState("");
+  // Montos escritos a mano: cambiar la duración no debe pisarlos con los del catálogo
+  const [montosManuales, setMontosManuales] = useState({});
+  const marcarMontoManual = (campo) => setMontosManuales((prev) => ({ ...prev, [campo]: true }));
 
   const [meses, setMeses] = useState(1);
   const [diasPersonalizados, setDiasPersonalizados] = useState(30);
@@ -212,8 +216,9 @@ export default function ModuloVentas({
       );
   };
 
-  const aplicarAtajoPrecio = (nombrePlat, rolComprador, cantMeses = 1, forzar = false) => {
+  const aplicarAtajoPrecio = (nombrePlat, rolComprador, cantMeses = 1, forzar = false, respetar = {}) => {
     if (!forzar && modalVentaAbierto && origen === "revendida") return;
+    setMontosManuales(respetar);
     const cfg = plataformasList.find((p) => coincidePlataforma(p.nombre, nombrePlat));
     if (!cfg) return;
     const m = Number(cantMeses || 1);
@@ -222,15 +227,13 @@ export default function ModuloVentas({
     const pSub = Number(cfg.precioSubAdmin ?? cfg.precioRevendedor ?? 10) * m;
 
     if (rolComprador === "subadmin") {
-      setPrecioQueTePagaMarcus(String(pSub));
-      setPrecioVenta(String(pCli));
-    } else if (rolComprador === "revendedor") {
-      setPrecioVenta(String(pRev));
-    } else {
-      setPrecioVenta(String(pCli));
+      if (!respetar.fie) setPrecioQueTePagaMarcus(String(pSub));
+      if (!respetar.venta) setPrecioVenta(String(pCli));
+    } else if (!respetar.venta) {
+      setPrecioVenta(String(rolComprador === "revendedor" ? pRev : pCli));
     }
 
-    if (!esSuperAdmin) {
+    if (!esSuperAdmin && !respetar.costo) {
       setCostoProveedor(String(pSub));
     }
   };
@@ -244,7 +247,7 @@ export default function ModuloVentas({
       setMesesPagadosProv(1);
       setCadaCuantosMesesAvisar(1);
     }
-    aplicarAtajoPrecio(plataforma, tipoComprador, m);
+    aplicarAtajoPrecio(plataforma, tipoComprador, m, false, montosManuales);
   };
 
   const cambiarDuracionDias = (cantDias) => {
@@ -252,7 +255,7 @@ export default function ModuloVentas({
     setDiasPersonalizados(d);
     const mAprox = Math.max(1, Math.round(d / 30));
     setMeses(mAprox);
-    aplicarAtajoPrecio(plataforma, tipoComprador, mAprox);
+    aplicarAtajoPrecio(plataforma, tipoComprador, mAprox, false, montosManuales);
   };
 
   const cambiarTipoComprador = (nuevoTipo) => {
@@ -645,6 +648,7 @@ export default function ModuloVentas({
     setSpotifyCalleDireccion("");
     setNotasCuenta("");
     setCostoProveedor("");
+    setMontosManuales({});
     setMatrizSeleccionadaId("");
     limpiarReventa();
   };
@@ -850,17 +854,11 @@ export default function ModuloVentas({
 
   return (
     <div className="space-y-6">
-      <div className="bg-panel border border-edge rounded-2xl p-6 shadow-lg flex flex-col md:flex-row items-center justify-between gap-6">
-        <div className="space-y-2.5 text-center md:text-left">
-          <div className="flex flex-wrap items-center justify-center md:justify-start gap-2">
-            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-accent/20 text-accent border border-accent/40">
-              <Zap className="w-3.5 h-3.5" /> Ventas de {sesionActual?.nombre || "Admin"} ({formatearFechaDMA(hoyBolivia)})
-            </span>
-          </div>
+      <div className="space-y-4">
+        <div>
 
-          <h2 className="text-2xl sm:text-3xl font-bold text-white">¿Nueva venta o Combo para entregar?</h2>
 
-          <div className="flex flex-wrap justify-center md:justify-start gap-2 pt-2">
+          <div className="v-grid">
             {plataformasList.map((p) => {
               const libresPlat = contarCuposLibresPlataforma(p.nombre);
               const tieneStock = libresPlat > 0;
@@ -875,7 +873,7 @@ export default function ModuloVentas({
                     setFechaVenta(obtenerFechaBoliviaISO());
                     setModalVentaAbierto(true);
                   }}
-                  className={`px-3 py-2 rounded-xl border text-xs font-bold transition flex items-center gap-2 cursor-pointer ${
+                  className={`v-plat font-bold transition flex items-center cursor-pointer ${
                     tieneStock
                       ? "bg-panel hover:bg-accent text-white hover:text-black border-accent shadow-glow"
                       : esInvitacion
@@ -883,18 +881,19 @@ export default function ModuloVentas({
                       : "bg-well/70 hover:bg-gray-800 text-gray-500 hover:text-gray-200 border-gray-800 opacity-65 hover:opacity-100"
                   }`}
                 >
+                  <LogoPlataforma nombre={p.nombre} />
                   <span>{p.nombre}</span>
                   {tieneStock ? (
                     <span className="px-2 py-0.5 rounded-lg text-[11px] font-bold bg-accent text-black">
-                      ● {libresPlat} {libresPlat === 1 ? "libre" : "libres"}
+                      {libresPlat} {libresPlat === 1 ? "libre" : "libres"}
                     </span>
                   ) : esInvitacion ? (
                     <span className="px-2 py-0.5 rounded-lg text-[11px] font-bold bg-blue-950 text-blue-300">
-                      📩 Inv.
+                      Invitación
                     </span>
                   ) : (
                     <span className="px-2 py-0.5 rounded-lg text-[11px] font-semibold bg-gray-900 text-gray-500">
-                      0 stock (Prov.)
+                      Por proveedor
                     </span>
                   )}
                 </button>
@@ -1137,7 +1136,10 @@ export default function ModuloVentas({
                         type="number"
                         step="0.5"
                         value={precioQueTePagaMarcus}
-                        onChange={(e) => setPrecioQueTePagaMarcus(e.target.value)}
+                        onChange={(e) => {
+                          setPrecioQueTePagaMarcus(e.target.value);
+                          marcarMontoManual("fie");
+                        }}
                         className="w-24 bg-panel border border-amber-400 rounded-lg p-1.5 text-center text-amber-300 font-bold"
                       />
                     </div>
@@ -1341,7 +1343,7 @@ export default function ModuloVentas({
                           type="checkbox"
                           checked={quitarOcupanteReventa}
                           onChange={(e) => setQuitarOcupanteReventa(e.target.checked)}
-                          className="mt-0.5 accent-[#66FF00]"
+                          className="mt-0.5 accent-accent"
                         />
                         <span className="text-xs text-gray-200 leading-relaxed">
                           {perfilReventa.ocupantes.map((s) => s.nombre_cliente_final || s.nombre_cliente).join(", ")} ya no
@@ -1559,9 +1561,21 @@ export default function ModuloVentas({
                   type="number"
                   step="0.01"
                   value={precioVenta}
-                  onChange={(e) => setPrecioVenta(e.target.value)}
+                  onChange={(e) => {
+                    setPrecioVenta(e.target.value);
+                    marcarMontoManual("venta");
+                  }}
                   className="w-full mt-1 bg-well border border-edge focus:border-accent/60 outline-none rounded-xl p-2 text-white font-bold text-xs"
                 />
+                {montosManuales.venta && origen !== "revendida" && (
+                  <button
+                    type="button"
+                    onClick={() => aplicarAtajoPrecio(plataforma, tipoComprador, meses, false, { ...montosManuales, venta: false })}
+                    className="mt-1 text-[11px] text-gray-400 underline cursor-pointer"
+                  >
+                    Precio puesto por ti. Usar el del catálogo
+                  </button>
+                )}
               </div>
 
               <div>
@@ -1573,7 +1587,10 @@ export default function ModuloVentas({
                   step="0.01"
                   placeholder={`Fijo: Bs ${obtenerPrecioFijoMarcus(plataforma, meses)}`}
                   value={costoProveedor}
-                  onChange={(e) => setCostoProveedor(e.target.value)}
+                  onChange={(e) => {
+                    setCostoProveedor(e.target.value);
+                    marcarMontoManual("costo");
+                  }}
                   className="w-full mt-1 bg-well border border-orange-500/60 rounded-xl p-2 text-white font-bold text-xs"
                 />
               </div>

@@ -56,6 +56,7 @@ import {
   ShieldCheck,
   Search
 } from "lucide-react";
+import BotonTema from "@/components/BotonTema";
 
 export default function MossCRM() {
   const [montado, setMontado] = useState(false);
@@ -1091,7 +1092,7 @@ export default function MossCRM() {
         </div>
       ) : sesionActual.rol === "revendedor" ? (
         <>
-          <header className="border-b border-edge-soft bg-ink/80 sticky top-0 z-40 backdrop-blur-xl">
+          <header className="v-head z-40">
             <div className="max-w-5xl mx-auto px-4 py-3.5 flex justify-between items-center">
               <div className="flex items-center gap-3">
                 <Image
@@ -1109,16 +1110,17 @@ export default function MossCRM() {
                   <span className="text-xs text-accent">Portal Oficial de Revendedor (En Vivo)</span>
                 </div>
               </div>
-              <button
+              <div className="flex items-center gap-2"><BotonTema />
+<button
                 onClick={cerrarSesion}
                 className="px-3 py-1.5 rounded-lg bg-panel hover:bg-raised border border-edge text-xs text-gray-300 flex items-center gap-1.5 cursor-pointer"
               >
                 <LogOut className="w-3.5 h-3.5" /> Salir
-              </button>
+              </button></div>
             </div>
           </header>
 
-          <main className="max-w-5xl mx-auto px-4 pt-6">
+          <main className="v-main max-w-5xl mx-auto px-4 pt-5">
             {revendedorLogueadoObj ? (
               <PortalRevendedor
                 revendedor={revendedorLogueadoObj}
@@ -1141,7 +1143,7 @@ export default function MossCRM() {
         </>
       ) : (
         <>
-          <header className="border-b border-edge-soft bg-ink/80 sticky top-0 z-40 backdrop-blur-xl">
+          <header className="v-head z-40">
             <div className="max-w-6xl mx-auto px-4 py-3.5 flex justify-between items-center">
               <div className="flex items-center gap-3">
                 <Image
@@ -1188,7 +1190,8 @@ export default function MossCRM() {
                   )}
                 </button>
 
-                <button
+                <BotonTema />
+<button
                   onClick={cerrarSesion}
                   className="px-3 py-2 rounded-lg bg-panel hover:bg-red-950/60 hover:border-red-900 border border-edge flex items-center gap-1.5 text-xs text-gray-300 cursor-pointer"
                 >
@@ -1217,7 +1220,12 @@ export default function MossCRM() {
           />
           )}
 
-          <main className="max-w-6xl mx-auto px-4 pt-5 space-y-5">
+          <main className="v-main max-w-6xl mx-auto px-4 pt-5 space-y-5">
+            <div className="v-top">
+              <h1>{{ ventas: "¿Qué vendes hoy?", estadisticas: "Estadísticas", stock: "Stock", renovaciones: "Renovaciones", directorio: "Directorio", config: "Ajustes" }[tabActiva]}</h1>
+              <small>{tabActiva === "ventas" ? "Toca una plataforma para registrar la venta." : new Date().toLocaleDateString("es-BO", { weekday: "long", day: "numeric", month: "long" })}</small>
+            </div>
+            {tabActiva === "estadisticas" && (<>
             <div className="flex flex-wrap items-center justify-between gap-2 bg-panel/90 px-4 py-2.5 rounded-2xl border border-edge-soft">
               <span className="text-xs text-gray-400 font-bold flex items-center gap-1.5">
                 <Calendar className="w-3.5 h-3.5 text-accent" /> Resumen superior de {sesionActual.nombre}:
@@ -1245,7 +1253,7 @@ export default function MossCRM() {
               </div>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
+            <div className="v-tira grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4">
               <div className="bg-panel border border-edge rounded-2xl p-4 flex items-center justify-between shadow-lg">
                 <div>
                   <p className="text-xs font-semibold uppercase tracking-wider text-gray-400">
@@ -1379,9 +1387,10 @@ export default function MossCRM() {
               </div>
             )}
 
+            </>)}
             <nav
               aria-label="Secciones del panel"
-              className="grid grid-cols-2 sm:grid-cols-6 gap-2 bg-panel/90 p-2 rounded-2xl border border-edge shadow-xl"
+              className="v-nav"
             >
               {[
                 { id: "ventas", label: "Ventas", Icono: ShoppingCart },
@@ -1412,11 +1421,9 @@ export default function MossCRM() {
                   type="button"
                   onClick={() => setTabActiva(id)}
                   aria-current={tabActiva === id ? "page" : undefined}
-                  className={`py-3 rounded-xl text-xs font-semibold flex items-center justify-center gap-1.5 transition cursor-pointer ${
-                    tabActiva === id ? "bg-accent text-black shadow-glow" : "text-gray-300 hover:bg-raised"
-                  }`}
+                  className=""
                 >
-                  <Icono className="w-4 h-4" /> {label}
+                  <Icono /> <span className="v-l">{label}</span>
                   {badge > 0 && (
                     <span className={`px-1.5 py-0.5 text-[11px] font-bold rounded-full ${badgeClase}`}>{badge}</span>
                   )}
