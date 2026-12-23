@@ -531,6 +531,22 @@ export default function ModuloDirectorio({
     notificar("Reembolso cancelado");
   };
 
+  const cambiarPlataformaEnEdicion = (plataforma) => {
+    setSubEditar({ ...subEditar, plataforma });
+    const matrizElegida = matrices.find((m) => m.id === matrizNuevaEdicionId);
+    if (matrizElegida && matrizElegida.plataforma !== plataforma) setMatrizNuevaEdicionId("");
+  };
+
+  const elegirMatrizEnEdicion = (matrizId) => {
+    setMatrizNuevaEdicionId(matrizId);
+    const matrizElegida = matrices.find((m) => m.id === matrizId);
+    if (matrizElegida) setSubEditar({ ...subEditar, plataforma: matrizElegida.plataforma });
+  };
+
+  const matrizActualEdicion = subEditar?.matriz_id
+    ? matrices.find((m) => m.id === subEditar.matriz_id)
+    : null;
+
   const actualizarMesesEnEdicion = (cantMeses) => {
     const m = Math.max(1, Number(cantMeses || 1));
     const d = m === 12 ? 365 : m * 30;
@@ -738,6 +754,28 @@ export default function ModuloDirectorio({
       .update({ monto: Math.abs(nuevoPrecioCobrado) })
       .eq("referencia_id", subEditar.id)
       .eq("tipo", "Ingreso Venta");
+
+    // Si se corrigió la plataforma, el banco y los cobros pendientes muestran el nombre nuevo
+    const plataformaAnterior = subEditar.plataformaOriginal;
+    if (editada && plataformaAnterior && plataformaAnterior !== editada.plataforma) {
+      const [movs, avisos] = await Promise.all([
+        supabase.from("movimientos_yolo").select("id, descripcion").eq("referencia_id", subEditar.id),
+        supabase.from("notificaciones_sistema").select("id, titulo").eq("suscripcion_id", subEditar.id).eq("pagado", false)
+      ]);
+      const corregir = (tabla, campo, filas) =>
+        (filas || [])
+          .filter((fila) => String(fila[campo] || "").includes(plataformaAnterior))
+          .map((fila) =>
+            supabase
+              .from(tabla)
+              .update({ [campo]: fila[campo].replace(plataformaAnterior, () => editada.plataforma) })
+              .eq("id", fila.id)
+          );
+      await Promise.all([
+        ...corregir("movimientos_yolo", "descripcion", movs.data),
+        ...corregir("notificaciones_sistema", "titulo", avisos.data)
+      ]);
+    }
 
     setSubEditar(null);
     setMatrizNuevaEdicionId("");
@@ -1224,6 +1262,7 @@ export default function ModuloDirectorio({
                             setMenuTresPuntosId(null);
                             setSubEditar({
                               ...s,
+                              plataformaOriginal: s.plataforma,
                               notas: notasEfectivas,
                               meses_contratados: s.meses_contratados || 1,
                               dias_totales: s.dias_totales || Number(s.meses_contratados || 1) * 30
@@ -1716,6 +1755,33 @@ export default function ModuloDirectorio({
               </button>
             </div>
 
+            <div>
+              <label htmlFor="plataforma-edicion" className="text-xs text-accent font-bold">Plataforma</label>
+              <select
+                id="plataforma-edicion"
+                value={subEditar.plataforma || ""}
+                onChange={(e) => cambiarPlataformaEnEdicion(e.target.value)}
+                className="w-full mt-1 bg-well border border-edge focus:border-accent/60 outline-none rounded-xl p-2 text-xs text-white font-bold"
+              >
+                {!plataformasList.some((p) => p.nombre === subEditar.plataforma) && (
+                  <option value={subEditar.plataforma || ""}>{subEditar.plataforma || "Sin plataforma"}</option>
+                )}
+                {plataformasList.map((p) => (
+                  <option key={p.nombre} value={p.nombre}>{p.nombre}</option>
+                ))}
+              </select>
+              {subEditar.origen === "stock" &&
+                !matrizNuevaEdicionId &&
+                subEditar.plataforma !== subEditar.plataformaOriginal &&
+                matrizActualEdicion &&
+                matrizActualEdicion.plataforma !== subEditar.plataforma && (
+                  <p className="mt-1.5 text-xs text-amber-300">
+                    Esta venta sigue en una matriz de {matrizActualEdicion.plataforma}. Elige abajo una de {subEditar.plataforma}, o
+                    corrige la plataforma de la matriz en Stock.
+                  </p>
+                )}
+            </div>
+
             <div className="bg-well border border-accent/60 rounded-2xl p-3.5 space-y-3">
               <div className="flex justify-between items-center">
                 <span className="text-xs font-bold text-accent">Origen y Proveedor:</span>
@@ -1748,12 +1814,13 @@ export default function ModuloDirectorio({
               {subEditar.origen === "stock" && (
                 <select
                   value={matrizNuevaEdicionId}
-                  onChange={(e) => setMatrizNuevaEdicionId(e.target.value)}
+                  onChange={(e) => elegirMatrizEnEdicion(e.target.value)}
                   className="w-full bg-well border border-edge focus:border-accent/60 outline-none rounded-xl p-2 text-xs text-white"
                 >
                   <option value="">-- Mantener matriz actual ({subEditar.correo_cuenta}) --</option>
                   {matrices
                     .filter((m) => !m.en_papelera && m.estado === "Activa")
+                    .sort((a, b) => (b.plataforma === subEditar.plataforma) - (a.plataforma === subEditar.plataforma))
                     .map((m) => (
                       <option key={m.id} value={m.id}>
                         {m.plataforma} — {m.correo}

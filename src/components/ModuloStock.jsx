@@ -1258,8 +1258,14 @@ export default function ModuloStock({
         })
         : await supabase.from("matrices_stock").update(cambios).eq("id", matrizEditar.id).select("id").single();
       if (error) {
-        const mensaje = error.code === "42501" || error.code === "PGRST301"
-          ? "Vuelve a iniciar sesión como administrador para ajustar los perfiles."
+        const sinPermiso = error.code === "42501" || error.code === "PGRST301";
+        const modoSeguro = sinPermiso
+          ? await fetch("/api/login").then((r) => r.json()).then((r) => r.seguro).catch(() => true)
+          : true;
+        const mensaje = !modoSeguro
+          ? "Aquí falta SUPABASE_SECRET_KEY, por eso no se puede cambiar la plataforma ni los cupos. Hazlo desde la página publicada."
+          : sinPermiso
+          ? "Cierra sesión y vuelve a entrar como administrador para cambiar la plataforma o los cupos."
           : error.message;
         return notificar(mensaje || "No se pudo guardar la matriz.", "error");
       }
