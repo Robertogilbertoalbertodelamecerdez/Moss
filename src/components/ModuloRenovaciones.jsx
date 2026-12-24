@@ -10,6 +10,8 @@ import { matrizVigente, diasHastaFecha,
 import { liberarPerfil } from "@/utils/perfiles";
 import { generarAvisoRenovacion } from "@/utils/avisosRenovacion";
 import { guardarRenovacion } from "@/utils/renovarSuscripcion";
+import SelectorPerfilRevender from "@/components/SelectorPerfilRevender";
+import { datosDelPerfil, perfilesParaRevender } from "@/utils/perfilRenovacion";
 import { extraerDatosProveedor } from "@/utils/extractorProveedor";
 import { coincideBusquedaTelefono } from "@/utils/telefonos";
 import {
@@ -51,6 +53,7 @@ export default function ModuloRenovaciones({
   const [mesesRenovacion, setMesesRenovacion] = useState(1);
   const [origenRenovacion, setOrigenRenovacion] = useState("misma");
   const [nuevaMatrizId, setNuevaMatrizId] = useState("");
+  const [perfilRevenderId, setPerfilRevenderId] = useState("");
   const [provIdRenov, setProvIdRenov] = useState("");
   const [textoProvRenov, setTextoProvRenov] = useState("");
   const [provCorreo, setProvCorreo] = useState("");
@@ -137,6 +140,10 @@ export default function ModuloRenovaciones({
   const esCuentaDeProveedor = (s) =>
     Boolean(s) && !s.matriz_id && s.origen !== "stock" && s.origen !== "revendida" && s.pagado_al_admin !== false;
 
+  const opcionesRevender = subRenovar
+    ? perfilesParaRevender(subRenovar, matrices, suscripciones, matrizVigente)
+    : [];
+
   const abrirModalRenovar = (sub) => {
     const matricesLibresMismaPlat = matrices.filter(
       (m) =>
@@ -150,6 +157,7 @@ export default function ModuloRenovaciones({
     setPrecioRenovacion(sub.precio_venta);
     setMesesRenovacion(1);
     setOrigenRenovacion("misma");
+    setPerfilRevenderId("");
     setNuevaMatrizId(matricesLibresMismaPlat[0]?.id || "");
     setProvIdRenov(sub.proveedor_id || proveedores[0]?.id || "");
     setTextoProvRenov("");
@@ -187,19 +195,11 @@ export default function ModuloRenovaciones({
         .sort((a, b) => a.numero_slot - b.numero_slot);
       const slot = libres[0];
       if (!slot) return notificar("Esa matriz no tiene perfiles libres", "error");
-      datosUpdate = {
-        ...datosUpdate,
-        origen: "stock",
-        matriz_id: mat.id,
-        perfil_id: slot.id,
-        proveedor_id: mat.proveedor_id || null,
-        nombre_proveedor: mat.nombre_proveedor || null,
-        telefono_proveedor: mat.telefono_proveedor || null,
-        correo_cuenta: mat.correo,
-        password_cuenta: mat.password,
-        nombre_perfil: slot.nombre_perfil,
-        pin_perfil: slot.pin
-      };
+      datosUpdate = { ...datosUpdate, ...datosDelPerfil(mat, slot, "stock") };
+    } else if (origenRenovacion === "revender") {
+      const elegida = opcionesRevender.find((o) => o.perfil.id === perfilRevenderId) || opcionesRevender[0];
+      if (!elegida) return notificar("No hay perfiles para revender de esta plataforma", "error");
+      datosUpdate = { ...datosUpdate, ...datosDelPerfil(elegida.matriz, elegida.perfil, "revendida") };
     } else if (origenRenovacion === "misma" && esCuentaDeProveedor(subRenovar)) {
       datosUpdate = { ...datosUpdate, costo_proveedor: Number(costoProv || 0) };
     } else if (origenRenovacion === "proveedor") {
@@ -222,7 +222,9 @@ export default function ModuloRenovaciones({
 
     setGuardandoRenovacion(true);
     try {
-      const { renovada, errorBanco } = await guardarRenovacion(subRenovar, datosUpdate);
+      const { renovada, errorBanco } = await guardarRenovacion(subRenovar, datosUpdate, {
+        compartirPerfil: origenRenovacion === "revender"
+      });
 
       setSubRenovar(null);
       if (!errorBanco) setMensajeRenovado(generarMensajeRenovado(renovada, origenRenovacion !== "misma"));
@@ -420,10 +422,11 @@ export default function ModuloRenovaciones({
               <button type="button" disabled={guardandoRenovacion} onClick={() => setSubRenovar(null)} className="text-gray-400"><X className="w-5 h-5" /></button>
             </div>
 
-            <div className="grid grid-cols-3 gap-1.5">
+            <div className="grid grid-cols-2 gap-1.5">
               {[
                 { id: "misma", label: "Misma Cuenta" },
                 { id: "otra_matriz", label: "📦 Stock (Otra)" },
+                { id: "revender", label: "🔁 Revender perfil" },
                 { id: "proveedor", label: "🚚 Proveedor" }
               ].map((op) => (
                 <button
@@ -474,6 +477,15 @@ export default function ModuloRenovaciones({
                     })}
                 </select>
               </div>
+            )}
+
+            {origenRenovacion === "revender" && (
+              <SelectorPerfilRevender
+                opciones={opcionesRevender}
+                valor={perfilRevenderId}
+                onCambiar={setPerfilRevenderId}
+                hoyISO={hoyISO}
+              />
             )}
 
             {origenRenovacion === "proveedor" && (

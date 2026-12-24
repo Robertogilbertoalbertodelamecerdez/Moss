@@ -1,16 +1,16 @@
 import { supabase } from "@/config";
 import { liberarPerfil } from "@/utils/perfiles";
 
-export async function guardarRenovacion(suscripcion, cambios) {
+export async function guardarRenovacion(suscripcion, cambios, { compartirPerfil = false } = {}) {
   const perfilNuevo = cambios.perfil_id && cambios.perfil_id !== suscripcion.perfil_id
     ? cambios.perfil_id
     : null;
 
   if (perfilNuevo) {
-    const { data, error } = await supabase.from("perfiles_matriz")
-      .update({ ocupado: true })
-      .eq("id", perfilNuevo)
-      .eq("ocupado", false)
+    let reservar = supabase.from("perfiles_matriz").update({ ocupado: true }).eq("id", perfilNuevo);
+    // Al revender, el perfil puede estar ocupado por otro cliente
+    if (!compartirPerfil) reservar = reservar.eq("ocupado", false);
+    const { data, error } = await reservar
       .not("caido", "is", true)
       .select("id")
       .maybeSingle();

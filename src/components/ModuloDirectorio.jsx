@@ -12,12 +12,15 @@ import { coincideBusquedaTelefono } from "@/utils/telefonos";
 import { requiereSoporteMatriz } from "@/utils/vencimientoMatriz";
 import { guardarRenovacion } from "@/utils/renovarSuscripcion";
 import {
+  datosDelPerfil,
   esMismaPlataforma,
   matricesParaRenovar,
   necesitaPerfilNuevo,
   perfilesLibresPara,
+  perfilesParaRevender,
   soltoSuPerfil
 } from "@/utils/perfilRenovacion";
+import SelectorPerfilRevender from "@/components/SelectorPerfilRevender";
 import Codigos2FA from "@/components/Codigos2FA";
 import { extraerDatosProveedor } from "@/utils/extractorProveedor";
 import { liberarPerfil, liberarPerfilesDeMatriz, ocupantesDePerfil } from "@/utils/perfiles";
@@ -105,6 +108,7 @@ export default function ModuloDirectorio({
   const [origenRenovarDir, setOrigenRenovarDir] = useState("misma");
   const [matrizRenovarDirId, setMatrizRenovarDirId] = useState("");
   const [perfilRenovarDirId, setPerfilRenovarDirId] = useState("");
+  const [perfilRevenderDirId, setPerfilRevenderDirId] = useState("");
   const [provRenovarDirId, setProvRenovarDirId] = useState("");
   const [correoRenovarProv, setCorreoRenovarProv] = useState("");
   const [passRenovarProv, setPassRenovarProv] = useState("");
@@ -190,6 +194,9 @@ export default function ModuloDirectorio({
   const matricesRenovar = subRenovarDir ? matricesParaRenovar(subRenovarDir, matrices, matrizVigente) : [];
   const matrizRenovarActiva = matricesRenovar.find((m) => m.id === matrizRenovarDirId);
   const perfilesRenovar = matrizRenovarActiva ? perfilesLibresPara(subRenovarDir, matrizRenovarActiva) : [];
+  const opcionesRevender = subRenovarDir
+    ? perfilesParaRevender(subRenovarDir, matrices, suscripciones, matrizVigente)
+    : [];
   const renovarExigePerfil = Boolean(subRenovarDir) && necesitaPerfilNuevo(subRenovarDir);
 
   const abrirModalRenovarCuenta = (s) => {
@@ -198,7 +205,11 @@ export default function ModuloDirectorio({
     setMesesRenovarDir(1);
     setDiasRenovarDir(30);
     setPrecioRenovarDir(String(s.precio_venta || ""));
-    setOrigenRenovarDir(!necesitaPerfilNuevo(s) ? "misma" : sugerida ? "otra_matriz" : "proveedor");
+    const hayParaRevender = perfilesParaRevender(s, matrices, suscripciones, matrizVigente).length > 0;
+    setOrigenRenovarDir(
+      !necesitaPerfilNuevo(s) ? "misma" : sugerida ? "otra_matriz" : hayParaRevender ? "revender" : "proveedor"
+    );
+    setPerfilRevenderDirId("");
     setMatrizRenovarDirId(sugerida?.id || "");
     setPerfilRenovarDirId("");
     setProvRenovarDirId(s.proveedor_id || proveedores[0]?.id || "");
@@ -236,19 +247,11 @@ export default function ModuloDirectorio({
       const slot = perfilesRenovar.find((p) => p.id === perfilRenovarDirId) || perfilesRenovar[0];
       if (!slot) return notificar("Esa matriz no tiene perfiles libres", "error");
 
-      datosUpdate = {
-        ...datosUpdate,
-        origen: "stock",
-        matriz_id: mat.id,
-        perfil_id: slot.id,
-        proveedor_id: mat.proveedor_id || null,
-        nombre_proveedor: mat.nombre_proveedor || null,
-        telefono_proveedor: mat.telefono_proveedor || null,
-        correo_cuenta: mat.correo,
-        password_cuenta: mat.password,
-        nombre_perfil: slot.nombre_perfil,
-        pin_perfil: slot.pin
-      };
+      datosUpdate = { ...datosUpdate, ...datosDelPerfil(mat, slot, "stock") };
+    } else if (origenRenovarDir === "revender") {
+      const elegida = opcionesRevender.find((o) => o.perfil.id === perfilRevenderDirId) || opcionesRevender[0];
+      if (!elegida) return notificar("No hay perfiles para revender de esta plataforma", "error");
+      datosUpdate = { ...datosUpdate, ...datosDelPerfil(elegida.matriz, elegida.perfil, "revendida") };
     } else if (origenRenovarDir === "misma" && esCuentaDeProveedor(subRenovarDir)) {
       datosUpdate = { ...datosUpdate, costo_proveedor: Number(costoRenovarProv || 0) };
     } else if (origenRenovarDir === "proveedor") {
@@ -271,7 +274,9 @@ export default function ModuloDirectorio({
 
     setGuardandoRenovacion(true);
     try {
-      const { renovada, errorBanco } = await guardarRenovacion(subRenovarDir, datosUpdate);
+      const { renovada, errorBanco } = await guardarRenovacion(subRenovarDir, datosUpdate, {
+        compartirPerfil: origenRenovarDir === "revender"
+      });
 
       const registroHist = {
         fecha: new Date().toLocaleDateString("es-BO"),
@@ -1556,14 +1561,15 @@ export default function ModuloDirectorio({
                 Su perfil anterior ya se liberó.{" "}
                 {matricesRenovar.some((m) => esMismaPlataforma(subRenovarDir, m))
                   ? "Elige el perfil libre que tendrá ahora."
-                  : `No tienes perfiles libres de ${subRenovarDir.plataforma}: usa una cuenta de proveedor o libera un cupo en Stock.`}
+                  : `No tienes perfiles libres de ${subRenovarDir.plataforma}: revende uno que esté por vencer o usa una cuenta de proveedor.`}
               </p>
             )}
 
-            <div className={`grid gap-1.5 ${renovarExigePerfil ? "grid-cols-2" : "grid-cols-3"}`}>
+            <div className={`grid gap-1.5 ${renovarExigePerfil ? "grid-cols-3" : "grid-cols-2"}`}>
               {[
                 ...(renovarExigePerfil ? [] : [{ id: "misma", label: "Misma Cuenta" }]),
                 { id: "otra_matriz", label: renovarExigePerfil ? "📦 Stock" : "📦 Stock (Otra)" },
+                { id: "revender", label: "🔁 Revender perfil" },
                 { id: "proveedor", label: "🚚 Proveedor" }
               ].map((op) => (
                 <button
@@ -1613,6 +1619,15 @@ export default function ModuloDirectorio({
                   </select>
                 )}
               </div>
+            )}
+
+            {origenRenovarDir === "revender" && (
+              <SelectorPerfilRevender
+                opciones={opcionesRevender}
+                valor={perfilRevenderDirId}
+                onCambiar={setPerfilRevenderDirId}
+                hoyISO={hoyISO}
+              />
             )}
 
             {origenRenovarDir === "proveedor" && (

@@ -1,3 +1,6 @@
+import { extraerFechaLocalISO } from "@/config";
+import { ocupantesDePerfil } from "@/utils/perfiles";
+
 // Renovar a quien ya soltó su perfil (cambio de contraseña, "por revocar", "no renovó" o revendido).
 const ESTADOS_QUE_SUELTAN = ["Revocada", "Por Revocar", "No Renovo", "Revendida"];
 const normal = (t) => String(t || "").trim().toLowerCase();
@@ -29,3 +32,32 @@ export function matricesParaRenovar(sub, matrices, esVigente) {
 }
 
 export const esMismaPlataforma = (sub, matriz) => normal(sub.plataforma) === normal(matriz?.plataforma);
+
+// Perfiles ocupados que se pueden compartir al renovar. Primero los que quedan libres antes:
+// cuenta el ocupante que vence más tarde, porque hasta entonces el perfil sigue compartido.
+export function perfilesParaRevender(sub, matrices, suscripciones, esVigente) {
+  return matrices
+    .filter((m) => !m.en_papelera && m.estado === "Activa" && esVigente(m) && esMismaPlataforma(sub, m))
+    .flatMap((matriz) => (matriz.perfiles_matriz || [])
+      .filter((perfil) => perfil.ocupado && !perfil.caido && perfil.id !== sub.perfil_id)
+      .map((perfil) => {
+        const ocupantes = ocupantesDePerfil(suscripciones, perfil.id).filter((s) => s.id !== sub.id);
+        const corte = ocupantes.map((s) => extraerFechaLocalISO(s.fecha_corte)).sort().at(-1);
+        return { matriz, perfil, ocupantes, corte };
+      }))
+    .filter((opcion) => opcion.corte)
+    .sort((a, b) => a.corte.localeCompare(b.corte));
+}
+
+export const datosDelPerfil = (matriz, perfil, origen) => ({
+  origen,
+  matriz_id: matriz.id,
+  perfil_id: perfil.id,
+  proveedor_id: matriz.proveedor_id || null,
+  nombre_proveedor: matriz.nombre_proveedor || null,
+  telefono_proveedor: matriz.telefono_proveedor || null,
+  correo_cuenta: matriz.correo,
+  password_cuenta: matriz.password,
+  nombre_perfil: perfil.nombre_perfil,
+  pin_perfil: perfil.pin
+});
