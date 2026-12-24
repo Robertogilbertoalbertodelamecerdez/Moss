@@ -18,6 +18,7 @@ const ayuda = [
   `${negrita("/reporte")} — ventas de ayer, pagos pendientes y vencimientos`,
   `${negrita("/vencimientos")} — matrices, proveedores y clientes vigentes`,
   `${negrita("/liberar")} — clientes que vencen hoy y accesos por revocar. Usa /liberar mañana para ver el siguiente día`,
+  `${negrita("/claves")} — matrices donde conviene cambiar la contraseña y cuántos cupos se liberan`,
   `${negrita("/ventas")} — hoy, ayer, semana o mes. Ejemplo: /ventas ayer`,
   `${negrita("/pagos")} — cobros pendientes de revendedores y fiado de subadministradores`,
   `${negrita("/ayuda")} o ${negrita("/help")} — muestra esta lista`
@@ -76,6 +77,7 @@ function interpretarConsulta(texto) {
   if (/^\/liberar(\s|$)/.test(consulta)) {
     return { tipo: "liberar", solo: pideHoy && pideManana ? null : pideManana ? "manana" : "hoy" };
   }
+  if (/\b(claves?|contrasenas?)\b/.test(consulta)) return { tipo: "claves" };
   if (/\b(vencimientos?|vencen?|vencer|caducan?)\b/.test(consulta)) {
     return { tipo: "vencimientos", solo: pideHoy === pideManana ? null : pideHoy ? "hoy" : "manana" };
   }
@@ -345,6 +347,75 @@ async function informeLiberar(db, hoy, solo) {
   return [negrita("Liberar cupos"), ...secciones].join("\n\n");
 }
 
+// Mismas reglas que el cambio de contraseña en Stock: salen los clientes ya vencidos y
+// el cupo queda libre solo si nadie más usa ese perfil.
+async function leerCambiosDeClave(db, hoy) {
+  const [vencidos, porRevocar] = await Promise.all([
+    leerFilas(() => db.from("suscripciones").select(columnasAcceso).not("en_papelera", "is", true)
+      .not("perfil_id", "is", null).in("estado", estadosLiberables).lt("fecha_corte", hoy)),
+    leerFilas(() => db.from("suscripciones").select("id,matriz_id").not("en_papelera", "is", true)
+      .is("perfil_id", null).not("matriz_id", "is", null).in("estado", ["Por Revocar", "Vencida"]))
+  ]);
+  const perfilIds = [...new Set(vencidos.map((cuenta) => cuenta.perfil_id))];
+  const [perfiles, ocupantes] = await Promise.all([
+    leerPorIds(perfilIds, (ids) => db.from("perfiles_matriz").select("id,matriz_id,nombre_perfil,numero_slot,caido").in("id", ids)),
+    leerPorIds(perfilIds, (ids) => db.from("suscripciones").select("id,perfil_id").in("perfil_id", ids)
+      .not("en_papelera", "is", true).in("estado", ["Activa", "Caida"]))
+  ]);
+  const salen = new Set(vencidos.map((cuenta) => cuenta.id));
+  const enUso = new Set(ocupantes.filter((cuenta) => !salen.has(cuenta.id)).map((cuenta) => cuenta.perfil_id));
+  const matrizPorPerfil = new Map(perfiles.map((perfil) => [perfil.id, perfil.matriz_id]));
+
+  const accesos = new Map();
+  for (const cuenta of vencidos) {
+    const matrizId = matrizPorPerfil.get(cuenta.perfil_id);
+    if (matrizId != null) sumarPorNombre(accesos, matrizId, 1);
+  }
+  for (const cuenta of porRevocar) sumarPorNombre(accesos, cuenta.matriz_id, 1);
+
+  // Las matrices que no se renovaron no cuentan: sus cupos no se pueden vender
+  const matrices = await leerPorIds([...accesos.keys()], (ids) => delAdmin(db.from("matrices_stock").select(columnasMatriz)
+    .not("en_papelera", "is", true).gte("fecha_corte_matriz", hoy).in("id", ids)));
+  return matrices.map((matriz) => ({
+    matriz,
+    accesos: accesos.get(matriz.id),
+    cupos: perfiles.filter((perfil) => perfil.matriz_id === matriz.id && !perfil.caido && !enUso.has(perfil.id))
+      .sort((a, b) => importe(a.numero_slot) - importe(b.numero_slot))
+  })).sort((a, b) => b.cupos.length - a.cupos.length || b.accesos - a.accesos);
+}
+
+const contar = (cantidad, singular, plural) => `${cantidad} ${cantidad === 1 ? singular : plural}`;
+
+function totalDeClaves(cambios) {
+  const cupos = cambios.reduce((suma, { cupos }) => suma + cupos.length, 0);
+  return `${contar(cambios.length, "matriz", "matrices")} · ${contar(cupos, "cupo", "cupos")} por liberar`;
+}
+
+async function informeClaves(db, hoy) {
+  const cambios = await leerCambiosDeClave(db, hoy);
+  if (!cambios.length) return [negrita("Cambiar contraseña"), "Ninguna matriz vigente lo necesita hoy."].join("\n\n");
+  const vigentes = contarPlanesPorMatriz(await leerPlanesVigentes(db, cambios.map(({ matriz }) => matriz), hoy), hoy);
+  const fichas = cambios.map(({ matriz, accesos, cupos }) => {
+    const siguen = vigentes.get(matriz.id) || 0;
+    const nombres = cupos.map((perfil) => escapar(nombre(perfil.nombre_perfil, `Perfil ${perfil.numero_slot}`))).join(", ");
+    return [
+      identificarMatriz(matriz),
+      `${negrita(`Cupos que se liberan: ${cupos.length}`)}${nombres ? ` (${nombres})` : ""}`,
+      `Clientes que pierden el acceso: ${accesos}`,
+      `Siguen vigentes: ${siguen}${siguen ? ". Pásales la clave nueva" : ""}`,
+      `La matriz vence: ${formatearFechaDMA(matriz.fecha_corte_matriz)}`
+    ].join("\n");
+  });
+  return [negrita(`Cambiar contraseña: ${totalDeClaves(cambios)}`), ...fichas,
+    "Cambia la clave en la plataforma y después en Stock. MOSS libera los cupos al guardar la nueva."].join("\n\n");
+}
+
+async function resumenClaves(db, hoy) {
+  const cambios = await leerCambiosDeClave(db, hoy);
+  return [negrita("Cambios de contraseña"),
+    cambios.length ? `${totalDeClaves(cambios)}. Consulta /claves para verlas.` : "Ninguna matriz vigente lo necesita hoy."].join("\n");
+}
+
 export async function responderConsultaTelegram(texto, ahora = new Date()) {
   const consulta = interpretarConsulta(texto);
   if (consulta.tipo === "ayuda") return ayuda;
@@ -353,7 +424,9 @@ export async function responderConsultaTelegram(texto, ahora = new Date()) {
   if (consulta.tipo === "ventas") return informeVentas(db, hoy, consulta.periodo);
   if (consulta.tipo === "pagos") return informePagos(db);
   if (consulta.tipo === "vencimientos") return informeVencimientos(db, hoy, consulta.solo);
+  if (consulta.tipo === "claves") return informeClaves(db, hoy);
   if (consulta.tipo === "liberar") return informeLiberar(db, hoy, consulta.solo);
-  const partes = await Promise.all([informeVentas(db, hoy, "ayer"), informeVencimientos(db, hoy, null, false), informePagos(db)]);
+  const partes = await Promise.all([informeVentas(db, hoy, "ayer"), informeVencimientos(db, hoy, null, false),
+    resumenClaves(db, hoy), informePagos(db)]);
   return [negrita(`MOSS · Reporte del ${formatearFechaDMA(hoy)}`), ...partes].join("\n\n");
 }
