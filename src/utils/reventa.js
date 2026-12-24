@@ -1,5 +1,7 @@
-// Cuentas que se pueden revender en Ventas: tus matrices (aunque estén ocupadas o
-// vencidas) y las cuentas de proveedor ya vendidas, cada una con sus perfiles.
+import { matrizVigente } from "@/config";
+
+// Cuentas que se pueden revender en Ventas: tus matrices vigentes (aunque estén ocupadas;
+// las que no se renovaron no salen) y las cuentas de proveedor ya vendidas, cada una con sus perfiles.
 const normal = (t) => String(t || "").trim().toLowerCase();
 const ESTADOS_SIN_USO = ["Reembolsada", "Revendida", "No Renovo", "Revocada"];
 
@@ -7,7 +9,7 @@ export function listarCuentasReventa({ matrices = [], suscripciones = [], esDePl
   const enUso = suscripciones.filter((s) => !s.en_papelera && !ESTADOS_SIN_USO.includes(s.estado));
 
   const deMatriz = matrices
-    .filter((m) => !m.en_papelera && esDePlataforma(m.plataforma))
+    .filter((m) => !m.en_papelera && matrizVigente(m) && esDePlataforma(m.plataforma))
     .map((m) => ({
       key: `m:${m.id}`,
       tipo: "matriz",

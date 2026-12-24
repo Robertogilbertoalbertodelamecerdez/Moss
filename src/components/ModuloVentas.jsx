@@ -113,7 +113,7 @@ export default function ModuloVentas({
   const [origen, setOrigen] = useState("stock");
   const [matrizSeleccionadaId, setMatrizSeleccionadaId] = useState("");
 
-  // Origen "revendida": cuenta y perfil elegidos a mano (aunque estén ocupados o vencidos)
+  // Origen "revendida": cuenta y perfil elegidos a mano (aunque estén ocupados, pero de matrices vigentes)
   const [cuentaReventaKey, setCuentaReventaKey] = useState("");
   const [perfilReventaKey, setPerfilReventaKey] = useState("");
   const [quitarOcupanteReventa, setQuitarOcupanteReventa] = useState(false);
@@ -1268,7 +1268,7 @@ export default function ModuloVentas({
             {origen === "revendida" ? (
               <div className="bg-well border border-purple-500/40 rounded-xl p-3.5 space-y-3">
                 {cuentasReventa.length === 0 ? (
-                  <p className="text-xs text-orange-400">No tienes cuentas de {plataforma} para revender.</p>
+                  <p className="text-xs text-orange-400">No tienes cuentas vigentes de {plataforma} para revender. Si una matriz venció, renuévala primero en Stock.</p>
                 ) : (
                   <>
                     <div>

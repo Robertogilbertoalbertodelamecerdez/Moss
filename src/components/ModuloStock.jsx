@@ -3323,6 +3323,7 @@ export default function ModuloStock({
                     .filter(
                       (m) =>
                         !m.en_papelera &&
+                        matrizVigente(m) &&
                         m.id !== matrizReemplazarCompleta.id &&
                         String(m.plataforma || "").toLowerCase() ===
                           String(matrizReemplazarCompleta.plataforma || "").toLowerCase()
