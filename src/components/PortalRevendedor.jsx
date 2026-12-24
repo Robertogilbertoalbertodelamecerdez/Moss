@@ -42,6 +42,7 @@ import {
 } from "lucide-react";
 import LogoPlataforma from "@/components/LogoPlataforma";
 import GraficaGanancia from "@/components/GraficaGanancia";
+import { avisarVentaTelegram } from "@/utils/avisarVentaTelegram";
 import { calcularPrevision30Dias } from "@/utils/prevision";
 
 const normalizarPlat = (txt = "") =>
@@ -598,6 +599,8 @@ export default function PortalRevendedor({
         }
       ]);
 
+      avisarVentaTelegram(nuevaSub.id);
+
       const msgObj = armarObjetoMensajeDeVenta(nuevaSub);
       setModalNuevaVentaRev(false);
       setMensajeModal(msgObj);
@@ -731,6 +734,8 @@ export default function PortalRevendedor({
           pagado: false
         }
       ]);
+
+      avisarVentaTelegram(subRenovarRev.id);
 
       const msg = armarObjetoMensajeDeVenta(renovada || subRenovarRev, "RENOVACIÓN EXITOSA");
       setSubRenovarRev(null);

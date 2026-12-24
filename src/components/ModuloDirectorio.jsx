@@ -11,6 +11,7 @@ import { matrizVigente, diasHastaFecha,
 import { coincideBusquedaTelefono } from "@/utils/telefonos";
 import { requiereSoporteMatriz } from "@/utils/vencimientoMatriz";
 import { guardarRenovacion } from "@/utils/renovarSuscripcion";
+import Codigos2FA from "@/components/Codigos2FA";
 import { extraerDatosProveedor } from "@/utils/extractorProveedor";
 import { liberarPerfil, liberarPerfilesDeMatriz, ocupantesDePerfil } from "@/utils/perfiles";
 import { generarMensajeEntrega, generarMensajeRenovado, enviarWhatsappDirecto } from "@/utils/mensajesMoss";
@@ -68,6 +69,7 @@ export default function ModuloDirectorio({
   linkWhatsappMoss = "",
   plataformasList = PLATAFORMAS,
   recargarTodo,
+  onVerMatriz,
   notificar
 }) {
   const [vistaAdminDir, setVistaAdminDir] = useState(adminKeyActual);
@@ -1123,6 +1125,17 @@ export default function ModuloDirectorio({
                     {s.fue_reemplazada ? "Ver Reemplazo / WhatsApp" : "Entregar / WhatsApp"}
                   </button>
 
+                  {onVerMatriz && matrizAlbergadora &&
+                    (esSuperAdmin || (matrizAlbergadora.admin_propietario || "admin") === adminKeyActual) && (
+                    <button
+                      type="button"
+                      onClick={() => onVerMatriz(matrizAlbergadora)}
+                      className="px-3 py-1.5 bg-raised text-accent border border-accent/50 rounded-xl text-xs font-semibold flex items-center gap-1 cursor-pointer"
+                    >
+                      <Layers className="w-3.5 h-3.5" /> Ver matriz
+                    </button>
+                  )}
+
                   {soporteMatriz && (
                     <button
                       type="button"
@@ -1676,8 +1689,10 @@ export default function ModuloDirectorio({
               </button>
             </div>
 
+            <Codigos2FA nota={textoNotasDirEdit} notificar={notificar} />
+
             <textarea
-              rows={5}
+              rows={4}
               value={textoNotasDirEdit}
               onChange={(e) => setTextoNotasDirEdit(e.target.value)}
               className="w-full bg-well border border-cyan-500/60 rounded-2xl p-3 text-xs text-white font-mono"

@@ -1,5 +1,6 @@
 "use client";
 import { esReventaSinCobro } from "@/utils/ventasRegistradas";
+import { calcularGananciaVenta } from "@/utils/ganancia";
 import React, { useState, useMemo, useEffect } from "react";
 import {
   supabase,
@@ -135,21 +136,8 @@ export default function ModuloEstadisticas({
     return provMoss || Boolean(matDeMateus) || s.tipo_comprador === "subadmin";
   };
 
-  const calcularGananciaAdminDeVenta = (s) => {
-    const ingresoQueMePago = Number(s.precio_venta || 0);
-    if (s.origen === "stock" && s.matriz_id) {
-      const mat = matrices.find((m) => m.id === s.matriz_id);
-      if ((s.admin_propietario || "admin") !== "admin" && (mat?.admin_propietario || "admin") === "admin") {
-        return ingresoQueMePago - Number(s.costo_proveedor || 0);
-      }
-      if (mat && Number(mat.costo_total) > 0) {
-        const costoPorCupo = Number(mat.costo_total) / Math.max(1, Number(mat.capacidad_total || 5));
-        return ingresoQueMePago - costoPorCupo;
-      }
-      return ingresoQueMePago - Number(s.costo_proveedor || 0);
-    }
-    return ingresoQueMePago - Number(s.costo_proveedor || 0);
-  };
+  const calcularGananciaAdminDeVenta = (s) =>
+    calcularGananciaVenta(s, s.matriz_id ? matrices.find((m) => m.id === s.matriz_id) : null);
 
   const calcularGananciaPropiaDelRevendedor = (s) => {
     const cobroAClienteFinal = Number(s.precio_venta_revendedor || 0);

@@ -24,6 +24,9 @@ const VENTANA_MS = 5 * 60 * 1000;
 
 function limitarIntentos(ip) {
   const ahora = Date.now();
+  if (intentos.size > 1000) {
+    for (const [clave, reg] of intentos) if (ahora - reg.desde > VENTANA_MS) intentos.delete(clave);
+  }
   const reg = intentos.get(ip) || { n: 0, desde: ahora };
   if (ahora - reg.desde > VENTANA_MS) {
     reg.n = 0;
@@ -32,6 +35,31 @@ function limitarIntentos(ip) {
   reg.n += 1;
   intentos.set(ip, reg);
   return reg.n > MAX_INTENTOS;
+}
+
+// Cada fallo con el mismo usuario hace esperar más, aunque cambie la IP. No bloquea al dueño.
+const fallos = new Map();
+async function frenarFallo(usuario) {
+  const ahora = Date.now();
+  if (fallos.size > 1000) {
+    for (const [clave, reg] of fallos) if (ahora - reg.desde > VENTANA_MS) fallos.delete(clave);
+  }
+  const previo = fallos.get(usuario);
+  const reg = previo && ahora - previo.desde <= VENTANA_MS ? previo : { n: 0, desde: ahora };
+  reg.n += 1;
+  fallos.set(usuario, reg);
+  await new Promise((listo) => setTimeout(listo, Math.min(3000, reg.n * 300)));
+}
+
+// El navegador indica desde qué página se pide; otra web no puede usar este login
+function vieneDeOtroSitio(request) {
+  const origen = request.headers.get("origin");
+  if (!origen) return false;
+  try {
+    return new URL(origen).host !== request.headers.get("host");
+  } catch {
+    return true;
+  }
 }
 
 function iguales(a, b) {
@@ -104,6 +132,12 @@ export async function GET() {
 }
 
 export async function POST(request) {
+  if (vieneDeOtroSitio(request)) {
+    return Response.json({ ok: false, error: "Solicitud no permitida" }, { status: 403 });
+  }
+  if (Number(request.headers.get("content-length") || 0) > 2000) {
+    return Response.json({ ok: false, error: "Solicitud inválida" }, { status: 413 });
+  }
   const ip = request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || "local";
   if (limitarIntentos(ip)) {
     return Response.json(
@@ -121,7 +155,7 @@ export async function POST(request) {
 
   const u = String(body?.usuario || "").trim().toLowerCase();
   const p = String(body?.pin || "").trim();
-  if (!u || !p) {
+  if (!u || !p || u.length > 100 || p.length > 100) {
     return Response.json({ ok: false, error: "Usuario o PIN incorrecto" }, { status: 401 });
   }
 
@@ -130,7 +164,7 @@ export async function POST(request) {
   } catch (err) {
     console.error("[login] Error del servidor:", err?.message || err);
     return Response.json(
-      { ok: false, error: `Error del servidor al verificar: ${err?.message || "desconocido"}` },
+      { ok: false, error: "No se pudo verificar tu acceso. Intenta de nuevo en un momento." },
       { status: 500 }
     );
   }
@@ -182,10 +216,12 @@ async function verificarYResponder(ip, u, p) {
   }
 
   if (!sesion) {
+    await frenarFallo(u);
     return Response.json({ ok: false, error: "Usuario o PIN incorrecto" }, { status: 401 });
   }
 
   intentos.delete(ip);
+  fallos.delete(u);
 
   let supabaseSession = null;
   let errorSesionSegura = null;

@@ -2,6 +2,7 @@ import "server-only";
 import { createClient } from "@supabase/supabase-js";
 import { SUPABASE_URL, extraerFechaLocalISO, formatearFechaDMA, obtenerFechaBoliviaISO, obtenerLunesDeSemanaBolivia, sumarDiasBoliviaISO } from "@/config";
 import { admiteCobroRevendedor, esCobroPendienteRevendedor } from "@/utils/cobrosRevendedor";
+import { calcularGananciaVenta } from "@/utils/ganancia";
 import { esReventaSinCobro } from "@/utils/ventasRegistradas";
 import { escaparTelegram as escapar, negritaTelegram as negrita } from "@/lib/server/telegramMoss";
 
@@ -22,7 +23,7 @@ const ayuda = [
   `${negrita("/ayuda")} o ${negrita("/help")} — muestra esta lista`
 ].join("\n\n");
 
-function baseDeDatos() {
+export function baseDeDatos() {
   const llave = process.env.SUPABASE_SECRET_KEY || process.env.SUPABASE_SERVICE_ROLE_KEY;
   if (!llave) throw new Error("Falta la configuración de Supabase para Telegram.");
   return createClient(SUPABASE_URL, llave, {
@@ -89,26 +90,43 @@ async function informeVentas(db, hoy, periodo) {
     periodo === "mes" ? `${hoy.slice(0, 7)}-01` : hasta;
   const fin = sumarDiasBoliviaISO(1, hasta);
   const [ventas, movimientos] = await Promise.all([
-    leerFilas(() => delAdmin(db.from("suscripciones").select("id,precio_venta,origen,estado,plataforma")
+    leerFilas(() => delAdmin(db.from("suscripciones").select("id,precio_venta,costo_proveedor,origen,matriz_id,admin_propietario,estado,plataforma")
       .not("en_papelera", "is", true).gte("fecha_venta", desde).lt("fecha_venta", fin))),
-    leerFilas(() => delAdmin(db.from("movimientos_yolo").select("id,tipo,monto,fecha")
-      .in("tipo", ["Ingreso Venta", "Renovacion", "Reembolso"]).gte("fecha", desde)
+    leerFilas(() => delAdmin(db.from("movimientos_yolo").select("id,tipo,monto,fecha,afecta_ganancia_neta")
+      .gte("fecha", desde)
       .lt("fecha", sumarDiasBoliviaISO(1, fin))))
   ]);
   const registradas = ventas.filter((venta) => venta.estado !== "Reembolsada" && !esReventaSinCobro(venta));
   const total = registradas.reduce((suma, venta) => suma + importe(venta.precio_venta), 0);
-  const cobrado = movimientos.reduce((suma, mov) => {
+  const delPeriodo = movimientos.filter((mov) => {
     const fecha = extraerFechaLocalISO(mov.fecha);
-    if (fecha < desde || fecha > hasta) return suma;
+    return fecha >= desde && fecha <= hasta;
+  });
+  const sumar = (filas) => filas.reduce((suma, mov) => suma + importe(mov.monto), 0);
+  const cobrado = delPeriodo.reduce((suma, mov) => {
+    if (!["Ingreso Venta", "Renovacion", "Reembolso"].includes(mov.tipo)) return suma;
     const monto = importe(mov.monto);
     return suma + (mov.tipo === "Reembolso" ? -Math.abs(monto) : monto);
   }, 0);
+
+  // Misma cuenta que la tarjeta "Ganancia Neta (Profit)" del panel
+  const matrizIds = [...new Set(registradas.filter((venta) => venta.origen === "stock" && venta.matriz_id)
+    .map((venta) => venta.matriz_id))];
+  const matrices = await leerPorIds(matrizIds, (ids) => db.from("matrices_stock")
+    .select("id,costo_total,capacidad_total,admin_propietario").in("id", ids));
+  const matrizPorId = new Map(matrices.map((matriz) => [matriz.id, matriz]));
+  const ganancia = registradas.reduce((suma, venta) => suma + calcularGananciaVenta(venta, matrizPorId.get(venta.matriz_id)), 0) +
+    sumar(delPeriodo.filter((mov) => mov.tipo === "Renovacion" || (mov.tipo === "Ajuste Manual" && mov.afecta_ganancia_neta)));
+  const netoBanco = sumar(delPeriodo.filter((mov) => mov.afecta_ganancia_neta));
+
   const fecha = desde === hasta ? formatearFechaDMA(hasta) : `${formatearFechaDMA(desde)} al ${formatearFechaDMA(hasta)}`;
   const lineas = [
     negrita(`Ventas · ${fecha}`),
     `Ventas registradas: ${registradas.length}`,
     `Importe de las ventas: ${moneda(total)}`,
-    `Cobrado en banco, descontando reembolsos: ${moneda(cobrado)}`
+    `Cobrado en banco, descontando reembolsos: ${moneda(cobrado)}`,
+    negrita(`Ganancia neta (profit): ${moneda(ganancia)}`),
+    `Neto del banco, con pagos de matrices y proveedores: ${moneda(netoBanco)}`
   ];
   if (registradas.length) lineas.push("", negrita("Ventas por plataforma"), ...listarPlataformas(registradas));
   return lineas.join("\n");

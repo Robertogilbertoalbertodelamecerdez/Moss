@@ -1,5 +1,6 @@
 "use client";
 import { esReventaSinCobro } from "@/utils/ventasRegistradas";
+import { calcularGananciaVenta } from "@/utils/ganancia";
 import { actualizarTextoMovimientoMatriz, textoMovimientoMatriz } from "@/utils/ciclosMatriz";
 import { admiteCobroRevendedor, esCobroPendienteRevendedor } from "@/utils/cobrosRevendedor";
 import React, { useState, useEffect, useCallback, useRef } from "react";
@@ -829,21 +830,8 @@ export default function MossCRM() {
     return true;
   };
 
-  const calcularGananciaUnitariaVenta = (s) => {
-    const cobrado = Number(s.precio_venta || 0);
-    if (s.origen === "stock" && s.matriz_id) {
-      const mat = matrices.find((m) => m.id === s.matriz_id);
-      if ((s.admin_propietario || "admin") !== "admin" && (mat?.admin_propietario || "admin") === "admin") {
-        return cobrado - Number(s.costo_proveedor || 0);
-      }
-      if (mat && Number(mat.costo_total) > 0) {
-        const costoCupo = Number(mat.costo_total) / Math.max(1, Number(mat.capacidad_total || 5));
-        return cobrado - costoCupo;
-      }
-      return cobrado - Number(s.costo_proveedor || 0);
-    }
-    return cobrado - Number(s.costo_proveedor || 0);
-  };
+  const calcularGananciaUnitariaVenta = (s) =>
+    calcularGananciaVenta(s, s.matriz_id ? matrices.find((m) => m.id === s.matriz_id) : null);
 
   const ventasEnPeriodoTop = misSuscripcionesPropias.filter(
     (s) => !s.en_papelera && !esReventaSinCobro(s) && cumpleFiltroTop(s.fecha_venta)
@@ -921,6 +909,11 @@ export default function MossCRM() {
     if (texto) setBusquedaDestino((b) => ({ tab, texto, token: b.token + 1 }));
     setTabActiva(tab);
     window.scrollTo({ top: 0, behavior: "smooth" });
+  };
+
+  const verMatrizEnStock = (matriz) => {
+    setBusquedaDestino((b) => ({ tab: "stock", texto: matriz.correo || "", matrizId: matriz.id, token: b.token + 1 }));
+    setTabActiva("stock");
   };
 
   const accionesPaleta = [
@@ -1468,6 +1461,7 @@ export default function MossCRM() {
               <ModuloStock
                 key={`stock-${busquedaDestino.tab === "stock" ? busquedaDestino.token : 0}`}
                 busquedaInicial={busquedaDestino.tab === "stock" ? busquedaDestino.texto : ""}
+                matrizInicialId={busquedaDestino.tab === "stock" ? busquedaDestino.matrizId : null}
                 esSuperAdmin={esSuperAdmin}
                 adminKeyActual={adminKeyActual}
                 subAdmins={subAdmins}
@@ -1506,6 +1500,7 @@ export default function MossCRM() {
                 revendedores={esSuperAdmin ? revendedores : misRevendedoresPropios}
                 linkWhatsappMoss={linkWhatsappMoss}
                 plataformasList={plataformasList}
+                onVerMatriz={verMatrizEnStock}
                 recargarTodo={recargarTodo}
                 notificar={notificar}
               />

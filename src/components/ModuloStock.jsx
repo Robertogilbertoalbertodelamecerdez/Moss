@@ -4,6 +4,8 @@ import { matrizVigente, diasHastaFecha, supabase, PLATAFORMAS, formatearFechaDMA
 import { calcularCicloMatriz, describirRenovacionMatriz, leerHistorialAnteriorStock, limiteHistorialInicial } from "@/utils/ciclosMatriz";
 import { coincideBusquedaTelefono } from "@/utils/telefonos";
 import { liberarPerfil, ocupantesDePerfil } from "@/utils/perfiles";
+import BotonCopiar from "@/components/BotonCopiar";
+import Codigos2FA from "@/components/Codigos2FA";
 import { extraerDatosProveedor } from "@/utils/extractorProveedor";
 import {
   generarMensajeCambioCredencial,
@@ -127,6 +129,7 @@ const STORAGE_HISTORIAL_RENOV = "moss_historial_renovaciones_matrices_v1";
 
 export default function ModuloStock({
   busquedaInicial = "",
+  matrizInicialId = null,
   esSuperAdmin = true,
   adminKeyActual = "admin",
   subAdmins = [],
@@ -150,7 +153,16 @@ export default function ModuloStock({
 
   const [modalCalendarioAbierto, setModalCalendarioAbierto] = useState(false);
 
-  const [matricesExpandidas, setMatricesExpandidas] = useState({});
+  // Matriz abierta desde "Ver matriz" en Directorio
+  const matrizInicial = matrizInicialId ? matrices.find((m) => m.id === matrizInicialId) : null;
+  const [matricesExpandidas, setMatricesExpandidas] = useState(matrizInicial ? { [matrizInicial.id]: true } : {});
+  useEffect(() => {
+    if (!matrizInicialId) return;
+    const espera = setTimeout(() => {
+      document.getElementById(`matriz-${matrizInicialId}`)?.scrollIntoView({ behavior: "smooth", block: "center" });
+    }, 100);
+    return () => clearTimeout(espera);
+  }, [matrizInicialId]);
   const [matricesHabilitadasRev, setMatricesHabilitadasRev] = useState({});
   const [filtroFechaCalendario, setFiltroFechaCalendario] = useState("");
 
@@ -172,8 +184,10 @@ export default function ModuloStock({
   const [matrizNotasModal, setMatrizNotasModal] = useState(null);
   const [textoNotasEditModal, setTextoNotasEditModal] = useState("");
 
-  const [vistaPropietarioStock, setVistaPropietarioStock] = useState(adminKeyActual);
-  const [estadoVistaMatriz, setEstadoVistaMatriz] = useState("activas");
+  const [vistaPropietarioStock, setVistaPropietarioStock] = useState(
+    matrizInicial ? matrizInicial.admin_propietario || "admin" : adminKeyActual
+  );
+  const [estadoVistaMatriz, setEstadoVistaMatriz] = useState(matrizInicial?.en_papelera ? "papelera" : "activas");
   const [confirmarEliminarMatrizId, setConfirmarEliminarMatrizId] = useState(null);
   const [confirmarBorrarPerfilId, setConfirmarBorrarPerfilId] = useState(null);
 
@@ -1608,7 +1622,9 @@ export default function ModuloStock({
   })();
 
   const matricesFiltradas = (() => {
+    const soloMatrizInicial = matrizInicialId && busquedaStock === busquedaInicial;
     const lista = matricesActivas.filter((m) => {
+      if (soloMatrizInicial && m.id !== matrizInicialId) return false;
       const corteMatriz = extraerFechaLocalISO(m.fecha_corte_matriz);
       const esVencidaEncontrada = textoBusquedaStock && corteMatriz && corteMatriz < hoyISO;
       if (filtroFechaCalendario && !esVencidaEncontrada && estadoVistaMatriz !== "historial_vencidas" && estadoVistaMatriz !== "papelera") {
@@ -1955,6 +1971,7 @@ export default function ModuloStock({
                 return (
                   <div
                     key={matriz.id}
+                    id={`matriz-${matriz.id}`}
                     className={`bg-panel border rounded-2xl p-4 space-y-3 overflow-hidden transition ${
                       matriz.estado === "Caida"
                         ? "border border-red-500 bg-red-950/15"
@@ -1990,17 +2007,22 @@ export default function ModuloStock({
                         </div>
 
                         <h3 className="font-bold text-sm sm:text-base mt-1 break-all">
-                          {recortarLinkVisual(matriz.correo)}
+                          {recortarLinkVisual(matriz.correo)}{" "}
+                          <BotonCopiar texto={matriz.correo} que="el correo" notificar={notificar} />
                         </h3>
 
-                        <p className="text-xs text-gray-400 truncate">
+                        <p className="text-xs text-gray-400 break-all">
                           {esSpotInv ? (
                             <>Link: <span className="text-cyan-300 font-mono">{recortarLinkVisual(matriz.password) || "Sin link"}</span></>
                           ) : (
                             <>Clave: <span className="text-white font-mono">{matriz.password || "N/A"}</span></>
                           )}{" "}
-                          · Costo del ciclo: <b className="text-orange-300">Bs {bal.costoMatriz.toFixed(2)}</b>
+                          <BotonCopiar texto={matriz.password} que={esSpotInv ? "el link" : "la contraseña"} notificar={notificar} />
                         </p>
+                        <p className="text-xs text-gray-400">
+                          Costo del ciclo: <b className="text-orange-300">Bs {bal.costoMatriz.toFixed(2)}</b>
+                        </p>
+                        {!matriz.en_papelera && <Codigos2FA nota={matriz.notas} notificar={notificar} compacto />}
 
                         <p className="text-xs mt-0.5">
                           Recuperado este ciclo: <b className="text-white">Bs {bal.recuperado.toFixed(2)}</b> ({bal.cantVendidos} ingresos) ·{" "}
@@ -3200,9 +3222,10 @@ export default function ModuloStock({
               </button>
             </div>
 
+            <Codigos2FA nota={textoNotasEditModal} notificar={notificar} />
+
             <textarea
-              rows={6}
-              autoFocus
+              rows={4}
               placeholder="Escribe o pega aquí el Código 2FA, link https://2fa.live o cualquier nota de la matriz..."
               value={textoNotasEditModal}
               onChange={(e) => setTextoNotasEditModal(e.target.value)}
