@@ -11,6 +11,13 @@ import { matrizVigente, diasHastaFecha,
 import { coincideBusquedaTelefono } from "@/utils/telefonos";
 import { requiereSoporteMatriz } from "@/utils/vencimientoMatriz";
 import { guardarRenovacion } from "@/utils/renovarSuscripcion";
+import {
+  esMismaPlataforma,
+  matricesParaRenovar,
+  necesitaPerfilNuevo,
+  perfilesLibresPara,
+  soltoSuPerfil
+} from "@/utils/perfilRenovacion";
 import Codigos2FA from "@/components/Codigos2FA";
 import { extraerDatosProveedor } from "@/utils/extractorProveedor";
 import { liberarPerfil, liberarPerfilesDeMatriz, ocupantesDePerfil } from "@/utils/perfiles";
@@ -97,6 +104,7 @@ export default function ModuloDirectorio({
   const [precioRenovarDir, setPrecioRenovarDir] = useState("");
   const [origenRenovarDir, setOrigenRenovarDir] = useState("misma");
   const [matrizRenovarDirId, setMatrizRenovarDirId] = useState("");
+  const [perfilRenovarDirId, setPerfilRenovarDirId] = useState("");
   const [provRenovarDirId, setProvRenovarDirId] = useState("");
   const [correoRenovarProv, setCorreoRenovarProv] = useState("");
   const [passRenovarProv, setPassRenovarProv] = useState("");
@@ -179,21 +187,20 @@ export default function ModuloDirectorio({
   const esCuentaDeProveedor = (s) =>
     Boolean(s) && !s.matriz_id && s.origen !== "stock" && s.origen !== "revendida" && s.pagado_al_admin !== false;
 
+  const matricesRenovar = subRenovarDir ? matricesParaRenovar(subRenovarDir, matrices, matrizVigente) : [];
+  const matrizRenovarActiva = matricesRenovar.find((m) => m.id === matrizRenovarDirId);
+  const perfilesRenovar = matrizRenovarActiva ? perfilesLibresPara(subRenovarDir, matrizRenovarActiva) : [];
+  const renovarExigePerfil = Boolean(subRenovarDir) && necesitaPerfilNuevo(subRenovarDir);
+
   const abrirModalRenovarCuenta = (s) => {
-    const matricesLibres = matrices.filter(
-      (m) =>
-        !m.en_papelera &&
-        m.estado === "Activa" &&
-        m.plataforma === s.plataforma &&
-        matrizVigente(m) &&
-(m.perfiles_matriz || []).some((p) => !p.ocupado && !p.caido)
-    );
+    const sugerida = matricesParaRenovar(s, matrices, matrizVigente).find((m) => esMismaPlataforma(s, m));
     setSubRenovarDir(s);
     setMesesRenovarDir(1);
     setDiasRenovarDir(30);
     setPrecioRenovarDir(String(s.precio_venta || ""));
-    setOrigenRenovarDir("misma");
-    setMatrizRenovarDirId(matricesLibres[0]?.id || "");
+    setOrigenRenovarDir(!necesitaPerfilNuevo(s) ? "misma" : sugerida ? "otra_matriz" : "proveedor");
+    setMatrizRenovarDirId(sugerida?.id || "");
+    setPerfilRenovarDirId("");
     setProvRenovarDirId(s.proveedor_id || proveedores[0]?.id || "");
     setCorreoRenovarProv("");
     setPassRenovarProv("");
@@ -224,12 +231,9 @@ export default function ModuloDirectorio({
     };
 
     if (origenRenovarDir === "otra_matriz") {
-      const mat = matrices.find((m) => m.id === matrizRenovarDirId);
+      const mat = matrizRenovarActiva;
       if (!mat) return notificar("Selecciona una matriz con cupos libres", "error");
-      const libres = (mat.perfiles_matriz || [])
-        .filter((p) => !p.ocupado && !p.caido)
-        .sort((a, b) => a.numero_slot - b.numero_slot);
-      const slot = libres[0];
+      const slot = perfilesRenovar.find((p) => p.id === perfilRenovarDirId) || perfilesRenovar[0];
       if (!slot) return notificar("Esa matriz no tiene perfiles libres", "error");
 
       datosUpdate = {
@@ -967,7 +971,8 @@ export default function ModuloDirectorio({
           const menuAbierto = menuTresPuntosId === s.id;
           // Reemplazo solo para cuentas caídas que aún no cumplen su tiempo
           const puedeDarReemplazo = soporteMatriz || (s.estado === "Caida" && dias > 0);
-          const puedeRenovarEsta = !soporteMatriz && esRenovablePlat(s.plataforma) && s.estado === "Activa";
+          const puedeRenovarEsta = !soporteMatriz && esRenovablePlat(s.plataforma) &&
+            (s.estado === "Activa" || soltoSuPerfil(s));
 
           return (
             <div
@@ -1028,6 +1033,11 @@ export default function ModuloDirectorio({
                       </span>
                     )}
 
+                    {soltoSuPerfil(s) && (
+                      <span className="px-2 py-0.5 text-[11px] font-bold rounded-full bg-gray-700 text-gray-200">
+                        {s.estado === "No Renovo" ? "No renovó" : s.estado} · Sin perfil
+                      </span>
+                    )}
                     {s.fue_reemplazada && (
                       <span className="px-2 py-0.5 text-[11px] font-bold rounded-full bg-amber-400 text-black">
                         🔄 Reemplazada
@@ -1541,10 +1551,19 @@ export default function ModuloDirectorio({
               <button type="button" disabled={guardandoRenovacion} onClick={() => setSubRenovarDir(null)} className="text-gray-400"><X className="w-5 h-5" /></button>
             </div>
 
-            <div className="grid grid-cols-3 gap-1.5">
+            {renovarExigePerfil && (
+              <p className="bg-well border border-amber-400/50 rounded-xl p-3 text-xs text-gray-200">
+                Su perfil anterior ya se liberó.{" "}
+                {matricesRenovar.some((m) => esMismaPlataforma(subRenovarDir, m))
+                  ? "Elige el perfil libre que tendrá ahora."
+                  : `No tienes perfiles libres de ${subRenovarDir.plataforma}: usa una cuenta de proveedor o libera un cupo en Stock.`}
+              </p>
+            )}
+
+            <div className={`grid gap-1.5 ${renovarExigePerfil ? "grid-cols-2" : "grid-cols-3"}`}>
               {[
-                { id: "misma", label: "Misma Cuenta" },
-                { id: "otra_matriz", label: "📦 Stock (Otra)" },
+                ...(renovarExigePerfil ? [] : [{ id: "misma", label: "Misma Cuenta" }]),
+                { id: "otra_matriz", label: renovarExigePerfil ? "📦 Stock" : "📦 Stock (Otra)" },
                 { id: "proveedor", label: "🚚 Proveedor" }
               ].map((op) => (
                 <button
@@ -1561,26 +1580,39 @@ export default function ModuloDirectorio({
             </div>
 
             {origenRenovarDir === "otra_matriz" && (
-              <select
-                value={matrizRenovarDirId}
-                onChange={(e) => setMatrizRenovarDirId(e.target.value)}
-                className="w-full bg-well border border-edge focus:border-accent/60 outline-none rounded-xl p-2 text-xs text-white font-bold"
-              >
-                <option value="">-- Selecciona Matriz con cupos libres --</option>
-                {matrices
-                  .filter(
-                    (m) =>
-                      !m.en_papelera &&
-                      m.estado === "Activa" &&
-                      matrizVigente(m) &&
-(m.perfiles_matriz || []).some((p) => !p.ocupado && !p.caido)
-                  )
-                  .map((m) => (
+              <div className="space-y-2">
+                <select
+                  aria-label="Matriz"
+                  value={matrizRenovarActiva?.id || ""}
+                  onChange={(e) => {
+                    setMatrizRenovarDirId(e.target.value);
+                    setPerfilRenovarDirId("");
+                  }}
+                  className="w-full bg-well border border-edge focus:border-accent/60 outline-none rounded-xl p-2 text-xs text-white font-bold"
+                >
+                  <option value="">-- Selecciona Matriz con cupos libres --</option>
+                  {matricesRenovar.map((m) => (
                     <option key={m.id} value={m.id}>
-                      {m.plataforma} — {m.correo}
+                      {m.id === subRenovarDir.matriz_id ? "Su misma matriz · " : ""}
+                      {m.plataforma} — {m.correo} ({perfilesLibresPara(subRenovarDir, m).length} libres)
                     </option>
                   ))}
-              </select>
+                </select>
+                {matrizRenovarActiva && (
+                  <select
+                    aria-label="Perfil"
+                    value={(perfilesRenovar.find((p) => p.id === perfilRenovarDirId) || perfilesRenovar[0])?.id || ""}
+                    onChange={(e) => setPerfilRenovarDirId(e.target.value)}
+                    className="w-full bg-well border border-edge focus:border-accent/60 outline-none rounded-xl p-2 text-xs text-white font-bold"
+                  >
+                    {perfilesRenovar.map((p) => (
+                      <option key={p.id} value={p.id}>
+                        {p.nombre_perfil}{p.pin ? ` · PIN ${p.pin}` : ""}
+                      </option>
+                    ))}
+                  </select>
+                )}
+              </div>
             )}
 
             {origenRenovarDir === "proveedor" && (
