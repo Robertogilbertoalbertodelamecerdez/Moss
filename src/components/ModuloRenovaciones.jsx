@@ -225,11 +225,11 @@ export default function ModuloRenovaciones({
       const { renovada, errorBanco } = await guardarRenovacion(subRenovar, datosUpdate);
 
       setSubRenovar(null);
+      if (!errorBanco) setMensajeRenovado(generarMensajeRenovado(renovada, origenRenovacion !== "misma"));
       await recargarTodo();
       if (errorBanco) {
         return notificar("La cuenta se renovó, pero falta confirmar el registro en el banco. Revisa sus movimientos antes de volver a registrar el cobro.", "error");
       }
-      setMensajeRenovado(generarMensajeRenovado(renovada, origenRenovacion !== "misma"));
       notificar(`¡Renovación guardada hasta ${formatearFechaDMA(nuevaFechaCorte)}!`, "exito", false, true);
     } catch (error) {
       notificar(error.message, "error");

@@ -1,4 +1,5 @@
 import { createClient } from '@supabase/supabase-js';
+import { describirEscritura } from "@/utils/sincronizacion";
 
 export const APP_URL = typeof window !== "undefined" 
   ? window.location.origin 
@@ -15,6 +16,19 @@ const emitirEventoMoss = (nombre, detalle) => {
   if (typeof window !== "undefined") {
     window.dispatchEvent(new CustomEvent(nombre, { detail: detalle }));
   }
+};
+
+// Escrituras hechas desde la última sincronización (ver utils/sincronizacion.js)
+let escriturasPendientes = [];
+export const tomarEscrituras = () => {
+  const tomadas = escriturasPendientes;
+  escriturasPendientes = [];
+  return tomadas;
+};
+const anotarEscritura = async (url, metodo, cuerpo, res) => {
+  if (typeof window === "undefined") return;
+  const texto = res ? await res.clone().text().catch(() => "") : "";
+  escriturasPendientes.push(describirEscritura(url, metodo, typeof cuerpo === "string" ? cuerpo : "", texto));
 };
 
 const fetchVigilado = async (input, init = {}) => {
@@ -36,9 +50,13 @@ const fetchVigilado = async (input, init = {}) => {
         /* respuesta sin JSON */
       }
       emitirEventoMoss("moss-error-db", mensaje);
+    } else {
+      await anotarEscritura(url, metodo, init?.body, res);
     }
     return res;
   } catch (err) {
+    // Sin respuesta no se sabe si llegó a guardarse: se anota para volver a leerlo
+    await anotarEscritura(url, metodo, init?.body, null);
     emitirEventoMoss("moss-error-db", "Sin conexión a internet: no se guardó el cambio");
     throw err;
   } finally {

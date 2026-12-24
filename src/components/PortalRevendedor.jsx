@@ -534,7 +534,7 @@ export default function PortalRevendedor({
         pinCuentaFinal = dirMat;
       }
 
-      await supabase.from("clientes").upsert(
+      const guardarCliente = () => supabase.from("clientes").upsert(
         [
           {
             telefono: telClienteFinal.trim(),
@@ -583,9 +583,8 @@ export default function PortalRevendedor({
 
       if (errSub) throw errSub;
 
-      await supabase.from("perfiles_matriz").update({ ocupado: true }).eq("id", slot.id);
-
-      await supabase.from("notificaciones_sistema").insert([
+      // Con la venta guardada ya se puede entregar. Lo demás se envía a la vez.
+      const guardarAviso = () => supabase.from("notificaciones_sistema").insert([
         {
           admin_destino: adminDueñoDeMatriz,
           tipo: "venta_revendedor",
@@ -599,12 +598,20 @@ export default function PortalRevendedor({
         }
       ]);
 
-      avisarVentaTelegram(nuevaSub.id);
-
+      const guardado = Promise.all([
+        supabase.from("perfiles_matriz").update({ ocupado: true }).eq("id", slot.id),
+        guardarCliente(),
+        guardarAviso()
+      ]);
       const msgObj = armarObjetoMensajeDeVenta(nuevaSub);
       setModalNuevaVentaRev(false);
       setMensajeModal(msgObj);
+      const [perfilOcupado, , avisoGuardado] = await guardado;
+      if (!avisoGuardado.error) avisarVentaTelegram(nuevaSub.id);
       await recargarTodo();
+      if (perfilOcupado.error || avisoGuardado.error) {
+        return notificar("La venta se guardó, pero falta confirmar un dato. Avisa a tu administrador y no la registres otra vez.", "error");
+      }
       notificar("¡Venta registrada y mensaje listo para copiar!");
     } catch (err) {
       registrarErrorSistema("Venta de Revendedor", err.message, revendedor.nombre);
@@ -721,7 +728,11 @@ export default function PortalRevendedor({
 
       if (error) throw error;
 
-      await supabase.from("notificaciones_sistema").insert([
+      const msg = armarObjetoMensajeDeVenta(renovada || subRenovarRev, "RENOVACIÓN EXITOSA");
+      setSubRenovarRev(null);
+      setMensajeModal(msg);
+
+      const { error: errorAviso } = await supabase.from("notificaciones_sistema").insert([
         {
           admin_destino: adminDestinoCobro,
           tipo: "venta_revendedor",
@@ -735,11 +746,7 @@ export default function PortalRevendedor({
         }
       ]);
 
-      avisarVentaTelegram(subRenovarRev.id);
-
-      const msg = armarObjetoMensajeDeVenta(renovada || subRenovarRev, "RENOVACIÓN EXITOSA");
-      setSubRenovarRev(null);
-      setMensajeModal(msg);
+      if (!errorAviso) avisarVentaTelegram(subRenovarRev.id);
       await recargarTodo();
       notificar(`¡Renovación aplicada hasta el ${formatearFechaDMA(nuevaFechaCorte)}!`);
     } catch (err) {

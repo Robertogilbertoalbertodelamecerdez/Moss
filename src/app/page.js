@@ -4,7 +4,8 @@ import { calcularGananciaVenta } from "@/utils/ganancia";
 import { actualizarTextoMovimientoMatriz, textoMovimientoMatriz } from "@/utils/ciclosMatriz";
 import { admiteCobroRevendedor, esCobroPendienteRevendedor } from "@/utils/cobrosRevendedor";
 import React, { useState, useEffect, useCallback, useRef } from "react";
-import { limpiarMontoConSigno, diasHastaFecha,
+import {
+  tomarEscrituras, limpiarMontoConSigno, diasHastaFecha,
   supabase,
   PLATAFORMAS,
   formatearFechaDMA,
@@ -13,6 +14,14 @@ import { limpiarMontoConSigno, diasHastaFecha,
   obtenerDomingoDeSemanaBolivia,
   extraerFechaLocalISO
 } from "@/config";
+import {
+  desdeCuandoPedir,
+  leerTodasLasFilas,
+  planificar,
+  planVacio,
+  TABLAS_POR_FILAS,
+  unirFilas
+} from "@/utils/sincronizacion";
 import dynamic from "next/dynamic";
 import Image from "next/image";
 import PaletaComandos from "@/components/PaletaComandos";
@@ -153,8 +162,30 @@ export default function MossCRM() {
   // Momento de la última recarga completa (para no repetir descargas)
   const ultimaRecargaCompletaRef = useRef(0);
 
-  // tablas = null recarga todo; si se pasa una lista, solo esas tablas (ahorra datos de Supabase)
-  const recargarTodo = useCallback(async (tablas = null) => {
+  // Lo que hay en pantalla, para unir solo las filas que cambian
+  const datosRef = useRef({});
+  useEffect(() => {
+    datosRef.current = { matrices_stock: matrices, suscripciones, clientes, movimientos_yolo: movimientosYolo };
+  }, [matrices, suscripciones, clientes, movimientosYolo]);
+  const telefonoRevRef = useRef({ id: null, telefono: "" });
+  const cargasCompletasRef = useRef(0);
+  const ultimaRevisionRef = useRef(0);
+
+  // Un revendedor solo ve sus cuentas
+  const limitarARevendedor = useCallback(async (revId) => {
+    if (!revId) return (consulta) => consulta;
+    if (telefonoRevRef.current.id !== revId) {
+      const { data } = await supabase.from("revendedores").select("telefono").eq("id", revId).maybeSingle();
+      if (data) telefonoRevRef.current = { id: revId, telefono: String(data.telefono || "").trim() };
+    }
+    const telefono = telefonoRevRef.current.id === revId ? telefonoRevRef.current.telefono : "";
+    return (consulta) => telefono
+      ? consulta.or(`revendedor_id.eq.${revId},telefono_cliente.eq."${telefono.replace(/"/g, "")}"`)
+      : consulta.eq("revendedor_id", revId);
+  }, []);
+
+  // tablas = null descarga todo; si se pasa una lista, solo esas tablas completas
+  const cargarTablas = useCallback(async (tablas = null) => {
     if (!Array.isArray(tablas)) tablas = null;
     // Un revendedor solo descarga lo suyo: su ficha, sus cuentas, sus movimientos,
     // las matrices (para vender de Stock) y la configuración. Nada del resto del negocio.
@@ -164,22 +195,12 @@ export default function MossCRM() {
     const pedir = (t) => (!tablas || tablas.includes(t)) && !(revId && SOLO_ADMIN.includes(t));
     const vacio = Promise.resolve({ data: null, error: null });
 
-    let telRev = "";
-    if (revId && pedir("suscripciones")) {
-      const { data: fichaRev } = await supabase.from("revendedores").select("telefono").eq("id", revId).maybeSingle();
-      telRev = String(fichaRev?.telefono || "").trim();
-    }
-    const consultaSubs = () => {
-      let q = supabase.from("suscripciones").select("*");
-      if (revId) {
-        q = telRev
-          ? q.or(`revendedor_id.eq.${revId},telefono_cliente.eq."${telRev.replace(/"/g, "")}"`)
-          : q.eq("revendedor_id", revId);
-      }
-      return q.order("creado_en", { ascending: false });
-    };
+    const soloDelRevendedor = pedir("suscripciones") ? await limitarARevendedor(revId) : null;
     const completa = !tablas;
-    if (completa) ultimaRecargaCompletaRef.current = Date.now();
+    if (completa) {
+      ultimaRecargaCompletaRef.current = Date.now();
+      ultimaRevisionRef.current = Date.now();
+    }
     const miSecuencia = completa ? ++secuenciaRecargaRef.current : secuenciaRecargaRef.current;
     const [mRes, sRes, cRes, pRes, revRes, yRes, movRevRes, platRes, ajuRes, notRes, subAdmRes] = await Promise.all([
       pedir("matrices_stock")
@@ -187,15 +208,17 @@ export default function MossCRM() {
           ? supabase.from("matrices_stock").select("*, perfiles_matriz(*)").not("en_papelera", "is", true).order("creado_en", { ascending: false })
           : supabase.from("matrices_stock").select("*, perfiles_matriz(*)").order("creado_en", { ascending: false })
         : vacio,
-      pedir("suscripciones") ? consultaSubs() : vacio,
-      pedir("clientes") ? supabase.from("clientes").select("*").order("creado_en", { ascending: false }) : vacio,
+      pedir("suscripciones")
+        ? leerTodasLasFilas(() => soloDelRevendedor(supabase.from("suscripciones").select("*")).order("creado_en", { ascending: false }), revId ? 1 : 2)
+        : vacio,
+      pedir("clientes") ? leerTodasLasFilas(() => supabase.from("clientes").select("*").order("creado_en", { ascending: false })) : vacio,
       pedir("proveedores") ? supabase.from("proveedores").select("*").order("creado_en", { ascending: false }) : vacio,
       pedir("revendedores")
         ? revId
           ? supabase.from("revendedores").select("*").eq("id", revId)
           : supabase.from("revendedores").select("*").order("creado_en", { ascending: false })
         : vacio,
-      pedir("movimientos_yolo") ? supabase.from("movimientos_yolo").select("*").order("fecha", { ascending: false }) : vacio,
+      pedir("movimientos_yolo") ? leerTodasLasFilas(() => supabase.from("movimientos_yolo").select("*").order("fecha", { ascending: false }), 2) : vacio,
       pedir("movimientos_revendedor")
         ? revId
           ? supabase.from("movimientos_revendedor").select("*").eq("revendedor_id", revId).order("fecha", { ascending: false })
@@ -263,7 +286,95 @@ export default function MossCRM() {
       if (bDB?.valor) setNombreBilletera(bDB.valor);
       if (lDB?.valor !== undefined) setLinkWhatsappMoss(lDB.valor);
     }
+  }, [limitarARevendedor]);
+
+  // Lee y une solo lo que indica el plan. Lanza un error si algo no se pudo leer.
+  const ejecutarPlan = useCallback(async (plan) => {
+    const sesion = sesionRef.current;
+    const revId = sesion?.rol === "revendedor" ? sesion.revendedorId : null;
+    const poner = {
+      matrices_stock: setMatrices,
+      suscripciones: setSuscripciones,
+      clientes: setClientes,
+      movimientos_yolo: setMovimientosYolo
+    };
+    const visible = (t) => !(revId && ["clientes", "movimientos_yolo"].includes(t));
+    const soloDelRevendedor = await limitarARevendedor(revId);
+    const leer = async (tabla, filtro) => {
+      const { orden, columnas } = TABLAS_POR_FILAS[tabla];
+      let consulta = supabase.from(tabla).select(columnas).order(orden, { ascending: false });
+      if (tabla === "suscripciones") consulta = soloDelRevendedor(consulta);
+      if (tabla === "matrices_stock" && revId) consulta = consulta.not("en_papelera", "is", true);
+      if (filtro) {
+        consulta = consulta.in(filtro.columna, filtro.valores);
+      } else {
+        const desde = desdeCuandoPedir(datosRef.current[tabla] || [], tabla);
+        if (!desde) return cargarTablas([tabla]);
+        consulta = consulta.gte(orden, desde);
+      }
+      const { data, error } = await consulta;
+      if (error || data.length >= 1000) throw error || new Error("Demasiadas filas para unir.");
+      poner[tabla]((previas) => unirFilas(previas, data, tabla, filtro));
+    };
+
+    await Promise.all([
+      plan.completas.size ? cargarTablas([...plan.completas]) : null,
+      ...plan.filtros.filter((f) => !plan.completas.has(f.tabla) && visible(f.tabla)).map((f) => leer(f.tabla, f)),
+      ...[...plan.nuevas].filter((t) => !plan.completas.has(t) && visible(t)).map((t) => leer(t))
+    ]);
+  }, [cargarTablas, limitarARevendedor]);
+
+  // Suma al plan lo que pudo cambiar en otros equipos:
+  // cada 3 minutos, el stock y lo nuevo; cada 20, también todas las cuentas.
+  const agregarRevision = useCallback((plan) => {
+    const ahora = Date.now();
+    if (ahora - ultimaRevisionRef.current < 180000) return false;
+    ultimaRevisionRef.current = ahora;
+    ["matrices_stock", "notificaciones_sistema"].forEach((t) => plan.completas.add(t));
+    ["suscripciones", "movimientos_yolo", "clientes"].forEach((t) => plan.nuevas.add(t));
+    if (ahora - ultimaRecargaCompletaRef.current > 1200000) {
+      ultimaRecargaCompletaRef.current = ahora;
+      ["suscripciones", "proveedores", "revendedores", "movimientos_revendedor", "plataformas", "ajustes_sistema", "sub_admins"]
+        .forEach((t) => plan.completas.add(t));
+    }
+    return true;
   }, []);
+
+  const colaRef = useRef(Promise.resolve());
+  const enCola = useCallback((tarea) => {
+    const turno = colaRef.current.then(tarea).catch(() => cargarTablas());
+    colaRef.current = turno.catch(() => {});
+    return turno;
+  }, [cargarTablas]);
+
+  const cargarTodo = useCallback(async () => {
+    cargasCompletasRef.current += 1;
+    try {
+      await cargarTablas();
+    } finally {
+      cargasCompletasRef.current -= 1;
+    }
+  }, [cargarTablas]);
+
+  // Después de guardar: actualiza solo lo que cambió. Con una lista, esas tablas completas.
+  const recargarTodo = useCallback((tablas = null) => {
+    if (Array.isArray(tablas)) return cargarTablas(tablas);
+    return enCola(async () => {
+      const escrituras = tomarEscrituras();
+      // Una descarga completa en camino puede traer datos de antes de guardar
+      if (cargasCompletasRef.current > 0) return cargarTodo();
+      const plan = planificar(escrituras, datosRef.current.matrices_stock || []);
+      const revisa = agregarRevision(plan);
+      if (!escrituras.length && !revisa) plan.completas.add("matrices_stock").add("suscripciones");
+      return ejecutarPlan(plan);
+    });
+  }, [agregarRevision, cargarTablas, cargarTodo, ejecutarPlan, enCola]);
+
+  const revisarCambios = useCallback(() => enCola(async () => {
+    if (cargasCompletasRef.current > 0) return;
+    const plan = planVacio();
+    if (agregarRevision(plan)) await ejecutarPlan(plan);
+  }), [agregarRevision, ejecutarPlan, enCola]);
 
   // Restaurar sesión guardada al abrir la app
   useEffect(() => {
@@ -365,7 +476,7 @@ export default function MossCRM() {
       }, 1200);
     };
 
-    recargarTodo();
+    cargarTodo();
 
     let estuvoDesconectado = false;
     const canalRealtime = supabase
@@ -377,16 +488,15 @@ export default function MossCRM() {
         if (estado === "CHANNEL_ERROR" || estado === "TIMED_OUT" || estado === "CLOSED") {
           estuvoDesconectado = true;
         } else if (estado === "SUBSCRIBED" && estuvoDesconectado) {
-          // Al reconectar se trae todo una vez por si se perdió algún cambio
           estuvoDesconectado = false;
-          recargarTodo();
+          revisarCambios();
         }
       });
 
-    // Al volver a la app: recarga completa solo si pasaron más de 3 minutos
+    // Al volver a la app: revisa solo si pasaron más de 3 minutos
     const alVolver = () => {
       if (document.visibilityState !== "visible") return;
-      if (Date.now() - ultimaRecargaCompletaRef.current > 180000) recargarTodo();
+      revisarCambios();
     };
     window.addEventListener("focus", alVolver);
     document.addEventListener("visibilitychange", alVolver);
@@ -397,7 +507,7 @@ export default function MossCRM() {
       window.removeEventListener("focus", alVolver);
       document.removeEventListener("visibilitychange", alVolver);
     };
-  }, [haySesion, recargarTodo]);
+  }, [haySesion, cargarTodo, recargarTodo, revisarCambios]);
 
   useEffect(() => {
     if (montado) localStorage.setItem("moss_tab_activa", tabActiva);

@@ -529,18 +529,6 @@ export default function ModuloStock({
         subAnteriorEnPerfilRevender?.meses_contratados || Math.round(diasConservados / 30)
       );
 
-      if (subAnteriorEnPerfilRevender) {
-        await supabase
-          .from("suscripciones")
-          .update({ estado: "Revendida", perfil_id: null })
-          .eq("id", subAnteriorEnPerfilRevender.id);
-      }
-
-      await supabase.from("clientes").upsert(
-        [{ telefono: telNuevoRevender.trim(), nombre: clienteNuevoRevender.trim() }],
-        { onConflict: "telefono" }
-      );
-
       const { data: nuevaSub, error: errSub } = await supabase
         .from("suscripciones")
         .insert([
@@ -576,20 +564,29 @@ export default function ModuloStock({
 
       if (errSub) throw errSub;
 
-      await supabase.from("perfiles_matriz").update({ ocupado: true, caido: false }).eq("id", slot.id);
-
-      if (montoCob > 0) {
-        await supabase.from("movimientos_yolo").insert([
-          {
-            admin_propietario: matrizRevenderActiva.admin_propietario || adminKeyActual,
-            tipo: "Ingreso Venta",
-            monto: Math.abs(montoCob),
-            afecta_ganancia_neta: true,
-            descripcion: `Reventa ${matrizRevenderActiva.plataforma} (${slot.nombre_perfil}) a ${clienteNuevoRevender.trim()}`,
-            referencia_id: nuevaSub.id
-          }
-        ]);
-      }
+      // Con la venta guardada ya se puede entregar. Lo demás se envía a la vez.
+      const guardado = Promise.all([
+        supabase.from("perfiles_matriz").update({ ocupado: true, caido: false }).eq("id", slot.id),
+        supabase.from("clientes").upsert(
+          [{ telefono: telNuevoRevender.trim(), nombre: clienteNuevoRevender.trim() }],
+          { onConflict: "telefono" }
+        ),
+        subAnteriorEnPerfilRevender
+          ? supabase.from("suscripciones").update({ estado: "Revendida", perfil_id: null }).eq("id", subAnteriorEnPerfilRevender.id)
+          : null,
+        montoCob > 0
+          ? supabase.from("movimientos_yolo").insert([
+              {
+                admin_propietario: matrizRevenderActiva.admin_propietario || adminKeyActual,
+                tipo: "Ingreso Venta",
+                monto: Math.abs(montoCob),
+                afecta_ganancia_neta: true,
+                descripcion: `Reventa ${matrizRevenderActiva.plataforma} (${slot.nombre_perfil}) a ${clienteNuevoRevender.trim()}`,
+                referencia_id: nuevaSub.id
+              }
+            ])
+          : null
+      ]);
 
       const msg = generarMensajeEntrega(
         clienteNuevoRevender.trim(),
@@ -616,7 +613,11 @@ export default function ModuloStock({
 
       setModalRevenderAbierto(false);
       setMensajeReemplazoListo(msg);
+      const fallo = (await guardado).some((r) => r?.error);
       await recargarTodo();
+      if (fallo) {
+        return notificar("La venta se guardó, pero falta confirmar el perfil o el banco. Revísalos antes de volver a registrarla.", "error");
+      }
       notificar(`¡${slot.nombre_perfil} revendido manteniendo corte ${formatearFechaDMA(fechaCorteConservada)}!`);
     } catch (err) {
       notificar("Error al revender: " + err.message, "error");
@@ -679,11 +680,6 @@ export default function ModuloStock({
         : slot.nombre_perfil;
       const pinFinal = esSpotInv ? dirMat : slot.pin || "";
 
-      await supabase.from("clientes").upsert(
-        [{ telefono: telVentaMat.trim(), nombre: clienteVentaMat.trim() }],
-        { onConflict: "telefono" }
-      );
-
       const { data: nuevaSub, error: errSub } = await supabase
         .from("suscripciones")
         .insert([
@@ -719,17 +715,22 @@ export default function ModuloStock({
 
       if (errSub) throw errSub;
 
-      await supabase.from("perfiles_matriz").update({ ocupado: true }).eq("id", slot.id);
-
-      await supabase.from("movimientos_yolo").insert([
-        {
-          admin_propietario: ventaMatrizModal.admin_propietario || adminKeyActual,
-          tipo: "Ingreso Venta",
-          monto: Math.abs(montoCob),
-          afecta_ganancia_neta: true,
-          descripcion: `Venta ${ventaMatrizModal.plataforma} (${diasTot}d) a ${clienteVentaMat.trim()}`,
-          referencia_id: nuevaSub.id
-        }
+      const guardado = Promise.all([
+        supabase.from("perfiles_matriz").update({ ocupado: true }).eq("id", slot.id),
+        supabase.from("clientes").upsert(
+          [{ telefono: telVentaMat.trim(), nombre: clienteVentaMat.trim() }],
+          { onConflict: "telefono" }
+        ),
+        supabase.from("movimientos_yolo").insert([
+          {
+            admin_propietario: ventaMatrizModal.admin_propietario || adminKeyActual,
+            tipo: "Ingreso Venta",
+            monto: Math.abs(montoCob),
+            afecta_ganancia_neta: true,
+            descripcion: `Venta ${ventaMatrizModal.plataforma} (${diasTot}d) a ${clienteVentaMat.trim()}`,
+            referencia_id: nuevaSub.id
+          }
+        ])
       ]);
 
       const msg = generarMensajeEntrega(
@@ -759,7 +760,11 @@ export default function ModuloStock({
 
       setVentaMatrizModal(null);
       setMensajeReemplazoListo(msg);
+      const fallo = (await guardado).some((r) => r.error);
       await recargarTodo();
+      if (fallo) {
+        return notificar("La venta se guardó, pero falta confirmar el perfil o el banco. Revísalos antes de volver a registrarla.", "error");
+      }
       notificar("¡Venta registrada desde la matriz!");
     } catch (err) {
       notificar("Error: " + err.message, "error");
@@ -926,12 +931,6 @@ export default function ModuloStock({
       const slot = libres[0];
       if (!slot) return notificar("Esa matriz no tiene perfiles libres", "error");
 
-      await liberarPerfil(perfilModal.perfil.id, perfilModal.subOcupante.id, { caido: true });
-      await supabase
-        .from("perfiles_matriz")
-        .update({ ocupado: true, caido: false })
-        .eq("id", slot.id);
-
       nuevosDatos = {
         ...nuevosDatos,
         origen: origenReempPersonita === "revendida" ? "revendida" : "stock",
@@ -944,8 +943,6 @@ export default function ModuloStock({
       };
     } else {
       if (!correoProvReempPersonita.trim()) return notificar("Escribe el correo de reemplazo", "error");
-      await liberarPerfil(perfilModal.perfil.id, perfilModal.subOcupante.id, { caido: true });
-
       nuevosDatos = {
         ...nuevosDatos,
         origen: "proveedor",
@@ -991,6 +988,12 @@ export default function ModuloStock({
 
     setPerfilModal(null);
     setMensajeReemplazoListo(msg);
+    await Promise.all([
+      liberarPerfil(perfilModal.perfil.id, sub.id, { caido: true }),
+      nuevosDatos.perfil_id
+        ? supabase.from("perfiles_matriz").update({ ocupado: true, caido: false }).eq("id", nuevosDatos.perfil_id)
+        : null
+    ]);
     await recargarTodo();
     notificar("¡Cliente reemplazado conservando su fecha de vencimiento!");
   };

@@ -282,11 +282,11 @@ export default function ModuloDirectorio({
       }));
 
       setSubRenovarDir(null);
+      if (!errorBanco) setMensajeActivo(generarMensajeRenovado(renovada, origenRenovarDir !== "misma"));
       await recargarTodo();
       if (errorBanco) {
         return notificar("La cuenta se renovó, pero falta confirmar el registro en el banco. Revisa sus movimientos antes de volver a registrar el cobro.", "error");
       }
-      setMensajeActivo(generarMensajeRenovado(renovada, origenRenovarDir !== "misma"));
       notificar(`¡Renovación guardada hasta ${formatearFechaDMA(nuevaFechaCorte)}!`, "exito", false, true);
     } catch (error) {
       notificar(error.message, "error");
@@ -473,24 +473,22 @@ export default function ModuloDirectorio({
 
       if (error) return notificar("Error al reemplazar: " + error.message, "error");
 
-      if (nuevosDatos.perfil_id) {
-        const { error: errorPerfil } = await supabase.from("perfiles_matriz")
-          .update({ ocupado: true, caido: false })
-          .eq("id", nuevosDatos.perfil_id);
-        if (errorPerfil) {
-          setSubReemplazo(null);
-          await recargarTodo();
-          return notificar("El reemplazo se guardó. Revisa la ocupación de los perfiles en Stock.", "error");
-        }
-      }
-      if (subReemplazo.perfil_id && subReemplazo.perfil_id !== nuevosDatos.perfil_id) {
-        await liberarPerfil(subReemplazo.perfil_id, subReemplazo.id, estabaCaida ? { caido: true } : {});
-      }
-
       setSubReemplazo(null);
-      await recargarTodo();
-      notificar("¡Reemplazo guardado conservando su vencimiento!");
       abrirMensajeDeSuscripcion(actualizada, "REEMPLAZO DE CUENTA");
+
+      const [ocupado] = await Promise.all([
+        nuevosDatos.perfil_id
+          ? supabase.from("perfiles_matriz").update({ ocupado: true, caido: false }).eq("id", nuevosDatos.perfil_id)
+          : null,
+        subReemplazo.perfil_id && subReemplazo.perfil_id !== nuevosDatos.perfil_id
+          ? liberarPerfil(subReemplazo.perfil_id, subReemplazo.id, estabaCaida ? { caido: true } : {})
+          : null
+      ]);
+      await recargarTodo();
+      if (ocupado?.error) {
+        return notificar("El reemplazo se guardó. Revisa la ocupación de los perfiles en Stock.", "error");
+      }
+      notificar("¡Reemplazo guardado conservando su vencimiento!");
     } catch {
       notificar("No se pudo confirmar el reemplazo. Revisa la cuenta en Directorio.", "error");
     } finally {

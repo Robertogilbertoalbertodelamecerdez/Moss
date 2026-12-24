@@ -683,13 +683,21 @@ export default function ModuloVentas({
     setGuardando(true);
     try {
       let clienteId = null;
+      let guardarCliente = null;
       if (tipoComprador === "cliente") {
-        const { data: cliData } = await supabase
+        const conocido = clientes.find((c) => c.telefono === telefono.trim());
+        const upsertCliente = () => supabase
           .from("clientes")
           .upsert([{ telefono: telefono.trim(), nombre: nombreCliente.trim() }], { onConflict: "telefono" })
           .select()
           .single();
-        if (cliData) clienteId = cliData.id;
+        if (conocido) {
+          clienteId = conocido.id;
+          if (conocido.nombre !== nombreCliente.trim()) guardarCliente = upsertCliente;
+        } else {
+          const { data: cliData } = await upsertCliente();
+          if (cliData) clienteId = cliData.id;
+        }
       }
 
       const esVentaMiaAMarcus = esSuperAdmin && tipoComprador === "subadmin";
@@ -697,7 +705,7 @@ export default function ModuloVentas({
         ? subAdminCompradorId || subAdmins[0]?.id || "admin"
         : null;
 
-      for (const item of itemsParaGuardar) {
+      const ventas = itemsParaGuardar.map((item) => {
         const precioFijoMarcusDefault = obtenerPrecioFijoMarcus(item.plataforma, item.meses);
 
         const sacoDeStockDeMateus =
@@ -721,9 +729,12 @@ export default function ModuloVentas({
 
         const targetAdminPropietario = esVentaMiaAMarcus ? subAdmIdElegido : adminKeyActual;
 
-        const { data: nuevaSub, error: errSub } = await supabase
-          .from("suscripciones")
-          .insert([{
+        return {
+          item,
+          reventaSinCobro,
+          esFieDeMarcusAMateus,
+          targetAdminPropietario,
+          fila: {
             admin_propietario: targetAdminPropietario,
             cliente_id: clienteId,
             tipo_comprador: esVentaMiaAMarcus ? "subadmin" : tipoComprador,
@@ -758,73 +769,68 @@ export default function ModuloVentas({
             fecha_venta: item.fechaVenta,
             fecha_corte: item.fechaCorte,
             estado: "Activa"
-          }])
-          .select()
-          .single();
+          }
+        };
+      });
 
-        if (errSub) throw errSub;
+      // Todas las cuentas del combo se guardan juntas: o entran todas o ninguna
+      const { data: nuevasSubs, error: errSub } = await supabase
+        .from("suscripciones")
+        .insert(ventas.map((venta) => venta.fila))
+        .select("id");
+      if (errSub) throw errSub;
 
+      // Con la venta guardada ya se puede entregar. Lo demás se envía a la vez.
+      const pendientes = guardarCliente ? [guardarCliente()] : [];
+      const movimientos = [];
+      ventas.forEach(({ item, reventaSinCobro, esFieDeMarcusAMateus, targetAdminPropietario }, i) => {
+        const referencia_id = nuevasSubs[i].id;
         if (item.origen === "revendida") {
           if (item.subsADarDeBaja.length > 0) {
-            const { error: errBaja } = await supabase
+            pendientes.push(supabase
               .from("suscripciones")
               .update({ estado: "Revendida", perfil_id: null })
-              .in("id", item.subsADarDeBaja);
-            if (errBaja) throw errBaja;
+              .in("id", item.subsADarDeBaja));
           }
           if (item.perfilIdUsado) {
-            await supabase
+            pendientes.push(supabase
               .from("perfiles_matriz")
               .update({ ocupado: true, caido: false })
-              .eq("id", item.perfilIdUsado);
+              .eq("id", item.perfilIdUsado));
           }
         }
 
         if (item.origen === "stock" && item.matrizIdUsada) {
-          if (item.tipoCuenta === "Cuenta Completa") {
-            await supabase
-              .from("perfiles_matriz")
-              .update({ ocupado: true })
-              .eq("matriz_id", item.matrizIdUsada);
-          } else if (item.perfilIdUsado) {
-            await supabase
-              .from("perfiles_matriz")
-              .update({ ocupado: true })
-              .eq("id", item.perfilIdUsado);
-          }
+          const ocupar = supabase.from("perfiles_matriz").update({ ocupado: true });
+          if (item.tipoCuenta === "Cuenta Completa") pendientes.push(ocupar.eq("matriz_id", item.matrizIdUsada));
+          else if (item.perfilIdUsado) pendientes.push(ocupar.eq("id", item.perfilIdUsado));
         }
 
         if (!reventaSinCobro) {
-          await supabase.from("movimientos_yolo").insert([{
+          movimientos.push({
             admin_propietario: targetAdminPropietario,
             tipo: "Ingreso Venta",
             monto: Math.abs(Number(item.precioVenta)),
             afecta_ganancia_neta: true,
             descripcion: `${item.origen === "revendida" ? "Reventa" : "Venta"} ${item.plataforma} (${item.diasTotales}d) a ${nombreCliente.trim()}`,
-            referencia_id: nuevaSub.id
-          }]);
+            referencia_id
+          });
         }
 
-        if (esVentaMiaAMarcus && Number(item.costoFinal) > 0) {
-          await supabase.from("movimientos_yolo").insert([{
-            admin_propietario: "admin",
+        if (!esFieDeMarcusAMateus && Number(item.costoFinal) > 0) {
+          movimientos.push({
+            admin_propietario: esVentaMiaAMarcus ? "admin" : adminKeyActual,
             tipo: "Costo Proveedor",
             monto: -Math.abs(Number(item.costoFinal)),
             afecta_ganancia_neta: true,
-            descripcion: `Pago a proveedor ${item.provNombreFinal || "Externo"} por ${item.plataforma} (Vendida a ${nombreCliente.trim()})`,
-            referencia_id: nuevaSub.id
-          }]);
-        } else if (!esFieDeMarcusAMateus && !esVentaMiaAMarcus && Number(item.costoFinal) > 0) {
-          await supabase.from("movimientos_yolo").insert([{
-            admin_propietario: adminKeyActual,
-            tipo: "Costo Proveedor",
-            monto: -Math.abs(Number(item.costoFinal)),
-            afecta_ganancia_neta: true,
-            descripcion: `Pago a proveedor ${item.provNombreFinal || "Externo"} por ${item.plataforma}`,
-            referencia_id: nuevaSub.id
-          }]);
+            descripcion: `Pago a proveedor ${item.provNombreFinal || "Externo"} por ${item.plataforma}` +
+              (esVentaMiaAMarcus ? ` (Vendida a ${nombreCliente.trim()})` : ""),
+            referencia_id
+          });
         }
-      }
+      });
+      if (movimientos.length) pendientes.push(supabase.from("movimientos_yolo").insert(movimientos));
+      const guardado = Promise.all(pendientes);
 
       const msgObj = construirMensajeConSoporte(
         nombreCliente.trim(),
@@ -840,7 +846,11 @@ export default function ModuloVentas({
       setNombreCliente("");
       setCarritoCombo([]);
       limpiarCamposCuentaActual();
+      const fallo = (await guardado).some((r) => r.error);
       await recargarTodo();
+      if (fallo) {
+        return notificar("La venta se guardó, pero falta confirmar el perfil o el banco. Revísalos antes de volver a registrarla.", "error");
+      }
       notificar("¡Venta registrada con éxito!");
     } catch (err) {
       notificar("Error: " + err.message, "error");
