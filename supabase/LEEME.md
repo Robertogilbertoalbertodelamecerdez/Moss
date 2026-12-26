@@ -1,24 +1,23 @@
-# Seguridad MOSS: cómo activarla
+# Cerrar la base de datos de MOSS
 
-El código ya está listo. Mientras no hagas estos pasos, la app funciona igual que
-antes (base de datos abierta). Hazlos en este orden:
+1. Sube la última versión y espera a que Vercel termine.
+2. En MOSS, **cierra sesión y vuelve a entrar** con tu usuario.
+3. En **Supabase → SQL Editor** pega `seguridad_rls.sql` completo y pulsa **Run**.
+   Si falta la sesión segura, se detiene solo y no cambia nada.
+4. Recarga MOSS y revisa tu panel y el portal de un revendedor.
+   A quien tuviera la sesión vencida se le pedirá entrar otra vez.
+5. Escribe `/seguridad` al bot de Telegram: debe decir que la base está cerrada.
+6. Cambia los PIN de los revendedores: estuvieron visibles mientras la base estaba abierta.
 
-1. **Vercel → Settings → Environment Variables** (Production y Preview):
-   - `SUPABASE_SECRET_KEY`: Supabase → Project Settings → API Keys → *Secret key*.
-   - `MOSS_ADMIN_USUARIO`: tu usuario de admin.
-   - `MOSS_ADMIN_PIN`: un PIN **nuevo** (el anterior estuvo visible en el código).
-2. **Redeploy** en Vercel y entra una vez a la app con tu nuevo PIN.
-3. **Supabase → SQL Editor**: pega `seguridad_rls.sql` completo y pulsa *Run*.
-4. Entra de nuevo y prueba: tu panel, el de un sub-admin y el portal de un revendedor.
+Si algo falla, ejecuta `deshacer_rls.sql` y todo vuelve a como estaba.
 
-Si algo falla después del paso 3, ejecuta `deshacer_rls.sql` y todo vuelve a como estaba.
+## Variables necesarias en Vercel
 
-Para probar en tu PC, agrega las mismas tres variables a `.env.local`.
+- `SUPABASE_SECRET_KEY`: Supabase → Project Settings → API Keys → *Secret key*.
+- `MOSS_ADMIN_USUARIO` y `MOSS_ADMIN_PIN`: tu acceso. El PIN de respaldo del código es público.
 
 ## Cómo funciona
 
-- `/api/login` (servidor) verifica usuario y PIN. Los PIN ya no se descargan en el navegador.
-- Con `SUPABASE_SECRET_KEY`, el login crea una sesión de Supabase Auth con el rol
-  (`admin`, `subadmin` o `revendedor`) en `app_metadata.moss_rol`.
-- Las reglas RLS de `seguridad_rls.sql` usan ese rol: los admins ven todo y los
-  revendedores solo lo de su portal. Sin sesión no se ve nada.
+- `/api/login` verifica usuario y PIN en el servidor y crea una sesión con el rol en `app_metadata`.
+- Las reglas usan ese rol. Sin sesión no se ve nada; un usuario desactivado deja de ver datos al momento.
+- Los intentos fallidos se guardan 30 días en `moss_accesos`, sin el PIN escrito.

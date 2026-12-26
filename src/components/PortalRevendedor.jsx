@@ -541,7 +541,7 @@ export default function PortalRevendedor({
             nombre: `${nomClienteFinal.trim()} (Cliente de ${revendedor.nombre})`
           }
         ],
-        { onConflict: "telefono" }
+        { onConflict: "telefono", ignoreDuplicates: true }
       );
 
       const { data: nuevaSub, error: errSub } = await supabase

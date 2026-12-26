@@ -70,6 +70,7 @@ export default function ModuloEstadisticas({
   esSuperAdmin = true,
   adminKeyActual = "admin",
   subAdmins = [],
+  subAdminsTodos = subAdmins,
   suscripciones = [],
   matrices = [],
   movimientosYolo = [],
@@ -176,8 +177,8 @@ export default function ModuloEstadisticas({
 
   // Lista de revendedores del Admin en vista (Excluye automáticamente a Marcus o cualquier Sub-Admin por nombre/teléfono)
   const revendedoresDelAdminVista = useMemo(() => {
-    const telefonosSubAdmins = subAdmins.map((sa) => String(sa.telefono || "").trim());
-    const nombresSubAdmins = subAdmins.map((sa) => String(sa.nombre || "").trim().toLowerCase());
+    const telefonosSubAdmins = subAdminsTodos.map((sa) => String(sa.telefono || "").trim());
+    const nombresSubAdmins = subAdminsTodos.map((sa) => String(sa.nombre || "").trim().toLowerCase());
 
     return revendedores.filter((r) => {
       if ((r.admin_propietario || "admin") !== adminEnVista) return false;
@@ -185,7 +186,7 @@ export default function ModuloEstadisticas({
       if (nombresSubAdmins.includes(String(r.nombre || "").trim().toLowerCase())) return false;
       return true;
     });
-  }, [revendedores, adminEnVista, subAdmins]);
+  }, [revendedores, adminEnVista, subAdminsTodos]);
 
   // =========================================================================
   // RANKING DEL CICLO SEMANAL: MUESTRA QUIÉN ES CADA PUESTO (NOMBRE Y TELÉFONO)

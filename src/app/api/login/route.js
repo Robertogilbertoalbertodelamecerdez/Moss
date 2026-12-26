@@ -1,6 +1,8 @@
 import { createClient } from "@supabase/supabase-js";
 import crypto from "node:crypto";
+import { after } from "next/server";
 import { credencialesAdmin } from "@/lib/server/credencialesAdmin";
+import { datosDeSolicitud, debeAnotarRechazo, registrarAcceso, taparUsuario } from "@/lib/server/seguridadMoss";
 import { SUPABASE_URL as URL_CONFIG, SUPABASE_ANON_KEY as ANON_CONFIG } from "@/config";
 
 /**
@@ -34,7 +36,7 @@ function limitarIntentos(ip) {
   }
   reg.n += 1;
   intentos.set(ip, reg);
-  return reg.n > MAX_INTENTOS;
+  return Math.max(0, reg.n - MAX_INTENTOS); // cuántos intentos van de más
 }
 
 // Cada fallo con el mismo usuario hace esperar más, aunque cambie la IP. No bloquea al dueño.
@@ -75,7 +77,9 @@ function coincideUsuario(fila, u) {
   );
 }
 
-async function crearSesionSupabase(sesion) {
+const mismosDatos = (a = {}, b = {}) => Object.keys(b).every((k) => (a[k] ?? null) === b[k]);
+
+async function crearSesionSupabase(sesion, pin) {
   if (!SECRET_KEY) return null;
 
   const admin = createClient(SUPABASE_URL, SECRET_KEY, {
@@ -85,14 +89,27 @@ async function crearSesionSupabase(sesion) {
   const idInterno =
     sesion.rol === "admin" ? "admin" : sesion.rol === "subadmin" ? sesion.subAdminId : sesion.revendedorId;
   const email = `${sesion.rol}-${idInterno}@usuarios.moss.app`.toLowerCase();
-  const password = crypto.randomBytes(24).toString("base64url");
+  // Siempre la misma mientras no cambie el PIN: así entrar en el celular no cierra la laptop
+  const password = crypto.createHmac("sha256", SECRET_KEY).update(`moss-sesion|${email}|${pin}`).digest("base64url");
   const app_metadata = {
     moss_rol: sesion.rol,
     admin_key: sesion.adminKey || null,
     revendedor_id: sesion.revendedorId ? String(sesion.revendedorId) : null
   };
 
-  // Buscar usuario existente por email
+  const publico = createClient(SUPABASE_URL, ANON_KEY, {
+    auth: { persistSession: false, autoRefreshToken: false }
+  });
+  const entrar = () => publico.auth.signInWithPassword({ email, password });
+  const directo = await entrar();
+  if (!directo.error && mismosDatos(directo.data.user?.app_metadata, app_metadata)) {
+    return {
+      access_token: directo.data.session.access_token,
+      refresh_token: directo.data.session.refresh_token
+    };
+  }
+
+  // Primera vez, PIN nuevo o rol distinto: buscar el usuario por email
   let userId = null;
   for (let page = 1; page <= 20 && !userId; page++) {
     const { data, error } = await admin.auth.admin.listUsers({ page, perPage: 200 });
@@ -115,10 +132,7 @@ async function crearSesionSupabase(sesion) {
     if (error) throw error;
   }
 
-  const publico = createClient(SUPABASE_URL, ANON_KEY, {
-    auth: { persistSession: false, autoRefreshToken: false }
-  });
-  const { data, error } = await publico.auth.signInWithPassword({ email, password });
+  const { data, error } = await entrar();
   if (error) throw error;
   return {
     access_token: data.session.access_token,
@@ -132,14 +146,18 @@ export async function GET() {
 }
 
 export async function POST(request) {
+  const { ip, navegador } = datosDeSolicitud(request);
+  const anotar = (evento) => after(() => registrarAcceso({ ip, navegador, ...evento }));
   if (vieneDeOtroSitio(request)) {
+    if (debeAnotarRechazo(ip)) anotar({ tipo: "rechazo" });
     return Response.json({ ok: false, error: "Solicitud no permitida" }, { status: 403 });
   }
   if (Number(request.headers.get("content-length") || 0) > 2000) {
     return Response.json({ ok: false, error: "Solicitud inválida" }, { status: 413 });
   }
-  const ip = request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || "local";
-  if (limitarIntentos(ip)) {
+  const deMas = limitarIntentos(ip);
+  if (deMas) {
+    if (deMas === 1) anotar({ tipo: "bloqueo" });
     return Response.json(
       { ok: false, error: "Demasiados intentos. Espera unos minutos." },
       { status: 429 }
@@ -160,7 +178,7 @@ export async function POST(request) {
   }
 
   try {
-    return await verificarYResponder(ip, u, p);
+    return await verificarYResponder(ip, u, p, anotar);
   } catch (err) {
     console.error("[login] Error del servidor:", err?.message || err);
     return Response.json(
@@ -184,14 +202,19 @@ async function leerUsuarios(tabla) {
   return data || [];
 }
 
-async function verificarYResponder(ip, u, p) {
+async function verificarYResponder(ip, u, p, anotar) {
   let sesion = null;
+  let conocida = null; // de quién es el usuario escrito, aunque el PIN esté mal
   const cred = credencialesAdmin();
 
-  if (iguales(u, cred.usuario.toLowerCase()) && iguales(p, cred.pin)) {
+  const describir = (fila, rol) => `${fila.nombre} (${rol}${fila.activo === false ? ", desactivado" : ""})`;
+  if (iguales(u, cred.usuario.toLowerCase())) conocida = "Tu cuenta de administrador";
+  if (conocida && iguales(p, cred.pin)) {
     sesion = { rol: "admin", adminKey: "admin", nombre: cred.nombre };
   } else {
     const subAdmins = await leerUsuarios("sub_admins");
+    const saEscrito = subAdmins.find((x) => coincideUsuario(x, u));
+    if (saEscrito) conocida ||= describir(saEscrito, "admin asociado");
     const sa = subAdmins.find(
       (x) => x.activo !== false && coincideUsuario(x, u) && iguales(String(x.pin || "1234").trim(), p)
     );
@@ -206,6 +229,8 @@ async function verificarYResponder(ip, u, p) {
       };
     } else {
       const revendedores = await leerUsuarios("revendedores");
+      const revEscrito = revendedores.find((x) => coincideUsuario(x, u));
+      if (revEscrito) conocida ||= describir(revEscrito, "revendedor");
       const rev = revendedores.find(
         (x) => x.activo !== false && coincideUsuario(x, u) && iguales(String(x.pin || "1234").trim(), p)
       );
@@ -216,17 +241,19 @@ async function verificarYResponder(ip, u, p) {
   }
 
   if (!sesion) {
+    anotar({ tipo: "fallo", usuario: conocida ? u : taparUsuario(u), cuenta: conocida });
     await frenarFallo(u);
     return Response.json({ ok: false, error: "Usuario o PIN incorrecto" }, { status: 401 });
   }
 
   intentos.delete(ip);
   fallos.delete(u);
+  anotar({ tipo: "entrada", usuario: u, cuenta: conocida });
 
   let supabaseSession = null;
   let errorSesionSegura = null;
   try {
-    supabaseSession = await crearSesionSupabase(sesion);
+    supabaseSession = await crearSesionSupabase(sesion, p);
   } catch (err) {
     errorSesionSegura = String(err?.message || err || "error desconocido");
     console.error("[login] No se pudo crear la sesión de Supabase:", errorSesionSegura);

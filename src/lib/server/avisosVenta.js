@@ -1,5 +1,5 @@
 import "server-only";
-import { baseDeDatos } from "@/lib/server/informesTelegram";
+import { baseDeDatos } from "@/lib/server/baseDeDatos";
 import { escaparTelegram as escapar, negritaTelegram as negrita } from "@/lib/server/telegramMoss";
 
 const VIGENCIA_MS = 5 * 60 * 1000;

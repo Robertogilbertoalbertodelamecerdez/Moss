@@ -107,6 +107,7 @@ $null = Invoke-MossTelegram 'setMyCommands' @{ commands = @(
     @{ command = 'claves'; description = 'Contraseñas por cambiar y cupos que se liberan' },
     @{ command = 'ventas'; description = 'Ventas de hoy, ayer, semana o mes' },
     @{ command = 'pagos'; description = 'Pagos pendientes' },
+    @{ command = 'seguridad'; description = 'Intentos fallidos y accesos' },
     @{ command = 'ayuda'; description = 'Lista de comandos' },
     @{ command = 'help'; description = 'Lista de comandos' }
 ) }

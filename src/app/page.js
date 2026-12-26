@@ -236,6 +236,11 @@ export default function MossCRM() {
 
     // Si la base no responde, avisar en vez de mostrar todo en cero
     const errorCarga = [mRes, sRes, yRes, platRes].find((r) => r.error)?.error;
+    // Con la base cerrada, "permiso denegado" significa que la sesión venció
+    if (errorCarga && (errorCarga.code === "42501" || /JWT/i.test(errorCarga.message || ""))) {
+      window.dispatchEvent(new Event("moss-sesion-vencida"));
+      return;
+    }
     if (errorCarga) {
       const ahora = Date.now();
       if (ahora - (avisoCargaRef.current || 0) > 60000) {
@@ -561,8 +566,21 @@ export default function MossCRM() {
     }
   }, []);
 
+  useEffect(() => {
+    const alVencer = () => {
+      cerrarSesion();
+      const id = Date.now();
+      setToast({ id, texto: "Tu sesión venció. Vuelve a entrar para ver tus datos.", tipo: "error" });
+      setTimeout(() => setToast((actual) => (actual?.id === id ? null : actual)), 10000);
+    };
+    window.addEventListener("moss-sesion-vencida", alVencer);
+    return () => window.removeEventListener("moss-sesion-vencida", alVencer);
+  }, [cerrarSesion]);
+
   if (!montado) return null;
 
+  // Los desactivados conservan sus datos, pero no aparecen en las pantallas
+  const subAdminsActivos = subAdmins.filter((sa) => sa.activo !== false);
   const esSuperAdmin = sesionActual?.rol === "admin";
   const esSubAdmin = sesionActual?.rol === "subadmin";
   const adminKeyActual = esSubAdmin ? sesionActual.subAdminId : "admin";
@@ -958,7 +976,7 @@ export default function MossCRM() {
   const cantidadCaidos = misSuscripcionesPropias.filter((s) => !s.en_papelera && s.estado === "Caida").length;
 
   const subAdminsConDeudaCount = esSuperAdmin
-    ? subAdmins.filter((sa) => calcularEstadoFieSubAdmin(sa.id).deudaRestante > 0).length
+    ? subAdminsActivos.filter((sa) => calcularEstadoFieSubAdmin(sa.id).deudaRestante > 0).length
     : 0;
   const cobrosPendientesCount = misNotificacionesCobro.filter((n) => !n.pagado).length;
 
@@ -1391,14 +1409,14 @@ export default function MossCRM() {
             {/* ===================================================================== */}
             {/* BARRA VISIBLE DE DEUDA AL FÍE DE ADMINS ASOCIADOS (SOLO PARA MATEUS)  */}
             {/* ===================================================================== */}
-            {esSuperAdmin && subAdmins.length > 0 && (
+            {esSuperAdmin && subAdminsActivos.length > 0 && (
               <div className="bg-panel border border-amber-500/30 rounded-2xl p-3.5 flex flex-wrap items-center justify-between gap-3 shadow-lg">
                 <div className="flex flex-wrap items-center gap-3">
                   <span className="px-2.5 py-1 rounded-xl bg-amber-400 text-black font-bold text-xs flex items-center gap-1.5">
                     <ShieldCheck className="w-4 h-4" /> Deuda al Fíe de Admins
                   </span>
 
-                  {subAdmins.map((sa) => {
+                  {subAdminsActivos.map((sa) => {
                     const est = calcularEstadoFieSubAdmin(sa.id);
                     return (
                       <div
@@ -1487,7 +1505,7 @@ export default function MossCRM() {
                 esSuperAdmin={esSuperAdmin}
                 sesionActual={sesionActual}
                 adminKeyActual={adminKeyActual}
-                subAdmins={subAdmins}
+                subAdmins={subAdminsActivos}
                 matrices={matrices}
                 clientes={clientes}
                 proveedores={proveedores}
@@ -1504,7 +1522,8 @@ export default function MossCRM() {
               <ModuloEstadisticas
                 esSuperAdmin={esSuperAdmin}
                 adminKeyActual={adminKeyActual}
-                subAdmins={subAdmins}
+                subAdmins={subAdminsActivos}
+                subAdminsTodos={subAdmins}
                 suscripciones={suscripciones}
                 matrices={matrices}
                 movimientosYolo={movimientosYolo}
@@ -1522,7 +1541,7 @@ export default function MossCRM() {
                 matrizInicialId={busquedaDestino.tab === "stock" ? busquedaDestino.matrizId : null}
                 esSuperAdmin={esSuperAdmin}
                 adminKeyActual={adminKeyActual}
-                subAdmins={subAdmins}
+                subAdmins={subAdminsActivos}
                 matrices={matrices}
                 movimientosYolo={movimientosYolo}
                 perfilesCreadosPorMatriz={perfilesCreadosPorMatriz}
@@ -1550,7 +1569,7 @@ export default function MossCRM() {
                 busquedaInicial={busquedaDestino.tab === "directorio" ? busquedaDestino.texto : ""}
                 esSuperAdmin={esSuperAdmin}
                 adminKeyActual={adminKeyActual}
-                subAdmins={subAdmins}
+                subAdmins={subAdminsActivos}
                 suscripciones={suscripciones}
                 matrices={matrices}
                 clientes={clientes}
@@ -1769,12 +1788,12 @@ export default function MossCRM() {
                 </div>
 
                 {/* SECCIÓN DEUDA AL FÍE DE SUB-ADMINS DENTRO DE ALERTAS/COBROS */}
-                {esSuperAdmin && subAdmins.length > 0 && (
+                {esSuperAdmin && subAdminsActivos.length > 0 && (
                   <div className="space-y-2 pb-3 border-b border-edge-soft">
                     <h4 className="text-xs font-bold uppercase text-amber-300">
                       👑 Deuda al Fíe de Usuarios Admin Asociados
                     </h4>
-                    {subAdmins.map((sa) => {
+                    {subAdminsActivos.map((sa) => {
                       const est = calcularEstadoFieSubAdmin(sa.id);
                       return (
                         <div

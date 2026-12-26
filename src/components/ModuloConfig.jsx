@@ -38,7 +38,7 @@ export default function ModuloConfig({
   esSuperAdmin = true,
   adminKeyActual = "admin",
   sesionActual = null,
-  subAdmins = [],
+  subAdmins: subAdminsTodos = [],
   matrices = [],
   suscripciones = [],
   clientes = [],
@@ -53,6 +53,9 @@ export default function ModuloConfig({
   recargarTodo,
   notificar
 }) {
+  const subAdmins = subAdminsTodos.filter((sa) => sa.activo !== false);
+  const subAdminsInactivos = subAdminsTodos.filter((sa) => sa.activo === false);
+  const hayAdminsAsociados = subAdmins.length > 0;
   const subAdminActualObj = !esSuperAdmin
     ? subAdmins.find((sa) => sa.id === adminKeyActual)
     : null;
@@ -449,6 +452,14 @@ export default function ModuloConfig({
     notificar(`Usuario Admin ${nombreSubAdm.trim()} creado`);
   };
 
+  // No borra nada: solo deja de entrar y de aparecer en las pantallas
+  const cambiarActivoSubAdmin = async (sa, activo) => {
+    const { error } = await supabase.from("sub_admins").update({ activo }).eq("id", sa.id);
+    if (error) return notificar("No se pudo cambiar: " + error.message, "error");
+    await recargarTodo();
+    notificar(activo ? `${sa.nombre} está activo otra vez` : `${sa.nombre} desactivado. Sus ventas y matrices siguen guardadas.`);
+  };
+
   const guardarEdicionSubAdmin = async () => {
     if (!editSubAdm) return;
     await supabase
@@ -640,7 +651,7 @@ export default function ModuloConfig({
               <Users className="w-4 h-4 text-accent" /> Revendedores
             </h3>
             <p className="text-xs text-gray-400 mt-0.5">
-              {esSuperAdmin ? "Tuyos y de Marcus" : "Tus agentes de reventa"}
+              {esSuperAdmin && hayAdminsAsociados ? "Tuyos y de tus admins asociados" : "Tus agentes de reventa"}
             </p>
           </div>
           <button
@@ -660,7 +671,9 @@ export default function ModuloConfig({
               <h3 className="font-bold text-amber-300 text-sm flex items-center gap-2">
                 <ShieldCheck className="w-4 h-4 text-amber-400" /> Usuarios Admin ({subAdmins.length})
               </h3>
-              <p className="text-xs text-gray-400 mt-0.5">Cobrar Fíe e Historial</p>
+              <p className="text-xs text-gray-400 mt-0.5">
+                {subAdminsInactivos.length > 0 ? `Desactivados: ${subAdminsInactivos.length}` : "Cobrar Fíe e Historial"}
+              </p>
             </div>
             <button
               onClick={() => setModalSubAdmins(true)}
@@ -764,11 +777,11 @@ export default function ModuloConfig({
             </div>
 
             <form onSubmit={agregarSubAdmin} className="bg-well border border-edge-soft rounded-2xl p-4 space-y-3">
-              <p className="text-xs font-bold text-amber-300">+ Crear Nuevo Usuario Admin (Ej: Marcus)</p>
+              <p className="text-xs font-bold text-amber-300">+ Crear Nuevo Usuario Admin (Ej: Juan)</p>
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
                 <input
                   type="text"
-                  placeholder="Nombre (Ej: Marcus) *"
+                  placeholder="Nombre (Ej: Juan) *"
                   value={nombreSubAdm}
                   onChange={(e) => setNombreSubAdm(e.target.value)}
                   className="bg-panel border border-edge rounded-xl p-2 text-xs text-white"
@@ -900,6 +913,14 @@ export default function ModuloConfig({
                             Revendedores ({revendedores.filter((r) => r.admin_propietario === sa.id).length})
                           </button>
 
+                          <button
+                            type="button"
+                            onClick={() => cambiarActivoSubAdmin(sa, false)}
+                            className="px-3 py-2 bg-gray-800 text-gray-200 border border-gray-600 rounded-xl font-bold cursor-pointer"
+                          >
+                            Desactivar
+                          </button>
+
                           <button onClick={() => setEditSubAdm(sa)} className="p-1.5 text-gray-400 hover:text-amber-300">
                             <Edit3 className="w-4 h-4" />
                           </button>
@@ -909,6 +930,21 @@ export default function ModuloConfig({
                   </div>
                 );
               })}
+              {subAdminsInactivos.map((sa) => (
+                <div key={sa.id} className="bg-well border border-edge-soft p-4 rounded-2xl flex flex-wrap justify-between items-center gap-3 text-xs">
+                  <div>
+                    <p className="font-bold text-gray-300 text-sm">{sa.nombre} · Desactivado</p>
+                    <p className="text-gray-400">No puede entrar ni aparece en tus pantallas. Sus ventas y matrices siguen guardadas.</p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => cambiarActivoSubAdmin(sa, true)}
+                    className="px-3 py-2 bg-raised text-accent border border-accent/50 rounded-xl font-bold cursor-pointer"
+                  >
+                    Reactivar
+                  </button>
+                </div>
+              ))}
             </div>
           </div>
         </div>
@@ -1170,14 +1206,14 @@ export default function ModuloConfig({
                   onChange={(e) => setNuevaPlatPrecioRev(e.target.value)}
                   className="bg-panel border border-purple-500 rounded-xl p-2 text-xs text-white font-bold"
                 />
-                <input
+                {hayAdminsAsociados && (<input
                   type="number"
                   step="0.5"
-                  placeholder="Marcus Bs"
+                  placeholder="Admin Bs"
                   value={nuevaPlatPrecioSubAdmin}
                   onChange={(e) => setNuevaPlatPrecioSubAdmin(e.target.value)}
                   className="bg-panel border border-amber-400 rounded-xl p-2 text-xs text-amber-300 font-bold"
-                />
+                />)}
               </div>
 
               <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
@@ -1272,8 +1308,8 @@ export default function ModuloConfig({
                               className="w-full mt-0.5 bg-panel border border-purple-500 rounded-lg p-2 text-xs text-white font-bold text-center"
                             />
                           </div>
-                          <div>
-                            <label className="text-[11px] text-amber-300 font-bold">👑 Marcus (Bs)</label>
+                          {hayAdminsAsociados && (<div>
+                            <label className="text-[11px] text-amber-300 font-bold">👑 Admin asociado (Bs)</label>
                             <input
                               type="number"
                               step="0.5"
@@ -1281,7 +1317,7 @@ export default function ModuloConfig({
                               onChange={(e) => setPlatEditando({ ...platEditando, precioSubAdmin: e.target.value })}
                               className="w-full mt-0.5 bg-panel border border-amber-400 rounded-lg p-2 text-xs text-amber-300 font-bold text-center"
                             />
-                          </div>
+                          </div>)}
                         </div>
 
                         <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
@@ -1364,9 +1400,9 @@ export default function ModuloConfig({
                           <span className="px-2 py-1 rounded-lg bg-purple-950/50 border border-purple-500/40 text-purple-300 font-bold">
                             Rev: Bs {p.precioRevendedor ?? 10}
                           </span>
-                          <span className="px-2 py-1 rounded-lg bg-amber-950/50 border border-amber-400/50 text-amber-300 font-bold">
-                            👑 Marcus: Bs {p.precioSubAdmin ?? p.precioRevendedor ?? 10}
-                          </span>
+                          {hayAdminsAsociados && (<span className="px-2 py-1 rounded-lg bg-amber-950/50 border border-amber-400/50 text-amber-300 font-bold">
+                            👑 Admin: Bs {p.precioSubAdmin ?? p.precioRevendedor ?? 10}
+                          </span>)}
 
                           <button
                             type="button"

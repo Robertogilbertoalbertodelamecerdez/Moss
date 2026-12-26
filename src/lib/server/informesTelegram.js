@@ -1,9 +1,10 @@
 import "server-only";
-import { createClient } from "@supabase/supabase-js";
-import { SUPABASE_URL, extraerFechaLocalISO, formatearFechaDMA, obtenerFechaBoliviaISO, obtenerLunesDeSemanaBolivia, sumarDiasBoliviaISO } from "@/config";
+import { extraerFechaLocalISO, formatearFechaDMA, obtenerFechaBoliviaISO, obtenerLunesDeSemanaBolivia, sumarDiasBoliviaISO } from "@/config";
 import { admiteCobroRevendedor, esCobroPendienteRevendedor } from "@/utils/cobrosRevendedor";
 import { calcularGananciaVenta } from "@/utils/ganancia";
 import { esReventaSinCobro } from "@/utils/ventasRegistradas";
+import { baseDeDatos } from "@/lib/server/baseDeDatos";
+import { informeSeguridad, resumenSeguridad } from "@/lib/server/seguridadMoss";
 import { escaparTelegram as escapar, negritaTelegram as negrita } from "@/lib/server/telegramMoss";
 
 const moneda = (monto) => `Bs ${monto.toFixed(2)}`;
@@ -21,25 +22,9 @@ const ayuda = [
   `${negrita("/claves")} — matrices donde conviene cambiar la contraseña y cuántos cupos se liberan`,
   `${negrita("/ventas")} — hoy, ayer, semana o mes. Ejemplo: /ventas ayer`,
   `${negrita("/pagos")} — cobros pendientes de revendedores y fiado de subadministradores`,
+  `${negrita("/seguridad")} — intentos fallidos, bloqueos y entradas. Usa /seguridad semana para ver 7 días`,
   `${negrita("/ayuda")} o ${negrita("/help")} — muestra esta lista`
 ].join("\n\n");
-
-export function baseDeDatos() {
-  const llave = process.env.SUPABASE_SECRET_KEY || process.env.SUPABASE_SERVICE_ROLE_KEY;
-  if (!llave) throw new Error("Falta la configuración de Supabase para Telegram.");
-  return createClient(SUPABASE_URL, llave, {
-    auth: { persistSession: false, autoRefreshToken: false },
-    global: {
-      fetch: (input, init) => {
-        const headers = new Headers(init?.headers);
-        if (llave.startsWith("sb_secret_") && headers.get("Authorization") === `Bearer ${llave}`) {
-          headers.delete("Authorization");
-        }
-        return fetch(input, { ...init, headers, cache: "no-store", signal: AbortSignal.timeout(8500) });
-      }
-    }
-  });
-}
 
 const delAdmin = (consulta, campo = "admin_propietario") => consulta.or(`${campo}.eq.admin,${campo}.is.null`);
 
@@ -77,6 +62,7 @@ function interpretarConsulta(texto) {
   if (/^\/liberar(\s|$)/.test(consulta)) {
     return { tipo: "liberar", solo: pideHoy && pideManana ? null : pideManana ? "manana" : "hoy" };
   }
+  if (/\b(seguridad|accesos?)\b/.test(consulta)) return { tipo: "seguridad", dias: periodo === "semana" ? 7 : 1 };
   if (/\b(claves?|contrasenas?)\b/.test(consulta)) return { tipo: "claves" };
   if (/\b(vencimientos?|vencen?|vencer|caducan?)\b/.test(consulta)) {
     return { tipo: "vencimientos", solo: pideHoy === pideManana ? null : pideHoy ? "hoy" : "manana" };
@@ -146,7 +132,7 @@ async function informePagos(db) {
     leerFilas(() => db.from("suscripciones").select("id,admin_propietario,tipo_comprador,matriz_id,nombre_proveedor,costo_proveedor")
       .neq("admin_propietario", "admin").not("pagado_al_admin", "is", true).not("en_papelera", "is", true)),
     leerFilas(() => delAdmin(db.from("movimientos_yolo").select("id,referencia_id,monto").eq("tipo", "Abono Fie Admin"))),
-    leerFilas(() => db.from("sub_admins").select("id,nombre"))
+    leerFilas(() => db.from("sub_admins").select("id,nombre").not("activo", "is", false))
   ]);
   const cuentasPorId = new Map(cuentasPendientes.map((cuenta) => [cuenta.id, cuenta]));
   const faltantes = [...new Set(avisos.map((aviso) => aviso.suscripcion_id).filter((id) => id && !cuentasPorId.has(id)))];
@@ -432,9 +418,10 @@ export async function responderConsultaTelegram(texto, ahora = new Date()) {
   if (consulta.tipo === "ventas") return informeVentas(db, hoy, consulta.periodo);
   if (consulta.tipo === "pagos") return informePagos(db);
   if (consulta.tipo === "vencimientos") return informeVencimientos(db, hoy, consulta.solo);
+  if (consulta.tipo === "seguridad") return informeSeguridad(consulta.dias, ahora);
   if (consulta.tipo === "claves") return informeClaves(db, hoy);
   if (consulta.tipo === "liberar") return informeLiberar(db, hoy, consulta.solo);
   const partes = await Promise.all([informeVentas(db, hoy, "ayer"), informeVencimientos(db, hoy, null, false),
-    resumenClaves(db, hoy), informePagos(db)]);
+    resumenClaves(db, hoy), informePagos(db), resumenSeguridad(ahora)]);
   return [negrita(`MOSS · Reporte del ${formatearFechaDMA(hoy)}`), ...partes].join("\n\n");
 }

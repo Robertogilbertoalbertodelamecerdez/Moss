@@ -603,7 +603,7 @@ export default function ModuloDirectorio({
 
       if (esSuperAdmin) {
         if (vistaAdminDir === "admin") {
-          if (owner !== "admin" && !vinculadaAMateus) return false;
+          if (owner !== "admin" && !(vinculadaAMateus && subAdmins.some((sa) => sa.id === owner))) return false;
         } else {
           if (owner !== vistaAdminDir) return false;
         }
@@ -1925,7 +1925,7 @@ export default function ModuloDirectorio({
 
               <div>
                 <label className="text-xs text-amber-300 font-bold">
-                  👑 Costo Proveedor / Precio al Fíe a Marcus (Bs):
+                  {subAdmins.length > 0 ? "👑 Costo Proveedor / Precio al Fíe (Bs):" : "Costo Proveedor (Bs):"}
                 </label>
                 <input
                   type="number"
