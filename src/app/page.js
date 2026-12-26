@@ -2,6 +2,7 @@
 import { esReventaSinCobro } from "@/utils/ventasRegistradas";
 import { calcularGananciaVenta } from "@/utils/ganancia";
 import { actualizarTextoMovimientoMatriz, textoMovimientoMatriz } from "@/utils/ciclosMatriz";
+import { cobrarConReintentos } from "@/utils/cobrarRevendedor";
 import { admiteCobroRevendedor, esCobroPendienteRevendedor } from "@/utils/cobrosRevendedor";
 import React, { useState, useEffect, useCallback, useRef } from "react";
 import {
@@ -818,87 +819,34 @@ export default function MossCRM() {
       monto_cobrar: s.precio_venta,
       creado_en: s.creado_en || s.fecha_venta
     }))
-  ];
-
-  const guardarCobroRevendedor = async (aviso) => {
-    const monto = Number(aviso.monto_cobrar);
-    if (!Number.isFinite(monto) || monto < 0) throw new Error("El cobro debe tener un importe válido.");
-
-    const consultarAvisos = () => {
-      const consulta = supabase.from("notificaciones_sistema").select("*")
-        .eq("suscripcion_id", aviso.suscripcion_id).eq("tipo", "venta_revendedor");
-      return adminKeyActual === "admin"
-        ? consulta.or("admin_destino.eq.admin,admin_destino.is.null")
-        : consulta.eq("admin_destino", adminKeyActual);
-    };
-    if (aviso.sinNotificacion) {
-      const { data: avisoExistente, error: errorAviso } = await consultarAvisos()
-        .order("creado_en", { ascending: false }).limit(1).maybeSingle();
-      if (errorAviso) throw new Error("No se pudo verificar si esta cuenta tiene un aviso de cobro.");
-      if (avisoExistente && (!aviso.creado_en || Date.parse(avisoExistente.creado_en) >= Date.parse(aviso.creado_en))) {
-        return avisoExistente.pagado ? null : guardarCobroRevendedor(avisoExistente);
-      }
-    }
-
-    const tabla = aviso.sinNotificacion ? "suscripciones" : "notificaciones_sistema";
-    const id = aviso.sinNotificacion ? aviso.suscripcion_id : aviso.id;
-    const campo = aviso.sinNotificacion ? "pagado_al_admin" : "pagado";
-    const cambios = aviso.sinNotificacion ? { [campo]: true } : { [campo]: true, leido: true };
-    let reclamo = supabase.from(tabla).update(cambios).eq("id", id).not(campo, "is", true);
-    if (aviso.sinNotificacion) reclamo = reclamo.not("en_papelera", "is", true).neq("estado", "Reembolsada");
-    const propietario = aviso.sinNotificacion ? "admin_propietario" : "admin_destino";
-    reclamo = adminKeyActual === "admin"
-      ? reclamo.or(`${propietario}.eq.admin,${propietario}.is.null`)
-      : reclamo.eq(propietario, adminKeyActual);
-    const { data, error } = await reclamo.select("id").maybeSingle();
-    if (error) throw new Error("No se pudo confirmar el estado del cobro.");
-    if (!data) return null;
-
-    const { error: errorBanco, status } = monto === 0 ? {} : await supabase.from("movimientos_yolo").insert({
-      admin_propietario: adminKeyActual,
-      tipo: "Ingreso Venta",
-      monto,
-      afecta_ganancia_neta: true,
-      descripcion: `Pago recibido (${aviso.nombre_revendedor || "Agente"}): ${aviso.titulo}`,
-      referencia_id: aviso.suscripcion_id
-    });
-    if (errorBanco) {
-      if (status >= 400 && status < 500) {
-        const restaurar = aviso.sinNotificacion ? { [campo]: false } : { [campo]: false, leido: Boolean(aviso.leido) };
-        const { error: errorReversion } = await supabase.from(tabla).update(restaurar).eq("id", id).eq(campo, true);
-        if (!errorReversion) throw new Error("El banco rechazó el movimiento. El cobro sigue pendiente.");
-      }
-      throw new Error("No se pudo confirmar el movimiento. Revisa el banco antes de registrar nuevamente ese pago.");
-    }
-
-    if (!aviso.sinNotificacion && aviso.suscripcion_id) {
-      const { data: pendientes, error: errorPendientes } = await consultarAvisos().not("pagado", "is", true).limit(1);
-      if (errorPendientes) return { monto, avisoError: "Falta verificar si quedan cobros de esa cuenta." };
-      if (!pendientes?.length) {
-        const { error: errorCuenta } = await supabase.from("suscripciones")
-          .update({ pagado_al_admin: true }).eq("id", aviso.suscripcion_id).select("id").single();
-        if (errorCuenta) return { monto, avisoError: "Falta actualizar el estado de la cuenta." };
-      }
-    }
-    return { monto };
-  };
+  ].sort((a, b) => Number(Boolean(a.pagado)) - Number(Boolean(b.pagado)));
 
   const procesarCobrosRevendedor = async (avisos) => {
     if (!avisos.length || guardandoCobros) return;
     setGuardandoCobros(true);
     let total = 0;
     let registrados = 0;
+    let revisados = 0;
     try {
       for (const aviso of avisos) {
-        const cobro = await guardarCobroRevendedor(aviso);
+        const cobro = await cobrarConReintentos(aviso, adminKeyActual);
+        revisados += 1;
         if (!cobro) continue;
-        total += cobro.monto;
         registrados += 1;
-        if (cobro.avisoError) throw new Error(cobro.avisoError);
+        if (!cobro.yaEnBanco) total += cobro.monto;
       }
-      notificar(registrados ? `Cobros confirmados por Bs ${total.toFixed(2)} en ${nombreBilleteraMostrada}.` : "Esos cobros ya fueron procesados.");
+      notificar(
+        !registrados
+          ? "Esos cobros ya fueron procesados."
+          : total > 0
+          ? `Cobros confirmados por Bs ${total.toFixed(2)} en ${nombreBilleteraMostrada}.`
+          : "Cobro confirmado. El dinero ya estaba en tu banco."
+      );
     } catch (error) {
-      notificar(`Bs ${total.toFixed(2)} confirmados en esta operación. ${error.message}`, "error");
+      notificar(
+        `${error.message} Confirmados ${revisados} de ${avisos.length}. Cuando tengas señal vuelve a tocar Marcar Pagado: no se cobra dos veces.`,
+        "error"
+      );
     } finally {
       try {
         await recargarTodo();
@@ -1881,7 +1829,7 @@ export default function MossCRM() {
                         disabled={guardandoCobros}
                         className="px-3.5 py-1.5 bg-accent text-black font-bold rounded-xl text-xs cursor-pointer"
                       >
-                        ✅ Marcar Todas como Pagadas ({cobrosPendientesCount})
+                        {guardandoCobros ? "Guardando..." : `✅ Marcar Todas como Pagadas (${cobrosPendientesCount})`}
                       </button>
                     )}
                   </div>
@@ -1913,12 +1861,11 @@ export default function MossCRM() {
                             </span>
                           ) : (
                             <button
-                              // eslint-disable-next-line react-hooks/refs -- El cobro y la recarga se ejecutan al hacer clic.
                               onClick={() => marcarCobroRevendedorComoPagado(n)}
                               disabled={guardandoCobros}
                               className="px-4 py-2 bg-accent hover:bg-accent-strong text-black font-bold rounded-xl text-xs flex items-center gap-1 cursor-pointer"
                             >
-                              <Check className="w-4 h-4" /> Marcar Pagado (+Bs {n.monto_cobrar})
+                              <Check className="w-4 h-4" /> {guardandoCobros ? "Guardando..." : `Marcar Pagado (+Bs ${n.monto_cobrar})`}
                             </button>
                           )}
                           {n.pagado && <button
