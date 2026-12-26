@@ -250,6 +250,13 @@ function identificarMatriz(matriz) {
   ].join("\n");
 }
 
+function vencimientoDeMatriz(matriz, hoy) {
+  const corte = extraerFechaLocalISO(matriz.fecha_corte_matriz);
+  if (!corte) return "La matriz no tiene fecha de vencimiento";
+  const cuando = corte < hoy ? "La matriz venció" : "La matriz vence";
+  return `${cuando}: ${formatearFechaDMA(corte)}${corte === hoy ? " (hoy)" : ""}`;
+}
+
 async function informeVencimientos(db, hoy, solo, detallado = true) {
   const dias = diasDelInforme(hoy, solo);
   const fechas = dias.map(([, fecha]) => fecha);
@@ -328,7 +335,8 @@ async function informeLiberar(db, hoy, solo) {
       const lineas = [
         identificarMatriz(matriz),
         `Clientes que vencen: ${vence.get(matriz.id)}`,
-        `Siguen vigentes después: ${siguen.get(matriz.id) || 0}`
+        `Siguen vigentes después: ${siguen.get(matriz.id) || 0}`,
+        vencimientoDeMatriz(matriz, hoy)
       ];
       if (estado) lineas.push(estado);
       return lineas.join("\n");
@@ -339,7 +347,7 @@ async function informeLiberar(db, hoy, solo) {
   const listos = matrices.filter((matriz) => pendientes.has(matriz.id));
   if (listos.length) {
     secciones.push([negrita("Cambios de contraseña pendientes"),
-      ...listos.map((matriz) => `${identificarMatriz(matriz)}\nAccesos por revocar en Stock: ${pendientes.get(matriz.id)}`)].join("\n\n"));
+      ...listos.map((matriz) => `${identificarMatriz(matriz)}\nAccesos por revocar en Stock: ${pendientes.get(matriz.id)}\n${vencimientoDeMatriz(matriz, hoy)}`)].join("\n\n"));
   }
   if (matrices.length) {
     secciones.push("Cuando termine el plan, revisa Liberar en Stock. Si cambias la contraseña de la plataforma, actualízala en MOSS y comparte la nueva con quienes siguen vigentes.");
@@ -403,7 +411,7 @@ async function informeClaves(db, hoy) {
       `${negrita(`Cupos que se liberan: ${cupos.length}`)}${nombres ? ` (${nombres})` : ""}`,
       `Clientes que pierden el acceso: ${accesos}`,
       `Siguen vigentes: ${siguen}${siguen ? ". Pásales la clave nueva" : ""}`,
-      `La matriz vence: ${formatearFechaDMA(matriz.fecha_corte_matriz)}`
+      vencimientoDeMatriz(matriz, hoy)
     ].join("\n");
   });
   return [negrita(`Cambiar contraseña: ${totalDeClaves(cambios)}`), ...fichas,

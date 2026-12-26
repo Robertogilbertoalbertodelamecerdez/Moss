@@ -1,0 +1,28 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "moss-dev",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": [
+        "run",
+        "dev"
+      ],
+      "port": 3000
+    },
+    {
+      "name": "afterbiteclick",
+      "runtimeExecutable": "npx",
+      "runtimeArgs": [
+        "-y",
+        "http-server",
+        "C:/Users/Mateus/afterbiteclick",
+        "-p",
+        "5178",
+        "-c-1",
+        "-s"
+      ],
+      "port": 5178
+    }
+  ]
+}
