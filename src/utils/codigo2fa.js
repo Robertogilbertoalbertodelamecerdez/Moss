@@ -8,7 +8,8 @@ const esClave = (clave) => /^[A-Z2-7]{16,128}$/.test(clave) && ![1, 3, 6].includ
 
 // Busca claves 2FA dentro de una nota libre
 export function extraerClaves2FA(nota = "") {
-  const texto = String(nota || "");
+  // Sin caracteres invisibles, y con "----" o "____" como separador entre datos
+  const texto = String(nota || "").replace(/[\u200B-\u200D\u2060\uFEFF]/g, "").replace(/[-_=]{2,}/g, " | ");
   const claves = new Set();
   const agregar = (candidata) => {
     const clave = limpiar(candidata);
@@ -18,11 +19,11 @@ export function extraerClaves2FA(nota = "") {
   // Enlaces otpauth://...?secret=CLAVE
   for (const [, clave] of texto.matchAll(/[?&]secret=([A-Za-z2-7=]+)/gi)) agregar(clave);
   // Clave seguida, sin ser parte de un correo. Sin números solo vale si va toda en mayúsculas.
-  for (const [clave] of texto.matchAll(/(?<![\w@.+-])[A-Za-z2-7]{16,128}(?![\w@.+-])/g)) {
+  for (const [clave] of texto.matchAll(/(?<![\w@.+-])[A-Za-z2-7]{16,128}(?![\w@+-]|\.\w)/g)) {
     if (/[A-Za-z]/.test(clave) && (/[2-7]/.test(clave) || clave === clave.toUpperCase())) agregar(clave);
   }
   // Clave escrita en grupos de 4: "abcd efgh 2345 ..."
-  for (const [grupo] of texto.matchAll(/(?<![\w@.+-])[A-Za-z2-7]{4}(?:[ -][A-Za-z2-7]{4}){3,15}(?![\w@.+-])/g)) {
+  for (const [grupo] of texto.matchAll(/(?<![\w@.+-])[A-Za-z2-7]{4}(?:[ -][A-Za-z2-7]{4}){3,15}(?![\w@+-]|\.\w)/g)) {
     if (/[A-Za-z]/.test(grupo) && /[2-7]/.test(grupo)) agregar(grupo);
   }
   return [...claves].slice(0, 3);

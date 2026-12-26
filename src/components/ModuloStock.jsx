@@ -664,7 +664,7 @@ export default function ModuloStock({
             diasTotales: diasConservados,
             fechaCorte: fechaCorteConservada,
             precioVenta: montoCob,
-            linkCodigo: enlaceCodigo(nuevaSub, matrizRevenderActiva)
+            linkCodigo: enlaceCodigo(nuevaSub, matrices)
           }
         ],
         "",
@@ -812,7 +812,7 @@ export default function ModuloStock({
             diasTotales: diasTot,
             fechaCorte: fechaCorteStr,
             precioVenta: montoCob,
-            linkCodigo: enlaceCodigo(nuevaSub, ventaMatrizModal)
+            linkCodigo: enlaceCodigo(nuevaSub, matrices)
           }
         ],
         "",
@@ -1042,7 +1042,7 @@ export default function ModuloStock({
           diasTotales: actualizada.dias_totales || 30,
           fechaCorte: actualizada.fecha_corte,
           precioVenta: actualizada.precio_venta,
-          linkCodigo: enlaceCodigo(actualizada, matrices.find((m) => m.id === actualizada.matriz_id))
+          linkCodigo: enlaceCodigo(actualizada, matrices)
         }
       ],
       "",
@@ -2291,7 +2291,7 @@ export default function ModuloStock({
                                     diasTotales: subOcup.dias_totales || 30,
                                     fechaCorte: subOcup.fecha_corte,
                                     precioVenta: subOcup.precio_venta,
-                                    linkCodigo: enlaceCodigo(subOcup, matriz)
+                                    linkCodigo: enlaceCodigo(subOcup, matrices)
                                   }
                                 ],
                                 "",
@@ -3675,7 +3675,7 @@ export default function ModuloStock({
                       pinPerfilEdit,
                       telRev,
                       "",
-                      enlaceCodigo(perfilModal.subOcupante, perfilModal.matriz)
+                      enlaceCodigo(perfilModal.subOcupante, matrices)
                     );
                     navigator.clipboard.writeText(msg);
                     notificar("¡Aviso de Contraseña copiado!");
@@ -3701,7 +3701,7 @@ export default function ModuloStock({
                       pinPerfilEdit,
                       telRev,
                       "",
-                      enlaceCodigo(perfilModal.subOcupante, perfilModal.matriz)
+                      enlaceCodigo(perfilModal.subOcupante, matrices)
                     );
                     enviarWhatsappDirecto(perfilModal.subOcupante?.telefono_cliente || "", msg);
                   }}

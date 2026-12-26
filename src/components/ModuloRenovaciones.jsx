@@ -231,7 +231,7 @@ export default function ModuloRenovaciones({
 
       setSubRenovar(null);
       if (!errorBanco) setMensajeRenovado(generarMensajeRenovado(
-        renovada, origenRenovacion !== "misma", enlaceCodigo(renovada, matrices.find((m) => m.id === renovada.matriz_id))
+        renovada, origenRenovacion !== "misma", enlaceCodigo(renovada, matrices)
       ));
       await recargarTodo();
       if (errorBanco) {

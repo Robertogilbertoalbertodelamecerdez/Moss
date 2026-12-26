@@ -839,7 +839,7 @@ export default function ModuloVentas({
         telefono.trim(),
         itemsParaGuardar.map((item, i) => ({
           ...item,
-          linkCodigo: enlaceCodigo(nuevasSubs[i], matrices.find((m) => m.id === nuevasSubs[i].matriz_id))
+          linkCodigo: enlaceCodigo(nuevasSubs[i], matrices)
         })),
         tipoComprador === "revendedor" || tipoComprador === "subadmin",
         subAdmIdElegido
@@ -997,7 +997,7 @@ export default function ModuloVentas({
                 diasTotales: v.dias_totales || 30,
                 fechaCorte: v.fecha_corte,
                 precioVenta: v.precio_venta,
-                linkCodigo: enlaceCodigo(v, matrices.find((m) => m.id === v.matriz_id))
+                linkCodigo: enlaceCodigo(v, matrices)
               };
               return (
                 <div key={v.id} className="bg-well border border-edge-soft rounded-2xl p-3.5 flex justify-between items-center gap-3">

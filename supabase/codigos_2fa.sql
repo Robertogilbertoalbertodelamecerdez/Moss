@@ -2,7 +2,7 @@
 -- MOSS · Enlace de código 2FA para los clientes
 -- ============================================================================
 -- Cada venta recibe un enlace propio. El cliente lo abre, toca Iniciar y ve el
--- código durante 5 minutos. Después tiene que pedirte permiso para usarlo otra vez.
+-- código durante 3 minutos. Después tiene que pedirte permiso para usarlo otra vez.
 --
 -- Necesita seguridad_rls.sql ya ejecutado. No borra nada y se puede repetir.
 -- CÓMO: Supabase > SQL Editor > pega el archivo completo > Run.
@@ -37,7 +37,7 @@ begin
     return new;
   end if;
   new.codigo_token := coalesce(new.codigo_token, old.codigo_token, nuevo_token);
-  -- Con otra cuenta u otra clave hay que iniciar sesión de nuevo: vuelve a tener sus 5 minutos
+  -- Con otra cuenta u otra clave hay que iniciar sesión de nuevo: vuelve a tener sus 3 minutos
   if coalesce(new.correo_cuenta, '') <> coalesce(old.correo_cuenta, '')
     or coalesce(new.password_cuenta, '') <> coalesce(old.password_cuenta, '') then
     new.codigo_inicio := null;

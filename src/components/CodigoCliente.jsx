@@ -1,6 +1,7 @@
 "use client";
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { Check, Copy, KeyRound } from "lucide-react";
+import { MINUTOS_CODIGO } from "@/utils/enlaceCodigo";
 
 const reloj = (ms) => {
   const s = Math.max(0, Math.ceil(ms / 1000));
@@ -122,7 +123,7 @@ export default function CodigoCliente() {
               ) : (
                 <li>Coloca el correo y la contraseña en la aplicación.</li>
               )}
-              <li>Recién cuando te pida el código del <b>AUTENTICADOR</b>, toca <b>Iniciar</b>. Tendrás <b>5 minutos</b>.</li>
+              <li>Recién cuando te pida el código del <b>AUTENTICADOR</b>, toca <b>Iniciar</b>. Tendrás <b>{MINUTOS_CODIGO} minutos</b>.</li>
             </ol>
             <p className="text-xs text-amber-300 text-left">
               Si te pide un código de la bandeja de entrada, este no sirve: vuelve y entra con la contraseña.
@@ -159,7 +160,7 @@ export default function CodigoCliente() {
           </p>
         ) : (
           <>
-            <p className="text-sm text-gray-300">Ya pasaron tus 5 minutos. Si todavía necesitas entrar, pide permiso para usarlo otra vez.</p>
+            <p className="text-sm text-gray-300">Ya pasaron tus {MINUTOS_CODIGO} minutos. Si todavía necesitas entrar, pide permiso para usarlo otra vez.</p>
             <button type="button" disabled={cargando} onClick={() => consultar("pedir")} className={botonPrincipal}>
               {cargando ? "Enviando…" : "Pedir otro código"}
             </button>

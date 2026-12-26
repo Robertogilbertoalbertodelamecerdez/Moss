@@ -412,7 +412,7 @@ export default function PortalRevendedor({
       return armarObjetoMensajeDeVenta(s, s.aviso_cambio === "reemplazo" ? "REEMPLAZO DE CUENTA" : "DATOS ACTUALIZADOS").completo;
     }
     return generarMensajeCambioCredencial(tipo, s.plataforma, s.correo_cuenta, s.password_cuenta, s.nombre_perfil, s.pin_perfil, revendedor.telefono, telSoporteAdmin,
-      enlaceCodigo(s, matrices.find((m) => m.id === s.matriz_id)));
+      enlaceCodigo(s, matrices));
   };
 
   const copiarCambio = async (s) => {
@@ -509,7 +509,7 @@ export default function PortalRevendedor({
           diasTotales: diasPlan,
           fechaCorte: s.fecha_corte,
           precioVenta: Number(s.precio_venta_revendedor || s.precio_venta || 0),
-          linkCodigo: enlaceCodigo(s, matrices.find((m) => m.id === s.matriz_id))
+          linkCodigo: enlaceCodigo(s, matrices)
         }
       ],
       "",

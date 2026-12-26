@@ -30,5 +30,5 @@ de clave, PIN, perfil o los reemplazos salen arriba en el portal de cada revende
 ## Enlace de código 2FA para los clientes
 
 Ejecuta `codigos_2fa.sql` una vez. Las cuentas cuya matriz tiene la clave 2FA en **Notas / 2FA**
-llevan un enlace en el mensaje de entrega. El cliente lo usa 5 minutos y después te pide permiso;
+llevan un enlace en el mensaje de entrega. El cliente lo usa 3 minutos y después te pide permiso;
 lo apruebas en MOSS o tocando el comando que te llega por Telegram (`/codigos` muestra los pedidos).

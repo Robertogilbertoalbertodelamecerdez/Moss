@@ -24,7 +24,7 @@ import SelectorPerfilRevender from "@/components/SelectorPerfilRevender";
 import Codigos2FA from "@/components/Codigos2FA";
 import { extraerDatosProveedor } from "@/utils/extractorProveedor";
 import { esRenovable } from "@/utils/renovables";
-import { enlaceCodigo } from "@/utils/enlaceCodigo";
+import { enlaceCodigo, MINUTOS_CODIGO } from "@/utils/enlaceCodigo";
 import { liberarPerfil, liberarPerfilesDeMatriz, ocupantesDePerfil } from "@/utils/perfiles";
 import { generarMensajeEntrega, generarMensajeRenovado, enviarWhatsappDirecto } from "@/utils/mensajesMoss";
 import {
@@ -284,7 +284,7 @@ export default function ModuloDirectorio({
 
       setSubRenovarDir(null);
       if (!errorBanco) setMensajeActivo(generarMensajeRenovado(
-        renovada, origenRenovarDir !== "misma", enlaceCodigo(renovada, matrices.find((m) => m.id === renovada.matriz_id))
+        renovada, origenRenovarDir !== "misma", enlaceCodigo(renovada, matrices)
       ));
       await recargarTodo();
       if (errorBanco) {
@@ -328,7 +328,7 @@ export default function ModuloDirectorio({
           diasTotales: s.dias_totales || Number(s.meses_contratados || 1) * 30,
           fechaCorte: s.fecha_corte,
           precioVenta: s.precio_venta,
-          linkCodigo: enlaceCodigo(s, matrices.find((m) => m.id === s.matriz_id))
+          linkCodigo: enlaceCodigo(s, matrices)
         }
       ],
       linkWhatsappMoss,
@@ -1133,12 +1133,12 @@ export default function ModuloDirectorio({
                     {s.fue_reemplazada ? "Ver Reemplazo / WhatsApp" : "Entregar / WhatsApp"}
                   </button>
 
-                  {s.estado === "Activa" && enlaceCodigo(s, matrizAlbergadora) && (
+                  {s.estado === "Activa" && enlaceCodigo(s, matrices) && (
                     <button
                       type="button"
                       onClick={async () => {
                         try {
-                          await navigator.clipboard.writeText(enlaceCodigo(s, matrizAlbergadora));
+                          await navigator.clipboard.writeText(enlaceCodigo(s, matrices));
                           notificar("Enlace del código 2FA copiado");
                         } catch {
                           notificar("No se pudo copiar el enlace.", "error");
@@ -1157,11 +1157,11 @@ export default function ModuloDirectorio({
                           .update({ codigo_inicio: null, codigo_pedido_en: null }).eq("id", s.id);
                         if (error) return notificar("No se pudo dar más tiempo.", "error");
                         await recargarTodo(["suscripciones"]);
-                        notificar("Listo: ya puede usar el mismo enlace 5 minutos más.");
+                        notificar(`Listo: ya puede usar el mismo enlace ${MINUTOS_CODIGO} minutos más.`);
                       }}
                       className="px-3 py-1.5 bg-raised text-cyan-300 border border-cyan-500/50 rounded-xl text-xs font-semibold cursor-pointer"
                     >
-                      Dar 5 min de código
+                      Dar {MINUTOS_CODIGO} min de código
                     </button>
                   )}
 

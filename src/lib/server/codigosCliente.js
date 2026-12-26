@@ -3,11 +3,11 @@ import { extraerFechaLocalISO, obtenerFechaBoliviaISO } from "@/config";
 import { baseDeDatos } from "@/lib/server/baseDeDatos";
 import { configuracionTelegram, enviarMensajeTelegram, escaparTelegram as escapar, negritaTelegram as negrita } from "@/lib/server/telegramMoss";
 import { generarCodigo2FA, PERIODO_2FA_MS } from "@/utils/codigo2fa";
-import { clave2FADeCuenta } from "@/utils/enlaceCodigo";
+import { buscaPorCorreo, clave2FADeMatriz, MINUTOS_CODIGO } from "@/utils/enlaceCodigo";
 
-const DURACION_MS = 5 * 60_000;
+const DURACION_MS = MINUTOS_CODIGO * 60_000;
 const ENTRE_PEDIDOS_MS = 10 * 60_000;
-const columnas = "id,plataforma,estado,en_papelera,fecha_corte,notas,matriz_id,tipo_comprador,nombre_cliente,telefono_cliente,nombre_cliente_final,telefono_cliente_final,codigo_inicio,codigo_pedido_en";
+const columnas = "id,plataforma,estado,en_papelera,fecha_corte,origen,correo_cuenta,matriz_id,tipo_comprador,nombre_cliente,telefono_cliente,nombre_cliente_final,telefono_cliente_final,codigo_inicio,codigo_pedido_en";
 
 const corto = (id) => String(id).replaceAll("-", "").slice(0, 12);
 const comando = (cuenta) => `/codigo_${corto(cuenta.id)}`;
@@ -19,13 +19,15 @@ async function leerCuenta(db, token) {
   if (!cuenta || cuenta.en_papelera || cuenta.estado !== "Activa" ||
       extraerFechaLocalISO(cuenta.fecha_corte) < obtenerFechaBoliviaISO(new Date())) return null;
 
-  let matriz = null;
-  if (cuenta.matriz_id) {
-    const { data: filas, error: errorMatriz } = await db.from("matrices_stock").select("notas").eq("id", cuenta.matriz_id).limit(1);
-    if (errorMatriz) throw new Error("No se pudo leer la matriz del código.");
-    matriz = filas[0];
-  }
-  const clave = clave2FADeCuenta(cuenta, matriz);
+  // Solo cuentas de matrices propias: las de proveedor no tienen el 2FA en MOSS
+  if (!cuenta.matriz_id && !buscaPorCorreo(cuenta)) return null;
+  const consulta = db.from("matrices_stock").select("notas,password");
+  const { data: matrices, error: errorMatriz } = await (cuenta.matriz_id
+    ? consulta.eq("id", cuenta.matriz_id)
+    : consulta.eq("correo", cuenta.correo_cuenta).eq("plataforma", cuenta.plataforma).not("en_papelera", "is", true)
+  ).limit(1);
+  if (errorMatriz) throw new Error("No se pudo leer la matriz del código.");
+  const clave = clave2FADeMatriz(matrices[0]);
   return clave ? { cuenta, clave } : null;
 }
 
@@ -55,7 +57,7 @@ async function avisarPedido(cuenta) {
     negrita("🔐 Piden usar otra vez el código 2FA"),
     `Plataforma: ${escapar(cuenta.plataforma)}`,
     `Cliente: ${escapar(quien(cuenta))}`,
-    `Toca ${comando(cuenta)} para darle 5 minutos más.`
+    `Toca ${comando(cuenta)} para darle ${MINUTOS_CODIGO} minutos más.`
   ].join("\n"));
 }
 
@@ -109,5 +111,5 @@ export async function darMasTiempo(prefijo) {
   if (!cuenta) return "Ese pedido ya no está pendiente. Escribe /codigos para ver los que faltan.";
   const { error } = await db.from("suscripciones").update({ codigo_inicio: null, codigo_pedido_en: null }).eq("id", cuenta.id);
   if (error) throw new Error("No se pudo dar más tiempo.");
-  return `✅ Listo: ${escapar(quien(cuenta))} ya puede usar 5 minutos más el código de ${escapar(cuenta.plataforma)}, con el mismo enlace.`;
+  return `✅ Listo: ${escapar(quien(cuenta))} ya puede usar ${MINUTOS_CODIGO} minutos más el código de ${escapar(cuenta.plataforma)}, con el mismo enlace.`;
 }

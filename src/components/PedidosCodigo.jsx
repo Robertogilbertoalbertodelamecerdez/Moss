@@ -1,8 +1,9 @@
 "use client";
 import React, { useState } from "react";
 import { supabase } from "@/config";
+import { MINUTOS_CODIGO } from "@/utils/enlaceCodigo";
 
-// Clientes que ya gastaron sus 5 minutos y piden ver otra vez el código 2FA
+// Clientes que ya gastaron sus minutos y piden ver otra vez el código 2FA
 export default function PedidosCodigo({ suscripciones, recargarTodo, notificar }) {
   const [guardando, setGuardando] = useState(null);
   const pedidos = suscripciones.filter((s) => s.codigo_pedido_en && s.estado === "Activa" && !s.en_papelera);
@@ -16,7 +17,7 @@ export default function PedidosCodigo({ suscripciones, recargarTodo, notificar }
     setGuardando(null);
     if (error) return notificar("No se pudo guardar. Intenta otra vez.", "error");
     await recargarTodo(["suscripciones"]);
-    notificar(dar ? "Listo: ya puede usar el mismo enlace 5 minutos más." : "Pedido descartado.");
+    notificar(dar ? `Listo: ya puede usar el mismo enlace ${MINUTOS_CODIGO} minutos más.` : "Pedido descartado.");
   };
 
   return (
@@ -30,7 +31,7 @@ export default function PedidosCodigo({ suscripciones, recargarTodo, notificar }
           </p>
           <div className="flex gap-2">
             <button type="button" disabled={guardando === s.id} onClick={() => resolver(s, true)}
-              className="px-3 py-1.5 bg-accent text-black rounded-xl text-xs font-bold cursor-pointer disabled:opacity-60">Dar 5 minutos</button>
+              className="px-3 py-1.5 bg-accent text-black rounded-xl text-xs font-bold cursor-pointer disabled:opacity-60">Dar {MINUTOS_CODIGO} minutos</button>
             <button type="button" disabled={guardando === s.id} onClick={() => resolver(s, false)}
               className="px-3 py-1.5 bg-raised text-gray-200 border border-edge rounded-xl text-xs font-bold cursor-pointer disabled:opacity-60">Descartar</button>
           </div>

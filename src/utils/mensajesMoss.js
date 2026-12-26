@@ -1,3 +1,4 @@
+import { MINUTOS_CODIGO } from "@/utils/enlaceCodigo";
 import { formatearFechaDMA } from "@/config";
 
 export function enviarWhatsappDirecto(telefono, textoMensaje) {
@@ -100,12 +101,12 @@ function pasosDeIngreso(plataforma, link) {
   if (link) {
     pasos.push(
       `Recién cuando te pida el código del *AUTENTICADOR*, abre este enlace y toca *Iniciar*:\n👉 ${link}`,
-      "Copia el código de 6 números y colócalo. Cambia cada 30 segundos y tienes *5 minutos* para usarlo."
+      `Copia el código de 6 números y colócalo. Cambia cada 30 segundos y tienes *${MINUTOS_CODIGO} minutos* para usarlo.`
     );
   } else {
     pasos.push("Cuando te pida el código del *AUTENTICADOR*, pídelo por WhatsApp y colócalo enseguida.");
   }
-  const final = link ? "\n\n⏱️ ¿Se acabaron los 5 minutos? En el mismo enlace toca *Pedir otro código*." : "";
+  const final = link ? `\n\n⏱️ ¿Se acabaron los ${MINUTOS_CODIGO} minutos? En el mismo enlace toca *Pedir otro código*.` : "";
   return `📲 *CÓMO INGRESAR:*\n${pasos.map((paso, i) => `${i + 1}️⃣ ${paso}`).join("\n")}${final}`;
 }
 
