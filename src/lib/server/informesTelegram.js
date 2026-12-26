@@ -4,6 +4,7 @@ import { admiteCobroRevendedor, esCobroPendienteRevendedor } from "@/utils/cobro
 import { esRenovable } from "@/utils/renovables";
 import { calcularGananciaVenta } from "@/utils/ganancia";
 import { esReventaSinCobro } from "@/utils/ventasRegistradas";
+import { darMasTiempo, informeCodigos } from "@/lib/server/codigosCliente";
 import { baseDeDatos } from "@/lib/server/baseDeDatos";
 import { informeSeguridad, resumenSeguridad } from "@/lib/server/seguridadMoss";
 import { escaparTelegram as escapar, negritaTelegram as negrita } from "@/lib/server/telegramMoss";
@@ -23,6 +24,7 @@ const ayuda = [
   `${negrita("/claves")} — matrices donde conviene cambiar la contraseña y cuántos cupos se liberan`,
   `${negrita("/ventas")} — hoy, ayer, semana o mes. Ejemplo: /ventas ayer`,
   `${negrita("/pagos")} — cobros pendientes de revendedores y fiado de subadministradores`,
+  `${negrita("/codigos")} — clientes que piden usar otra vez el código 2FA`,
   `${negrita("/seguridad")} — intentos fallidos, bloqueos y entradas. Usa /seguridad semana para ver 7 días`,
   `${negrita("/ayuda")} o ${negrita("/help")} — muestra esta lista`
 ].join("\n\n");
@@ -55,6 +57,9 @@ function interpretarConsulta(texto) {
   const consulta = texto.normalize("NFD").replace(/\p{Diacritic}/gu, "").toLowerCase().trim()
     .replace(/^\/(\w+)@\w+/, "/$1");
   if (/^\/(ayuda|help|start)(\s|$)/.test(consulta)) return { tipo: "ayuda" };
+  const permiso = consulta.match(/^\/codigo_([0-9a-f]{12})\b/);
+  if (permiso) return { tipo: "permiso", prefijo: permiso[1] };
+  if (/\bcodigos?\b/.test(consulta)) return { tipo: "codigos" };
   const periodo = consulta.includes("ayer") ? "ayer" : consulta.includes("semana") ? "semana" :
     /\bmes\b/.test(consulta) ? "mes" : "hoy";
   if (/\b(reporte|resumen)\b/.test(consulta)) return { tipo: "reporte" };
@@ -422,6 +427,8 @@ async function resumenClaves(db, hoy) {
 export async function responderConsultaTelegram(texto, ahora = new Date()) {
   const consulta = interpretarConsulta(texto);
   if (consulta.tipo === "ayuda") return ayuda;
+  if (consulta.tipo === "permiso") return darMasTiempo(consulta.prefijo);
+  if (consulta.tipo === "codigos") return informeCodigos();
   const db = baseDeDatos();
   const hoy = obtenerFechaBoliviaISO(ahora);
   if (consulta.tipo === "ventas") return informeVentas(db, hoy, consulta.periodo);

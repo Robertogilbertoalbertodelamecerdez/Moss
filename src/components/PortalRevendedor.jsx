@@ -3,6 +3,7 @@ import React, { useState, useMemo, useEffect } from "react";
 import { coincideBusquedaTelefono } from "@/utils/telefonos";
 import { esCobroPendienteRevendedor, perteneceAlRevendedor } from "@/utils/cobrosRevendedor";
 import { esRenovable } from "@/utils/renovables";
+import { enlaceCodigo } from "@/utils/enlaceCodigo";
 import { liberarPerfil } from "@/utils/perfiles";
 import { generarAvisoRenovacion } from "@/utils/avisosRenovacion";
 import { limpiarMontoConSigno, diasHastaFecha,
@@ -410,7 +411,8 @@ export default function PortalRevendedor({
     if (!tipo || esInvitacion) {
       return armarObjetoMensajeDeVenta(s, s.aviso_cambio === "reemplazo" ? "REEMPLAZO DE CUENTA" : "DATOS ACTUALIZADOS").completo;
     }
-    return generarMensajeCambioCredencial(tipo, s.plataforma, s.correo_cuenta, s.password_cuenta, s.nombre_perfil, s.pin_perfil, revendedor.telefono, telSoporteAdmin);
+    return generarMensajeCambioCredencial(tipo, s.plataforma, s.correo_cuenta, s.password_cuenta, s.nombre_perfil, s.pin_perfil, revendedor.telefono, telSoporteAdmin,
+      enlaceCodigo(s, matrices.find((m) => m.id === s.matriz_id)));
   };
 
   const copiarCambio = async (s) => {
@@ -506,7 +508,8 @@ export default function PortalRevendedor({
           meses: s.meses_contratados || 1,
           diasTotales: diasPlan,
           fechaCorte: s.fecha_corte,
-          precioVenta: Number(s.precio_venta_revendedor || s.precio_venta || 0)
+          precioVenta: Number(s.precio_venta_revendedor || s.precio_venta || 0),
+          linkCodigo: enlaceCodigo(s, matrices.find((m) => m.id === s.matriz_id))
         }
       ],
       "",

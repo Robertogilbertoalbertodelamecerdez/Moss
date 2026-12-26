@@ -24,6 +24,7 @@ import SelectorPerfilRevender from "@/components/SelectorPerfilRevender";
 import Codigos2FA from "@/components/Codigos2FA";
 import { extraerDatosProveedor } from "@/utils/extractorProveedor";
 import { esRenovable } from "@/utils/renovables";
+import { enlaceCodigo } from "@/utils/enlaceCodigo";
 import { liberarPerfil, liberarPerfilesDeMatriz, ocupantesDePerfil } from "@/utils/perfiles";
 import { generarMensajeEntrega, generarMensajeRenovado, enviarWhatsappDirecto } from "@/utils/mensajesMoss";
 import {
@@ -48,7 +49,8 @@ import {
   MoreVertical,
   Eye,
   History,
-  RefreshCw
+  RefreshCw,
+  KeyRound
 } from "lucide-react";
 
 const diferenciaDiasEntreFechasISO = (fechaA, fechaB) => {
@@ -281,7 +283,9 @@ export default function ModuloDirectorio({
       }));
 
       setSubRenovarDir(null);
-      if (!errorBanco) setMensajeActivo(generarMensajeRenovado(renovada, origenRenovarDir !== "misma"));
+      if (!errorBanco) setMensajeActivo(generarMensajeRenovado(
+        renovada, origenRenovarDir !== "misma", enlaceCodigo(renovada, matrices.find((m) => m.id === renovada.matriz_id))
+      ));
       await recargarTodo();
       if (errorBanco) {
         return notificar("La cuenta se renovó, pero falta confirmar el registro en el banco. Revisa sus movimientos antes de volver a registrar el cobro.", "error");
@@ -323,7 +327,8 @@ export default function ModuloDirectorio({
           meses: s.meses_contratados || 1,
           diasTotales: s.dias_totales || Number(s.meses_contratados || 1) * 30,
           fechaCorte: s.fecha_corte,
-          precioVenta: s.precio_venta
+          precioVenta: s.precio_venta,
+          linkCodigo: enlaceCodigo(s, matrices.find((m) => m.id === s.matriz_id))
         }
       ],
       linkWhatsappMoss,
@@ -1127,6 +1132,38 @@ export default function ModuloDirectorio({
                     <MessageSquare className="w-3.5 h-3.5" />{" "}
                     {s.fue_reemplazada ? "Ver Reemplazo / WhatsApp" : "Entregar / WhatsApp"}
                   </button>
+
+                  {s.estado === "Activa" && enlaceCodigo(s, matrizAlbergadora) && (
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        try {
+                          await navigator.clipboard.writeText(enlaceCodigo(s, matrizAlbergadora));
+                          notificar("Enlace del código 2FA copiado");
+                        } catch {
+                          notificar("No se pudo copiar el enlace.", "error");
+                        }
+                      }}
+                      className="px-3 py-1.5 bg-raised text-cyan-300 border border-cyan-500/50 rounded-xl text-xs font-semibold flex items-center gap-1 cursor-pointer"
+                    >
+                      <KeyRound className="w-3.5 h-3.5" /> Enlace 2FA
+                    </button>
+                  )}
+                  {s.estado === "Activa" && s.codigo_inicio && (
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        const { error } = await supabase.from("suscripciones")
+                          .update({ codigo_inicio: null, codigo_pedido_en: null }).eq("id", s.id);
+                        if (error) return notificar("No se pudo dar más tiempo.", "error");
+                        await recargarTodo(["suscripciones"]);
+                        notificar("Listo: ya puede usar el mismo enlace 5 minutos más.");
+                      }}
+                      className="px-3 py-1.5 bg-raised text-cyan-300 border border-cyan-500/50 rounded-xl text-xs font-semibold cursor-pointer"
+                    >
+                      Dar 5 min de código
+                    </button>
+                  )}
 
                   {onVerMatriz && matrizAlbergadora &&
                     (esSuperAdmin || (matrizAlbergadora.admin_propietario || "admin") === adminKeyActual) && (

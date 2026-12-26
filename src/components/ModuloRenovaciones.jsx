@@ -8,6 +8,7 @@ import { matrizVigente, diasHastaFecha,
   extraerFechaLocalISO
 } from "@/config";
 import { esRenovable } from "@/utils/renovables";
+import { enlaceCodigo } from "@/utils/enlaceCodigo";
 import { liberarPerfil } from "@/utils/perfiles";
 import { generarAvisoRenovacion } from "@/utils/avisosRenovacion";
 import { guardarRenovacion } from "@/utils/renovarSuscripcion";
@@ -229,7 +230,9 @@ export default function ModuloRenovaciones({
       });
 
       setSubRenovar(null);
-      if (!errorBanco) setMensajeRenovado(generarMensajeRenovado(renovada, origenRenovacion !== "misma"));
+      if (!errorBanco) setMensajeRenovado(generarMensajeRenovado(
+        renovada, origenRenovacion !== "misma", enlaceCodigo(renovada, matrices.find((m) => m.id === renovada.matriz_id))
+      ));
       await recargarTodo();
       if (errorBanco) {
         return notificar("La cuenta se renovó, pero falta confirmar el registro en el banco. Revisa sus movimientos antes de volver a registrar el cobro.", "error");

@@ -13,6 +13,7 @@ import { esReventaSinCobro } from "@/utils/ventasRegistradas";
 import { telefonoSinPrefijoBolivia } from "@/utils/telefonos";
 import { listarCuentasReventa } from "@/utils/reventa";
 import { esRenovable } from "@/utils/renovables";
+import { enlaceCodigo } from "@/utils/enlaceCodigo";
 import { listarAvisosProveedor } from "@/utils/vencimientoMatriz";
 import { generarMensajeEntrega, enviarWhatsappDirecto } from "@/utils/mensajesMoss";
 import {
@@ -778,7 +779,7 @@ export default function ModuloVentas({
       const { data: nuevasSubs, error: errSub } = await supabase
         .from("suscripciones")
         .insert(ventas.map((venta) => venta.fila))
-        .select("id");
+        .select();
       if (errSub) throw errSub;
 
       // Con la venta guardada ya se puede entregar. Lo demás se envía a la vez.
@@ -836,7 +837,10 @@ export default function ModuloVentas({
       const msgObj = construirMensajeConSoporte(
         nombreCliente.trim(),
         telefono.trim(),
-        itemsParaGuardar,
+        itemsParaGuardar.map((item, i) => ({
+          ...item,
+          linkCodigo: enlaceCodigo(nuevasSubs[i], matrices.find((m) => m.id === nuevasSubs[i].matriz_id))
+        })),
         tipoComprador === "revendedor" || tipoComprador === "subadmin",
         subAdmIdElegido
       );
@@ -992,7 +996,8 @@ export default function ModuloVentas({
                 meses: v.meses_contratados || 1,
                 diasTotales: v.dias_totales || 30,
                 fechaCorte: v.fecha_corte,
-                precioVenta: v.precio_venta
+                precioVenta: v.precio_venta,
+                linkCodigo: enlaceCodigo(v, matrices.find((m) => m.id === v.matriz_id))
               };
               return (
                 <div key={v.id} className="bg-well border border-edge-soft rounded-2xl p-3.5 flex justify-between items-center gap-3">

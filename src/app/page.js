@@ -1,5 +1,6 @@
 "use client";
 import { esReventaSinCobro } from "@/utils/ventasRegistradas";
+import PedidosCodigo from "@/components/PedidosCodigo";
 import { esRenovable } from "@/utils/renovables";
 import { calcularGananciaVenta } from "@/utils/ganancia";
 import { actualizarTextoMovimientoMatriz, textoMovimientoMatriz } from "@/utils/ciclosMatriz";
@@ -1296,6 +1297,7 @@ export default function MossCRM() {
               <h1>{{ ventas: "¿Qué vendes hoy?", estadisticas: "Estadísticas", stock: "Stock", renovaciones: "Renovaciones", directorio: "Directorio", config: "Ajustes" }[tabActiva]}</h1>
               <small>{tabActiva === "ventas" ? "Toca una plataforma para registrar la venta." : new Date().toLocaleDateString("es-BO", { weekday: "long", day: "numeric", month: "long" })}</small>
             </div>
+            <PedidosCodigo suscripciones={misSuscripcionesPropias} recargarTodo={recargarTodo} notificar={notificar} />
             {tabActiva === "estadisticas" && (<>
             <div className="flex flex-wrap items-center justify-between gap-2 bg-panel/90 px-4 py-2.5 rounded-2xl border border-edge-soft">
               <span className="text-xs text-gray-400 font-bold flex items-center gap-1.5">

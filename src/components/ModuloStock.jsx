@@ -4,6 +4,7 @@ import { matrizVigente, diasHastaFecha, supabase, PLATAFORMAS, formatearFechaDMA
 import { calcularCicloMatriz, describirRenovacionMatriz, leerHistorialAnteriorStock, limiteHistorialInicial } from "@/utils/ciclosMatriz";
 import { coincideBusquedaTelefono } from "@/utils/telefonos";
 import { esRenovable } from "@/utils/renovables";
+import { enlaceCodigo } from "@/utils/enlaceCodigo";
 import { liberarPerfil, liberarPerfilesDeMatriz, ocupantesDePerfil } from "@/utils/perfiles";
 import BotonCopiar from "@/components/BotonCopiar";
 import Codigos2FA from "@/components/Codigos2FA";
@@ -662,7 +663,8 @@ export default function ModuloStock({
             meses: mesesConservados,
             diasTotales: diasConservados,
             fechaCorte: fechaCorteConservada,
-            precioVenta: montoCob
+            precioVenta: montoCob,
+            linkCodigo: enlaceCodigo(nuevaSub, matrizRevenderActiva)
           }
         ],
         "",
@@ -809,7 +811,8 @@ export default function ModuloStock({
             meses: mesesTot,
             diasTotales: diasTot,
             fechaCorte: fechaCorteStr,
-            precioVenta: montoCob
+            precioVenta: montoCob,
+            linkCodigo: enlaceCodigo(nuevaSub, ventaMatrizModal)
           }
         ],
         "",
@@ -1038,7 +1041,8 @@ export default function ModuloStock({
           meses: actualizada.meses_contratados || 1,
           diasTotales: actualizada.dias_totales || 30,
           fechaCorte: actualizada.fecha_corte,
-          precioVenta: actualizada.precio_venta
+          precioVenta: actualizada.precio_venta,
+          linkCodigo: enlaceCodigo(actualizada, matrices.find((m) => m.id === actualizada.matriz_id))
         }
       ],
       "",
@@ -2286,7 +2290,8 @@ export default function ModuloStock({
                                     meses: subOcup.meses_contratados || 1,
                                     diasTotales: subOcup.dias_totales || 30,
                                     fechaCorte: subOcup.fecha_corte,
-                                    precioVenta: subOcup.precio_venta
+                                    precioVenta: subOcup.precio_venta,
+                                    linkCodigo: enlaceCodigo(subOcup, matriz)
                                   }
                                 ],
                                 "",
@@ -3668,7 +3673,9 @@ export default function ModuloStock({
                       passMatrizEnPerfilEdit,
                       nombrePerfilEdit,
                       pinPerfilEdit,
-                      telRev
+                      telRev,
+                      "",
+                      enlaceCodigo(perfilModal.subOcupante, perfilModal.matriz)
                     );
                     navigator.clipboard.writeText(msg);
                     notificar("¡Aviso de Contraseña copiado!");
@@ -3692,7 +3699,9 @@ export default function ModuloStock({
                       passMatrizEnPerfilEdit,
                       nombrePerfilEdit,
                       pinPerfilEdit,
-                      telRev
+                      telRev,
+                      "",
+                      enlaceCodigo(perfilModal.subOcupante, perfilModal.matriz)
                     );
                     enviarWhatsappDirecto(perfilModal.subOcupante?.telefono_cliente || "", msg);
                   }}

@@ -73,7 +73,6 @@ function construirBloqueReglasGarantia(listaItems) {
   }
 
   if (hayChatGPT) {
-    lineas.push("- 🔐 Pedir código con authenticator al iniciar sesión.");
     lineas.push("- ✅ Guardar tus proyectos en una carpeta y cuidar tu almacenamiento.");
   }
 
@@ -83,6 +82,31 @@ function construirBloqueReglasGarantia(listaItems) {
   }
 
   return "\n\n" + lineas.join("\n");
+}
+
+// Pasos numerados para entrar. El código solo sirve cuando la app pide el del autenticador,
+// no el que llega a la bandeja de entrada: por eso primero hay que entrar con contraseña.
+function pasosDeIngreso(plataforma, link) {
+  const esChat = esPlataformaChatGPT(plataforma);
+  if (!esChat && !link) return "";
+  const pasos = esChat
+    ? [
+        "Abre ChatGPT y toca *Iniciar sesión*.",
+        "Coloca el *correo* y toca *Continuar*.",
+        "Abajo, toca *Continuar con contraseña*.\n⚠️ Si te pide un código de la *bandeja de entrada*, ese no es: vuelve y toca *Continuar con contraseña*.",
+        "Coloca la *contraseña* y toca *Continuar*."
+      ]
+    : ["Abre la aplicación y coloca el *correo* y la *contraseña*."];
+  if (link) {
+    pasos.push(
+      `Recién cuando te pida el código del *AUTENTICADOR*, abre este enlace y toca *Iniciar*:\n👉 ${link}`,
+      "Copia el código de 6 números y colócalo. Cambia cada 30 segundos y tienes *5 minutos* para usarlo."
+    );
+  } else {
+    pasos.push("Cuando te pida el código del *AUTENTICADOR*, pídelo por WhatsApp y colócalo enseguida.");
+  }
+  const final = link ? "\n\n⏱️ ¿Se acabaron los 5 minutos? En el mismo enlace toca *Pedir otro código*." : "";
+  return `📲 *CÓMO INGRESAR:*\n${pasos.map((paso, i) => `${i + 1}️⃣ ${paso}`).join("\n")}${final}`;
 }
 
 function armarDetalleCuentaTexto(item, esCombo, idx, paraRevendedor = false) {
@@ -127,8 +151,10 @@ function armarDetalleCuentaTexto(item, esCombo, idx, paraRevendedor = false) {
       : "";
 
   // En ChatGPT no se muestra qué número de perfil es ni PIN; solo correo, clave y pedir código con authenticator
+  const pasos = esInv ? "" : pasosDeIngreso(item.plataforma, item.linkCodigo);
+  const bloquePasos = pasos ? `\n\n${pasos}` : "";
   if (esChat) {
-    return `${head}\n📧 *Correo:* ${item.correoFinal}${pass}\n🔐 *Acceso:* Pedir código con authenticator\n⏳ *Plan:* ${textoPlan} | 📅 *Vence:* ${vence}`;
+    return `${head}\n📧 *Correo:* ${item.correoFinal}${pass}\n⏳ *Plan:* ${textoPlan} | 📅 *Vence:* ${vence}${bloquePasos}`;
   }
 
   const perfil =
@@ -155,7 +181,7 @@ function armarDetalleCuentaTexto(item, esCombo, idx, paraRevendedor = false) {
       : ` | 📌 *PIN:* ${item.pinFinal}`
     : "";
 
-  return `${head}\n📧 *Correo:* ${item.correoFinal}${pass}${perfil}${pin}\n⏳ *Plan:* ${textoPlan} | 📅 *Vence:* ${vence}`;
+  return `${head}\n📧 *Correo:* ${item.correoFinal}${pass}${perfil}${pin}\n⏳ *Plan:* ${textoPlan} | 📅 *Vence:* ${vence}${bloquePasos}`;
 }
 
 function construirLineaSoporte(telPrincipal, telSecundario = "") {
@@ -231,7 +257,8 @@ export function generarMensajeCambioCredencial(
   perfil,
   pin,
   telefonoRevendedor = "",
-  telefonoAdmin = ""
+  telefonoAdmin = "",
+  linkCodigo = ""
 ) {
   const esChat = esPlataformaChatGPT(plataforma);
   const lineaPass = password ? `\n🔑 *Contraseña:* ${password}` : "";
@@ -241,11 +268,11 @@ export function generarMensajeCambioCredencial(
   const lineaPin = mostrarPin ? ` | 📌 *PIN:* ${pin}` : "";
   const lineaSoporte = construirLineaSoporte(telefonoRevendedor, telefonoAdmin);
 
-  return `🔄 *Se realizó un cambio de ${tipoCambio}*\n📺 *Plataforma:* ${plataforma}\n📧 *Correo:* ${correo}${lineaPass}${lineaPerfil}${lineaPin}${lineaSoporte}`;
+  return `🔄 *Se realizó un cambio de ${tipoCambio}*\n📺 *Plataforma:* ${plataforma}\n📧 *Correo:* ${correo}${lineaPass}${lineaPerfil}${lineaPin}${linkCodigo ? `\n\n${pasosDeIngreso(plataforma, linkCodigo)}` : ""}${lineaSoporte}`;
 }
 
 // Mensaje corto al confirmar una renovación: sin reglas, soporte ni link de grupo
-export function generarMensajeRenovado(s, cambioDeCuenta = false) {
+export function generarMensajeRenovado(s, cambioDeCuenta = false, linkCodigo = "") {
   const dias = Number(s.dias_totales) > 0 ? Number(s.dias_totales) : Number(s.meses_contratados || 1) * 30;
   const titulo = `RENOVADO PLAN ${dias} ${dias === 1 ? "DÍA" : "DÍAS"}`;
   const esRev = s.tipo_comprador === "revendedor" || s.tipo_comprador === "subadmin";
@@ -265,6 +292,7 @@ export function generarMensajeRenovado(s, cambioDeCuenta = false) {
   if (perfilValido) lineas.push(`👤 *Perfil:* ${s.nombre_perfil}${pin ? ` | 📌 *PIN:* ${pin}` : ""}`);
   else if (pin) lineas.push(`📌 *PIN:* ${pin}`);
   lineas.push(`📅 *Vence:* ${formatearFechaDMA(s.fecha_corte)}`);
+  if (cambioDeCuenta && linkCodigo) lineas.push(`\n${pasosDeIngreso(s.plataforma, linkCodigo)}`);
 
   let completo;
   if (esRev) {
