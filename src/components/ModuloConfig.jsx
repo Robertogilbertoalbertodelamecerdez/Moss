@@ -1,5 +1,6 @@
 "use client";
 import React, { useState, useRef, useMemo } from "react";
+import { esNoRenovablePorDefecto, esRenovable } from "@/utils/renovables";
 import { coincideBusquedaTelefono } from "@/utils/telefonos";
 import { prepararBackup, restaurarBackup } from "@/utils/backup";
 import { supabase, PLATAFORMAS, formatearFechaDMA, extraerFechaLocalISO } from "@/config";
@@ -28,11 +29,6 @@ import {
   Phone,
   RefreshCw
 } from "lucide-react";
-
-const esNoRenovablePorDefecto = (nombrePlat = "") => {
-  const p = String(nombrePlat || "").toLowerCase();
-  return p.includes("chat") || p.includes("gpt") || p.includes("prime") || p.includes("amazon");
-};
 
 export default function ModuloConfig({
   esSuperAdmin = true,
@@ -114,10 +110,7 @@ export default function ModuloConfig({
   const [pinSubAdm, setPinSubAdm] = useState("1234");
   const [editSubAdm, setEditSubAdm] = useState(null);
 
-  const obtenerEstadoRenovablePlat = (p) => {
-    if (typeof p?.renovable === "boolean") return p.renovable;
-    return !esNoRenovablePorDefecto(p?.nombre);
-  };
+  const obtenerEstadoRenovablePlat = (p) => esRenovable(p?.nombre, [p]);
 
   const esCuentaDeSubAdminVinculadaAMateus = (s) => {
     if ((s.admin_propietario || "admin") === "admin") return false;
@@ -350,6 +343,9 @@ export default function ModuloConfig({
   const toggleRenovableDirectoEnLista = async (p, idx) => {
     const actual = obtenerEstadoRenovablePlat(p);
     const siguiente = !actual;
+    if (siguiente && esNoRenovablePorDefecto(p.nombre)) {
+      return notificar(`${p.nombre} no se renueva: en MOSS siempre queda como No Renovable.`, "error");
+    }
     const payload = {
       nombre: p.nombre,
       orden: Number(p.orden ?? idx + 1),

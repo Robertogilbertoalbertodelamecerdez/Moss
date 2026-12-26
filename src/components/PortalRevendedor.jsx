@@ -2,6 +2,7 @@
 import React, { useState, useMemo, useEffect } from "react";
 import { coincideBusquedaTelefono } from "@/utils/telefonos";
 import { esCobroPendienteRevendedor, perteneceAlRevendedor } from "@/utils/cobrosRevendedor";
+import { esRenovable } from "@/utils/renovables";
 import { liberarPerfil } from "@/utils/perfiles";
 import { generarAvisoRenovacion } from "@/utils/avisosRenovacion";
 import { limpiarMontoConSigno, diasHastaFecha,
@@ -15,6 +16,7 @@ import { limpiarMontoConSigno, diasHastaFecha,
   extraerFechaLocalISO
 } from "@/config";
 import {
+  generarMensajeCambioCredencial,
   generarMensajeEntrega,
   enviarWhatsappDirecto
 } from "@/utils/mensajesMoss";
@@ -40,6 +42,7 @@ import {
   Check,
   XCircle
 } from "lucide-react";
+import AvisosRevendedor from "@/components/AvisosRevendedor";
 import LogoPlataforma from "@/components/LogoPlataforma";
 import GraficaGanancia from "@/components/GraficaGanancia";
 import { avisarVentaTelegram } from "@/utils/avisarVentaTelegram";
@@ -85,11 +88,6 @@ const coincidePlataforma = (platMatriz = "", platElegida = "") => {
   return false;
 };
 
-const esPlataformaNoRenovablePorDefecto = (nombrePlat = "") => {
-  const p = normalizarPlat(nombrePlat);
-  return p.includes("chat") || p.includes("gpt") || p.includes("prime") || p.includes("amazon");
-};
-
 const matrizDisponibleParaRevendedor = (m, revendedorId) => {
   if (!m || m.en_papelera) return false;
   const est = String(m.estado || "Activa").trim().toLowerCase();
@@ -129,11 +127,7 @@ export default function PortalRevendedor({
     [plataformasList]
   );
 
-  const esRenovablePlataforma = (nombrePlat) => {
-    const cfg = catalogoActivo.find((p) => coincidePlataforma(p.nombre, nombrePlat));
-    if (cfg && typeof cfg.renovable === "boolean") return cfg.renovable;
-    return !esPlataformaNoRenovablePorDefecto(nombrePlat);
-  };
+  const esRenovablePlataforma = (nombrePlat) => esRenovable(nombrePlat, catalogoActivo);
 
   const subAdminPadre = useMemo(() => {
     if (!revendedor?.admin_propietario || revendedor.admin_propietario === "admin") return null;
@@ -397,13 +391,64 @@ export default function PortalRevendedor({
   const puedeRenovarCuenta = (s) =>
     Boolean(s?.matriz_id) && s.estado === "Activa" && esRenovablePlataforma(s.plataforma);
 
-  // Renovaciones: todas las que vencen hoy (0) o en 1 día (1), para poder avisar al cliente
-  // aunque el revendedor no las pueda renovar él mismo
-  const misRenovaciones = misVentas.filter((s) => {
-    if (s.estado !== "Activa") return false;
+  // Renovaciones: las que vencen hoy (0) o en 1 día (1), aunque las renueve el admin.
+  // ChatGPT, Prime y las demás no renovables no salen.
+  const seCortaPronto = (s) => {
+    if (s.estado !== "Activa" || !esRenovablePlataforma(s.plataforma)) return false;
     const d = calcularDias(s.fecha_corte);
     return d === 0 || d === 1;
-  });
+  };
+  const misRenovaciones = misVentas.filter(seCortaPronto);
+  const cortesProximos = [...misRenovaciones].sort((a, b) => calcularDias(a.fecha_corte) - calcularDias(b.fecha_corte));
+
+  // Cuentas vigentes que el admin cambió y el cliente todavía no sabe (columna de avisos_cambios.sql)
+  const cambiosPorAvisar = misVentas.filter((s) => s.aviso_cambio && s.estado === "Activa" && calcularDias(s.fecha_corte) >= 0);
+
+  const mensajeDeCambio = (s) => {
+    const tipo = { clave: "contraseña", pin: "PIN o perfil", "clave,pin": "contraseña y PIN" }[s.aviso_cambio];
+    const esInvitacion = s.tipo_cuenta === "Por Invitación" || /invitaci/i.test(s.plataforma || "");
+    if (!tipo || esInvitacion) {
+      return armarObjetoMensajeDeVenta(s, s.aviso_cambio === "reemplazo" ? "REEMPLAZO DE CUENTA" : "DATOS ACTUALIZADOS").completo;
+    }
+    return generarMensajeCambioCredencial(tipo, s.plataforma, s.correo_cuenta, s.password_cuenta, s.nombre_perfil, s.pin_perfil, revendedor.telefono, telSoporteAdmin);
+  };
+
+  const copiarCambio = async (s) => {
+    try {
+      await navigator.clipboard.writeText(mensajeDeCambio(s));
+      notificar("Mensaje copiado. Cuando lo envíes, toca \"Ya le avisé\".");
+    } catch {
+      notificar("No se pudo copiar el mensaje.", "error");
+    }
+  };
+
+  const marcarCambioEnviado = async (s) => {
+    const { error } = await supabase.from("suscripciones").update({ aviso_cambio: null })
+      .eq("id", s.id).eq("aviso_cambio", s.aviso_cambio);
+    if (error) return notificar("No se pudo quitar el aviso. Toca \"Ya le avisé\" en un momento.", "error");
+    await recargarTodo(["suscripciones"]);
+  };
+
+  // Se lee la cuenta otra vez para no enviar una clave que ya cambió de nuevo
+  const enviarCambio = async (s) => {
+    const { data, error } = await supabase.from("suscripciones").select("*").eq("id", s.id).single();
+    if (error || !data) return notificar("No se pudo leer la cuenta. Intenta otra vez.", "error");
+    if (!data.aviso_cambio) {
+      await recargarTodo(["suscripciones"]);
+      return notificar("Ese cambio ya estaba avisado.");
+    }
+    enviarWhatsappDirecto(data.telefono_cliente_final, mensajeDeCambio(data));
+    await marcarCambioEnviado(data);
+  };
+
+  const abrirRenovarRev = (s) => {
+    if (bloqueadoPorDeuda) return notificar("⛔ Tienes 3 cuentas sin pagar al Admin.", "error");
+    setSubRenovarRev(s);
+    setMesesRenovarRev(1);
+    setDiasRenovarRev(30);
+    setPrecioBaseRenovarRev(String(obtenerPrecioFijoRevendedor(s.plataforma, 1)));
+    setPrecioCobradoRenovarRev(String(s.precio_venta_revendedor || ""));
+  };
 
   const renovacionesPendientes = misRenovaciones.filter((sub) => !sub.avisado_renovacion);
   const renovacionesVisibles = verRenovacionesAvisadas
@@ -900,6 +945,20 @@ export default function PortalRevendedor({
         </div>
       )}
 
+      {(tabRev === "ventas" || tabRev === "directorio") && (
+        <AvisosRevendedor
+          cambios={cambiosPorAvisar}
+          cortes={cortesProximos}
+          calcularDias={calcularDias}
+          copiarCambio={copiarCambio}
+          enviarCambio={enviarCambio}
+          marcarEnviado={marcarCambioEnviado}
+          insistir={(s) => enviarWhatsappDirecto(s.telefono_cliente_final, generarAvisoRenovacion(s, calcularDias(s.fecha_corte)))}
+          puedeRenovar={puedeRenovarCuenta}
+          renovar={abrirRenovarRev}
+        />
+      )}
+
       <div className="v-top">
         <h1>{{ ventas: "¿Qué vendes hoy?", directorio: "Mi directorio", renovaciones: "Renovaciones", estadisticas: "Estadísticas" }[tabRev]}</h1>
         {tabRev === "ventas" && <small>Toca una plataforma para vender. Cuentas sin pagar: <b>{cuentasSinPagarAlAdmin.length} de 3</b> (Bs {deudaPendienteAdmin.toFixed(2)}).</small>}
@@ -1088,7 +1147,9 @@ export default function PortalRevendedor({
                   return (
                     <div
                       key={s.id}
-                      className="bg-well border border-edge-soft rounded-2xl p-3.5 flex flex-col justify-between gap-3"
+                      className={`border rounded-2xl p-3.5 flex flex-col justify-between gap-3 ${
+                        seCortaPronto(s) ? "bg-red-950/40 border-red-500" : "bg-well border-edge-soft"
+                      }`}
                     >
                       <div className="space-y-1">
                         <div className="flex flex-wrap items-center justify-between gap-1.5">
@@ -1233,6 +1294,8 @@ export default function PortalRevendedor({
                     className={`border rounded-2xl p-4 space-y-3 ${
                       estaVencida
                         ? "bg-gray-900/75 border-gray-700 opacity-75"
+                        : seCortaPronto(s)
+                        ? "bg-red-950/40 border-red-500"
                         : "bg-panel border-edge-soft"
                     }`}
                   >
@@ -1248,6 +1311,11 @@ export default function PortalRevendedor({
                           <span className="px-2 py-0.5 text-[11px] font-bold rounded-full bg-gray-800 text-gray-300">
                             ⏳ Plan: {diasPlan}d
                           </span>
+                          {seCortaPronto(s) && (
+                            <span className="px-2 py-0.5 text-[11px] font-bold rounded-full bg-red-600 text-white">
+                              {dias === 0 ? "Se corta hoy" : "Se corta mañana"}
+                            </span>
+                          )}
                           {estaVencida && (
                             <span className="px-2 py-0.5 text-[11px] font-bold rounded-full bg-gray-700 text-gray-200">
                               Vencida
@@ -1331,16 +1399,7 @@ export default function PortalRevendedor({
                       {puedeRenovarEsta && (
                         <button
                           type="button"
-                          onClick={() => {
-                            if (bloqueadoPorDeuda) {
-                              return notificar("⛔ Tienes 3 cuentas sin pagar al Admin.", "error");
-                            }
-                            setSubRenovarRev(s);
-                            setMesesRenovarRev(1);
-                            setDiasRenovarRev(30);
-                            setPrecioBaseRenovarRev(String(obtenerPrecioFijoRevendedor(s.plataforma, 1)));
-                            setPrecioCobradoRenovarRev(String(s.precio_venta_revendedor || ""));
-                          }}
+                          onClick={() => abrirRenovarRev(s)}
                           className="px-3 py-1.5 bg-amber-400 text-black font-bold rounded-xl text-xs flex items-center gap-1 cursor-pointer"
                         >
                           <RefreshCw className="w-3.5 h-3.5" /> Renovar
@@ -1422,16 +1481,7 @@ export default function PortalRevendedor({
                       {puedeRenovarCuenta(s) ? (
                         <button
                           type="button"
-                          onClick={() => {
-                            if (bloqueadoPorDeuda) {
-                              return notificar("⛔ Tienes 3 cuentas sin pagar al Admin.", "error");
-                            }
-                            setSubRenovarRev(s);
-                            setMesesRenovarRev(1);
-                            setDiasRenovarRev(30);
-                            setPrecioBaseRenovarRev(String(obtenerPrecioFijoRevendedor(s.plataforma, 1)));
-                            setPrecioCobradoRenovarRev(String(s.precio_venta_revendedor || ""));
-                          }}
+                          onClick={() => abrirRenovarRev(s)}
                           className="px-3 py-1.5 bg-amber-400 text-black font-bold rounded-xl text-xs flex items-center gap-1 cursor-pointer"
                         >
                           <RefreshCw className="w-3.5 h-3.5" /> Renovar

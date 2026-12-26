@@ -1,5 +1,6 @@
 "use client";
 import { esReventaSinCobro } from "@/utils/ventasRegistradas";
+import { esRenovable } from "@/utils/renovables";
 import { calcularGananciaVenta } from "@/utils/ganancia";
 import { actualizarTextoMovimientoMatriz, textoMovimientoMatriz } from "@/utils/ciclosMatriz";
 import { cobrarConReintentos } from "@/utils/cobrarRevendedor";
@@ -276,6 +277,7 @@ export default function MossCRM() {
           pidePass: p.pide_pass ?? true,
           pidePerfil: p.pide_perfil ?? true,
           pidePin: p.pide_pin ?? true,
+          renovable: p.renovable,
           precioCliente: p.precio_cliente ?? 20,
           precioRevendedor: p.precio_revendedor ?? 10,
           precioSubAdmin: p.precio_subadmin ?? p.precio_revendedor ?? 10
@@ -962,7 +964,7 @@ export default function MossCRM() {
   const calcularDiasSafe = (fechaCorte) => diasHastaFecha(fechaCorte, hoyBolivia);
 
   const cantidadPorRenovar = misSuscripcionesPropias.filter((s) => {
-    if (s.en_papelera) return false;
+    if (s.en_papelera || !esRenovable(s.plataforma, plataformasList)) return false;
     if (s.estado && String(s.estado).trim().toLowerCase() !== "activa") return false;
     const dias = calcularDiasSafe(s.fecha_corte);
     const venceCliente = dias <= 3 && !s.avisado_renovacion;
@@ -1555,6 +1557,7 @@ export default function MossCRM() {
 
             {tabActiva === "renovaciones" && (
               <ModuloRenovaciones
+                plataformasList={plataformasList}
                 suscripciones={misSuscripcionesPropias}
                 matrices={matrices.filter((m) => (m.admin_propietario || "admin") === adminKeyActual)}
                 proveedores={proveedores}

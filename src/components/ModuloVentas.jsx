@@ -12,6 +12,7 @@ import { extraerDatosProveedor } from "@/utils/extractorProveedor";
 import { esReventaSinCobro } from "@/utils/ventasRegistradas";
 import { telefonoSinPrefijoBolivia } from "@/utils/telefonos";
 import { listarCuentasReventa } from "@/utils/reventa";
+import { esRenovable } from "@/utils/renovables";
 import { listarAvisosProveedor } from "@/utils/vencimientoMatriz";
 import { generarMensajeEntrega, enviarWhatsappDirecto } from "@/utils/mensajesMoss";
 import {
@@ -92,7 +93,7 @@ export default function ModuloVentas({
   recargarTodo,
   notificar
 }) {
-  const avisosProveedor = listarAvisosProveedor(matrices, proveedores, adminKeyActual, obtenerFechaBoliviaISO());
+  const avisosProveedor = listarAvisosProveedor(matrices.filter((m) => esRenovable(m.plataforma, plataformasList)), proveedores, adminKeyActual, obtenerFechaBoliviaISO());
   const [modalVentaAbierto, setModalVentaAbierto] = useState(false);
   const [modalNuevoProv, setModalNuevoProv] = useState(false);
   const [modalNuevoRev, setModalNuevoRev] = useState(false);

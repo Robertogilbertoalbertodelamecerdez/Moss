@@ -3,6 +3,7 @@ import React, { useState, useEffect, useMemo, useRef } from "react";
 import { matrizVigente, diasHastaFecha, supabase, PLATAFORMAS, formatearFechaDMA, extraerFechaLocalISO } from "@/config";
 import { calcularCicloMatriz, describirRenovacionMatriz, leerHistorialAnteriorStock, limiteHistorialInicial } from "@/utils/ciclosMatriz";
 import { coincideBusquedaTelefono } from "@/utils/telefonos";
+import { esRenovable } from "@/utils/renovables";
 import { liberarPerfil, liberarPerfilesDeMatriz, ocupantesDePerfil } from "@/utils/perfiles";
 import BotonCopiar from "@/components/BotonCopiar";
 import Codigos2FA from "@/components/Codigos2FA";
@@ -41,11 +42,6 @@ import {
   Share2,
   Calendar
 } from "lucide-react";
-
-const esPlataformaNoRenovableDefecto = (nombrePlat = "") => {
-  const p = String(nombrePlat || "").toLowerCase();
-  return p.includes("chat") || p.includes("gpt") || p.includes("prime") || p.includes("amazon");
-};
 
 function pinNuevoPerfil(plataforma, numeroPerfil, config) {
   const nombre = String(plataforma || "").toLowerCase();
@@ -323,13 +319,7 @@ export default function ModuloStock({
   const hoyISO = obtenerHoyBoliviaISO();
   const calcularDiasRestantes = (fechaCorte) => diasHastaFecha(fechaCorte, hoyISO);
 
-  const esRenovablePlat = (nombrePlat) => {
-    const cfg = plataformasList.find(
-      (p) => String(p.nombre || "").toLowerCase() === String(nombrePlat || "").toLowerCase()
-    );
-    if (cfg && typeof cfg.renovable === "boolean") return cfg.renovable;
-    return !esPlataformaNoRenovableDefecto(nombrePlat);
-  };
+  const esRenovablePlat = (nombrePlat) => esRenovable(nombrePlat, plataformasList);
 
   const marcarNoRenuevaYLiberarCupo = async (perfil, matriz, subOcup) => {
     if (!perfil || !subOcup) return;
@@ -411,7 +401,9 @@ export default function ModuloStock({
   };
 
   const estadosLiberables = ["Activa", "Caida", "Vencida"];
-  const clientesPorLiberar = (matriz, soloVencidos = false) => {
+  // Los no renovables (ChatGPT, Prime) solo salen al cambiar la clave, para que un vencido no reciba la nueva
+  const clientesPorLiberar = (matriz, soloVencidos = false, porCambioDeClave = false) => {
+    if (!porCambioDeClave && !esRenovablePlat(matriz.plataforma)) return [];
     const cuentas = (matriz.perfiles_matriz || []).flatMap((perfil) => cuentasPorPerfil.get(perfil.id) || []);
     return cuentas.filter((sub) => !sub.en_papelera &&
       estadosLiberables.includes(sub.estado) &&
@@ -419,9 +411,9 @@ export default function ModuloStock({
   };
 
   // Saca a los clientes de sus perfiles y deja libres los cupos que nadie más usa
-  const soltarClientesMatriz = async (matriz, { soloVencidos, estado, cambiosPerfil }) => {
+  const soltarClientesMatriz = async (matriz, { soloVencidos, estado, cambiosPerfil, porCambioDeClave = false }) => {
     const porPerfil = new Map();
-    for (const sub of clientesPorLiberar(matriz, soloVencidos)) {
+    for (const sub of clientesPorLiberar(matriz, soloVencidos, porCambioDeClave)) {
       const ids = porPerfil.get(sub.perfil_id) || [];
       ids.push(sub.id);
       porPerfil.set(sub.perfil_id, ids);
@@ -450,7 +442,7 @@ export default function ModuloStock({
 
   // Con la clave cambiada, los vencidos y los que estaban por revocar ya no tienen acceso
   const revocarPorCambioDeClave = async (matriz) => {
-    const vencidos = await soltarClientesMatriz(matriz, { soloVencidos: true, estado: "Revocada", cambiosPerfil: {} });
+    const vencidos = await soltarClientesMatriz(matriz, { soloVencidos: true, estado: "Revocada", cambiosPerfil: {}, porCambioDeClave: true });
     const { data, error } = await supabase.from("suscripciones")
       .update({ estado: "Revocada" }).eq("matriz_id", matriz.id)
       .in("estado", ["Por Revocar", "Vencida"]).is("perfil_id", null).not("en_papelera", "is", true).select("id");
@@ -1412,7 +1404,7 @@ export default function ModuloStock({
   const porRevocarAlCambiarClave = matrizCambioPass
     ? cuentasPendientesDeRevocar(cuentasPorMatriz.get(matrizCambioPass.id) || []).length
     : 0;
-  const vencidosAlCambiarClave = matrizCambioPass ? clientesPorLiberar(matrizCambioPass, true).length : 0;
+  const vencidosAlCambiarClave = matrizCambioPass ? clientesPorLiberar(matrizCambioPass, true, true).length : 0;
   const salenAlCambiarClave = porRevocarAlCambiarClave + vencidosAlCambiarClave;
 
   const guardarNuevaPassMatriz = async (e) => {
@@ -1725,7 +1717,8 @@ export default function ModuloStock({
       let prioridad = 3;
       if (dias < 0) prioridad = 4;
       else if (perfilesLibresMatriz(matriz).length) prioridad = 0;
-      else if (clientesPorLiberar(matriz).length || cuentasPendientesDeRevocar(cuentasPorMatriz.get(matriz.id) || []).length) prioridad = 1;
+      else if (esRenovablePlat(matriz.plataforma) &&
+        (clientesPorLiberar(matriz).length || cuentasPendientesDeRevocar(cuentasPorMatriz.get(matriz.id) || []).length)) prioridad = 1;
       else if (dias <= 3) prioridad = 2;
       return { matriz, dias, prioridad };
     }).sort((a, b) => a.prioridad - b.prioridad || (a.prioridad === 4 ? b.dias - a.dias : a.dias - b.dias))
@@ -2269,11 +2262,12 @@ export default function ModuloStock({
                           const pidiendoBorrar = idx === 0 && confirmarBorrarPerfilId === p.id;
                           const diasPerfil = subOcup ? calcularDiasRestantes(subOcup.fecha_corte) : 999;
 
-                          const esLiberableHoyO1dOVencido = subOcup && diasPerfil <= 1;
-                          const esPorVencer2a3d = subOcup && diasPerfil >= 2 && diasPerfil <= 3;
+                          const seRenueva = esRenovablePlat(matriz.plataforma);
+                          const esLiberableHoyO1dOVencido = seRenueva && subOcup && diasPerfil <= 1;
+                          const esPorVencer2a3d = seRenueva && subOcup && diasPerfil >= 2 && diasPerfil <= 3;
 
                           const puedeRenovarPerfil =
-                            subOcup && esRenovablePlat(matriz.plataforma) && subOcup.estado === "Activa";
+                            subOcup && seRenueva && subOcup.estado === "Activa";
 
                           const msgPerfil = subOcup
                             ? generarMensajeEntrega(
@@ -2354,6 +2348,12 @@ export default function ModuloStock({
                                       {esLiberableHoyO1dOVencido && (
                                         <span className="px-2 py-0.5 rounded-full bg-rose-500 text-white font-bold text-[11px]">
                                           {diasPerfil < 0 ? "Vencido (Liberar)" : diasPerfil === 0 ? "Vence Hoy (Liberar)" : "Falta 1d (Liberar)"}
+                                        </span>
+                                      )}
+
+                                      {!seRenueva && subOcup && diasPerfil < 0 && (
+                                        <span className="px-2 py-0.5 rounded-full bg-gray-700 text-gray-200 font-bold text-[11px]">
+                                          Vencido
                                         </span>
                                       )}
 
@@ -3479,7 +3479,7 @@ export default function ModuloStock({
                   <p className="text-xs text-accent font-mono">
                     📞 {perfilModal.subOcupante.telefono_cliente} · Vence: {formatearFechaDMA(perfilModal.subOcupante.fecha_corte)}
                   </p>
-                  {calcularDiasRestantes(perfilModal.subOcupante.fecha_corte) <= 1 && (
+                  {esRenovablePlat(perfilModal.matriz.plataforma) && calcularDiasRestantes(perfilModal.subOcupante.fecha_corte) <= 1 && (
                     <button
                       type="button"
                       onClick={() =>

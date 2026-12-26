@@ -1,6 +1,7 @@
 import "server-only";
 import { extraerFechaLocalISO, formatearFechaDMA, obtenerFechaBoliviaISO, obtenerLunesDeSemanaBolivia, sumarDiasBoliviaISO } from "@/config";
 import { admiteCobroRevendedor, esCobroPendienteRevendedor } from "@/utils/cobrosRevendedor";
+import { esRenovable } from "@/utils/renovables";
 import { calcularGananciaVenta } from "@/utils/ganancia";
 import { esReventaSinCobro } from "@/utils/ventasRegistradas";
 import { baseDeDatos } from "@/lib/server/baseDeDatos";
@@ -227,6 +228,12 @@ function leerPlanesVigentes(db, matrices, hoy) {
     .or("estado.in.(Activa,Caida),estado.is.null"));
 }
 
+// ChatGPT, Prime y las marcadas como No Renovable no salen en vencimientos, liberar ni claves
+async function leerFiltroRenovables(db) {
+  const { data } = await db.from("plataformas").select("*");
+  return ({ plataforma }) => esRenovable(plataforma, data || []);
+}
+
 function identificarMatriz(matriz) {
   const correo = String(matriz.correo || "").replace(/\s+/g, " ").trim().slice(0, 254);
   return [
@@ -246,14 +253,16 @@ function vencimientoDeMatriz(matriz, hoy) {
 async function informeVencimientos(db, hoy, solo, detallado = true) {
   const dias = diasDelInforme(hoy, solo);
   const fechas = dias.map(([, fecha]) => fecha);
-  const [matrices, cuentas] = await Promise.all([
+  const [seRenueva, todasLasMatrices, cuentas] = await Promise.all([
+    leerFiltroRenovables(db),
     leerFilas(() => delAdmin(db.from("matrices_stock").select(columnasMatriz)
       .not("en_papelera", "is", true).in("fecha_corte_matriz", fechas))),
     leerFilas(() => delAdmin(db.from("suscripciones").select("id,plataforma,fecha_corte,fecha_renovacion_proveedor,avisado_renovacion,estado")
       .not("en_papelera", "is", true)
       .or(`fecha_corte.in.(${fechas.join(",")}),fecha_renovacion_proveedor.in.(${fechas.join(",")})`)))
   ]);
-  const activas = cuentas.filter(estadoConPlanVigente);
+  const matrices = todasLasMatrices.filter(seRenueva);
+  const activas = cuentas.filter((cuenta) => estadoConPlanVigente(cuenta) && seRenueva(cuenta));
   const planes = detallado ? await leerPlanesVigentes(db, matrices, hoy) : [];
   const clientesVigentes = contarPlanesPorMatriz(planes, hoy);
   const secciones = dias.map(([etiqueta, fecha]) => {
@@ -308,8 +317,8 @@ async function informeLiberar(db, hoy, solo) {
   for (const cuenta of porRevocar) sumarPorNombre(pendientes, cuenta.matriz_id, 1);
 
   const matrizIds = [...new Set([...pendientes.keys(), ...[...vencenPorDia.values()].flatMap((mapa) => [...mapa.keys()])])];
-  const matrices = await leerPorIds(matrizIds, (ids) => delAdmin(db.from("matrices_stock").select(columnasMatriz)
-    .not("en_papelera", "is", true).in("id", ids)));
+  const matrices = (await leerPorIds(matrizIds, (ids) => delAdmin(db.from("matrices_stock").select(columnasMatriz)
+    .not("en_papelera", "is", true).in("id", ids)))).filter(await leerFiltroRenovables(db));
   const planes = await leerPlanesVigentes(db, matrices, hoy);
   const secciones = dias.map(([etiqueta, fecha]) => {
     const vence = vencenPorDia.get(fecha);
@@ -370,7 +379,7 @@ async function leerCambiosDeClave(db, hoy) {
   // Las matrices que no se renovaron no cuentan: sus cupos no se pueden vender
   const matrices = await leerPorIds([...accesos.keys()], (ids) => delAdmin(db.from("matrices_stock").select(columnasMatriz)
     .not("en_papelera", "is", true).gte("fecha_corte_matriz", hoy).in("id", ids)));
-  return matrices.map((matriz) => ({
+  return matrices.filter(await leerFiltroRenovables(db)).map((matriz) => ({
     matriz,
     accesos: accesos.get(matriz.id),
     cupos: perfiles.filter((perfil) => perfil.matriz_id === matriz.id && !perfil.caido && !enUso.has(perfil.id))

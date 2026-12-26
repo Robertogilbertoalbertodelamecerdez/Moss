@@ -23,6 +23,7 @@ import {
 import SelectorPerfilRevender from "@/components/SelectorPerfilRevender";
 import Codigos2FA from "@/components/Codigos2FA";
 import { extraerDatosProveedor } from "@/utils/extractorProveedor";
+import { esRenovable } from "@/utils/renovables";
 import { liberarPerfil, liberarPerfilesDeMatriz, ocupantesDePerfil } from "@/utils/perfiles";
 import { generarMensajeEntrega, generarMensajeRenovado, enviarWhatsappDirecto } from "@/utils/mensajesMoss";
 import {
@@ -49,11 +50,6 @@ import {
   History,
   RefreshCw
 } from "lucide-react";
-
-const esPlataformaNoRenovableDefecto = (nombrePlat = "") => {
-  const p = String(nombrePlat || "").toLowerCase();
-  return p.includes("chat") || p.includes("gpt") || p.includes("prime") || p.includes("amazon");
-};
 
 const diferenciaDiasEntreFechasISO = (fechaA, fechaB) => {
   const a = extraerFechaLocalISO(fechaA);
@@ -139,13 +135,7 @@ export default function ModuloDirectorio({
 
   const calcularDiasRestantes = (fechaCorte) => diasHastaFecha(fechaCorte, hoyISO);
 
-  const esRenovablePlat = (nombrePlat) => {
-    const cfg = plataformasList.find(
-      (p) => String(p.nombre || "").toLowerCase() === String(nombrePlat || "").toLowerCase()
-    );
-    if (cfg && typeof cfg.renovable === "boolean") return cfg.renovable;
-    return !esPlataformaNoRenovableDefecto(nombrePlat);
-  };
+  const esRenovablePlat = (nombrePlat) => esRenovable(nombrePlat, plataformasList);
 
   const esVentaFieDeSubAdminParaMateus = (s) => {
     const owner = s.admin_propietario || "admin";

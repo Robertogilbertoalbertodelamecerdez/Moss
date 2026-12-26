@@ -21,3 +21,8 @@ Si algo falla, ejecuta `deshacer_rls.sql` y todo vuelve a como estaba.
 - `/api/login` verifica usuario y PIN en el servidor y crea una sesión con el rol en `app_metadata`.
 - Las reglas usan ese rol. Sin sesión no se ve nada; un usuario desactivado deja de ver datos al momento.
 - Los intentos fallidos se guardan 30 días en `moss_accesos`, sin el PIN escrito.
+
+## Avisos de cambios para los revendedores
+
+Después de cerrar la base, ejecuta `avisos_cambios.sql` una vez. Desde ese momento, los cambios
+de clave, PIN, perfil o los reemplazos salen arriba en el portal de cada revendedor.

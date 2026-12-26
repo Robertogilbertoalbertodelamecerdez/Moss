@@ -7,6 +7,7 @@ import { matrizVigente, diasHastaFecha,
   sumarDiasBoliviaISO,
   extraerFechaLocalISO
 } from "@/config";
+import { esRenovable } from "@/utils/renovables";
 import { liberarPerfil } from "@/utils/perfiles";
 import { generarAvisoRenovacion } from "@/utils/avisosRenovacion";
 import { guardarRenovacion } from "@/utils/renovarSuscripcion";
@@ -40,6 +41,7 @@ export default function ModuloRenovaciones({
   suscripciones = [],
   matrices = [],
   proveedores = [],
+  plataformasList = [],
   recargarTodo,
   notificar
 }) {
@@ -71,7 +73,7 @@ export default function ModuloRenovaciones({
     !estado || String(estado).trim().toLowerCase() === "activa";
 
   const subsActivasDirectas = suscripciones.filter(
-    (s) => !s.en_papelera && estaActiva(s.estado) && esClienteDirecto(s)
+    (s) => !s.en_papelera && estaActiva(s.estado) && esClienteDirecto(s) && esRenovable(s.plataforma, plataformasList)
   );
 
   const subsPorVencer = subsActivasDirectas
