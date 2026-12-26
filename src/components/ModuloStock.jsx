@@ -3,7 +3,7 @@ import React, { useState, useEffect, useMemo, useRef } from "react";
 import { matrizVigente, diasHastaFecha, supabase, PLATAFORMAS, formatearFechaDMA, extraerFechaLocalISO } from "@/config";
 import { calcularCicloMatriz, describirRenovacionMatriz, leerHistorialAnteriorStock, limiteHistorialInicial } from "@/utils/ciclosMatriz";
 import { coincideBusquedaTelefono } from "@/utils/telefonos";
-import { liberarPerfil, ocupantesDePerfil } from "@/utils/perfiles";
+import { liberarPerfil, liberarPerfilesDeMatriz, ocupantesDePerfil } from "@/utils/perfiles";
 import BotonCopiar from "@/components/BotonCopiar";
 import Codigos2FA from "@/components/Codigos2FA";
 import { extraerDatosProveedor } from "@/utils/extractorProveedor";
@@ -190,6 +190,8 @@ export default function ModuloStock({
   const [estadoVistaMatriz, setEstadoVistaMatriz] = useState(matrizInicial?.en_papelera ? "papelera" : "activas");
   const [confirmarEliminarMatrizId, setConfirmarEliminarMatrizId] = useState(null);
   const [confirmarBorrarPerfilId, setConfirmarBorrarPerfilId] = useState(null);
+  const [confirmarSacarSubId, setConfirmarSacarSubId] = useState(null);
+  const [sacandoCliente, setSacandoCliente] = useState(false);
 
   const [busquedaStock, setBusquedaStock] = useState(busquedaInicial || "");
   const [filtroPlatStock, setFiltroPlatStock] = useState("Todas");
@@ -340,6 +342,72 @@ export default function ModuloStock({
     if (perfilModal?.perfil?.id === perfil.id) setPerfilModal(null);
     await recargarTodo();
     notificar(libre ? `Cupo liberado. Falta revocar el acceso en ${matriz.correo}.` : "El cliente quedó por revocar. Revisa la ocupación del perfil.");
+  };
+
+  // Saca a un solo cliente y lo pasa al historial de la matriz. Su venta y sus datos no se borran.
+  const sacarClienteAlHistorial = async (sub, matriz) => {
+    if (sacandoCliente) return;
+    setSacandoCliente(true);
+    try {
+      const { data, error } = await supabase.from("suscripciones")
+        .update({ estado: "Revocada", perfil_id: null })
+        .eq("id", sub.id).eq("estado", sub.estado).select("id");
+      if (error) return notificar("No se pudo sacar al cliente: " + error.message, "error");
+      if (!data?.length) {
+        await recargarTodo();
+        return notificar("Esa cuenta acaba de cambiar. Revísala e intenta otra vez.", "error");
+      }
+      let libre = true;
+      if (sub.tipo_cuenta === "Cuenta Completa") await liberarPerfilesDeMatriz(matriz.id, sub.id);
+      else if (sub.perfil_id) libre = await liberarPerfil(sub.perfil_id, sub.id);
+      await recargarTodo();
+      notificar(`${sub.nombre_cliente} pasó al historial de la matriz.${libre ? "" : " El perfil sigue ocupado: revisa si lo usa otro cliente."}`);
+    } finally {
+      setConfirmarSacarSubId(null);
+      setSacandoCliente(false);
+    }
+  };
+
+  const botonSacarCliente = (sub) => (
+    <button
+      type="button"
+      onClick={() => setConfirmarSacarSubId(sub.id)}
+      className="p-1.5 rounded-lg bg-rose-950/60 border border-rose-500/60 text-rose-400 hover:bg-rose-600 hover:text-white cursor-pointer"
+      title={`Sacar a ${sub.nombre_cliente} y pasarlo al historial`}
+      aria-label={`Sacar a ${sub.nombre_cliente} y pasarlo al historial`}
+    >
+      <UserX className="w-3.5 h-3.5" />
+    </button>
+  );
+
+  const confirmarSacarCliente = (sub, matriz) => {
+    const dias = calcularDiasRestantes(sub.fecha_corte);
+    return (
+      <div className="w-full flex flex-wrap items-center justify-between gap-2">
+        <span className="text-xs font-bold text-red-300">
+          ¿Sacar a {sub.nombre_cliente} y pasarlo al historial?
+          {dias > 0 ? ` Todavía le ${dias === 1 ? "queda 1 día" : `quedan ${dias} días`}.` : ""}
+        </span>
+        <div className="flex gap-1.5">
+          <button
+            type="button"
+            disabled={sacandoCliente}
+            onClick={() => sacarClienteAlHistorial(sub, matriz)}
+            className="px-2.5 py-1 bg-red-600 text-white rounded-lg text-xs font-bold cursor-pointer disabled:opacity-60"
+          >
+            {sacandoCliente ? "Sacando…" : "Sí, sacar"}
+          </button>
+          <button
+            type="button"
+            disabled={sacandoCliente}
+            onClick={() => setConfirmarSacarSubId(null)}
+            className="px-2.5 py-1 bg-gray-800 text-white rounded-lg text-xs font-bold cursor-pointer"
+          >
+            No
+          </button>
+        </div>
+      </div>
+    );
   };
 
   const estadosLiberables = ["Activa", "Caida", "Vencida"];
@@ -2171,12 +2239,16 @@ export default function ModuloStock({
                             Cambiar Clave Ahora
                           </button>
                         </div>
-                        {pendientesPorRevocarEstaMatriz.map((item, idx) => (
-                          <div key={idx} className="flex justify-between items-center text-xs text-rose-100">
-                            <span>
-                              {item.nombre_perfil} · {item.nombre_cliente} ({item.telefono_cliente})
-                            </span>
-                            <span className="font-mono text-rose-300">{item.correo_cuenta}</span>
+                        {pendientesPorRevocarEstaMatriz.map((item) => (
+                          <div key={item.id} className="flex justify-between items-center gap-2 text-xs text-rose-100">
+                            {confirmarSacarSubId === item.id ? confirmarSacarCliente(item, matriz) : (
+                              <>
+                                <span>
+                                  {item.nombre_perfil} · {item.nombre_cliente} ({item.telefono_cliente})
+                                </span>
+                                {botonSacarCliente(item)}
+                              </>
+                            )}
                           </div>
                         ))}
                       </div>
@@ -2265,6 +2337,8 @@ export default function ModuloStock({
                                     </button>
                                   </div>
                                 </div>
+                              ) : subOcup && confirmarSacarSubId === subOcup.id ? (
+                                confirmarSacarCliente(subOcup, matriz)
                               ) : (
                                 <>
                                   <div
@@ -2363,6 +2437,8 @@ export default function ModuloStock({
                                             Reemplazo
                                           </button>
                                         )}
+
+                                        {botonSacarCliente(subOcup)}
                                       </>
                                     )}
 
@@ -3187,7 +3263,7 @@ export default function ModuloStock({
             <div className="space-y-2 max-h-72 overflow-y-auto text-xs">
               {cuentasRevocadas(matrizHistorialModal).length === 0 ? (
                 <p className="text-gray-500 text-center py-6">
-                  Aún no hay perfiles revocados enviados al historial de esta matriz.
+                  Aún no hay clientes en el historial de esta matriz.
                 </p>
               ) : (
                 cuentasRevocadas(matrizHistorialModal).map((item) => (
