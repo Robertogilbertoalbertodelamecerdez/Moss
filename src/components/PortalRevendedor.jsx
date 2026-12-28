@@ -6,7 +6,7 @@ import { esRenovable } from "@/utils/renovables";
 import { enlaceCodigo } from "@/utils/enlaceCodigo";
 import { liberarPerfil } from "@/utils/perfiles";
 import { generarAvisoRenovacion } from "@/utils/avisosRenovacion";
-import { limpiarMontoConSigno, diasHastaFecha,
+import { limpiarMontoConSigno, diasHastaFecha, matrizVigente,
   supabase,
   PLATAFORMAS,
   formatearFechaDMA,
@@ -90,7 +90,8 @@ const coincidePlataforma = (platMatriz = "", platElegida = "") => {
 };
 
 const matrizDisponibleParaRevendedor = (m, revendedorId) => {
-  if (!m || m.en_papelera) return false;
+  // Una matriz vencida ya no ofrece cupos aunque tenga perfiles libres
+  if (!m || m.en_papelera || !matrizVigente(m)) return false;
   const est = String(m.estado || "Activa").trim().toLowerCase();
   if (est !== "activa" && est !== "disponible" && est !== "") return false;
   // Si la matriz tiene lista de revendedores habilitados, exige que revendedorId esté incluido

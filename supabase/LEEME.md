@@ -32,3 +32,8 @@ de clave, PIN, perfil o los reemplazos salen arriba en el portal de cada revende
 Ejecuta `codigos_2fa.sql` una vez. Las cuentas cuya matriz tiene la clave 2FA en **Notas / 2FA**
 llevan un enlace en el mensaje de entrega. El cliente lo usa 3 minutos y después te pide permiso;
 lo apruebas en MOSS o tocando el comando que te llega por Telegram (`/codigos` muestra los pedidos).
+
+## Cupos de matrices vencidas
+
+Ejecuta `cupos_vencidos.sql` una vez. La base rechaza cualquier venta de un revendedor sobre una
+matriz vencida o en papelera, aunque tenga abierta una versión anterior del portal.

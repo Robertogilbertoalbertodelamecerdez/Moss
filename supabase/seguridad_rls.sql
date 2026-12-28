@@ -159,6 +159,12 @@ declare
 begin
   if public.moss_rol() <> 'revendedor' then return new; end if;
   if tg_op = 'INSERT' then
+    -- Una matriz vencida (hora de Bolivia) o en papelera no se vende aunque tenga perfiles libres
+    if exists (select 1 from public.matrices_stock m where m.id = new.matriz_id
+      and (m.en_papelera is true
+        or left(m.fecha_corte_matriz::text, 10) < to_char(now() at time zone 'America/La_Paz', 'YYYY-MM-DD'))) then
+      raise exception 'Esa cuenta ya venció y no se puede vender. Actualiza la página para ver los cupos disponibles.';
+    end if;
     -- Dos ventas a la vez no pueden quedarse con el mismo perfil
     select p.ocupado is not true and p.caido is not true into libre
     from public.perfiles_matriz p where p.id = new.perfil_id and p.matriz_id = new.matriz_id for update;
