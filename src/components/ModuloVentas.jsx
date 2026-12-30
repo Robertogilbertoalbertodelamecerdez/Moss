@@ -13,6 +13,7 @@ import { esReventaSinCobro } from "@/utils/ventasRegistradas";
 import { telefonoSinPrefijoBolivia } from "@/utils/telefonos";
 import { listarCuentasReventa } from "@/utils/reventa";
 import { esRenovable } from "@/utils/renovables";
+import { invitacionDeCuenta } from "@/utils/spotify";
 import { enlaceCodigo } from "@/utils/enlaceCodigo";
 import { listarAvisosProveedor } from "@/utils/vencimientoMatriz";
 import { generarMensajeEntrega, enviarWhatsappDirecto } from "@/utils/mensajesMoss";
@@ -991,8 +992,7 @@ export default function ModuloVentas({
                 passFinal: v.password_cuenta,
                 perfilFinal: v.nombre_perfil,
                 pinFinal: v.pin_perfil,
-                linkInvitacion: esSpotInv ? v.password_cuenta : "",
-                direccion: esSpotInv ? v.pin_perfil : "",
+                ...(esSpotInv ? invitacionDeCuenta(v, matrices) : {}),
                 meses: v.meses_contratados || 1,
                 diasTotales: v.dias_totales || 30,
                 fechaCorte: v.fecha_corte,

@@ -3,6 +3,7 @@ import React, { useState, useMemo, useEffect } from "react";
 import { coincideBusquedaTelefono } from "@/utils/telefonos";
 import { esCobroPendienteRevendedor, perteneceAlRevendedor } from "@/utils/cobrosRevendedor";
 import { esRenovable } from "@/utils/renovables";
+import { invitacionDeCuenta } from "@/utils/spotify";
 import { enlaceCodigo } from "@/utils/enlaceCodigo";
 import { liberarPerfil } from "@/utils/perfiles";
 import { generarAvisoRenovacion } from "@/utils/avisosRenovacion";
@@ -504,8 +505,7 @@ export default function PortalRevendedor({
           passFinal: s.password_cuenta,
           perfilFinal: s.nombre_perfil,
           pinFinal: s.pin_perfil,
-          linkInvitacion: esSpotifyInv ? s.password_cuenta : "",
-          direccion: esSpotifyInv ? s.pin_perfil : "",
+          ...(esSpotifyInv ? invitacionDeCuenta(s, matrices) : {}),
           meses: s.meses_contratados || 1,
           diasTotales: diasPlan,
           fechaCorte: s.fecha_corte,

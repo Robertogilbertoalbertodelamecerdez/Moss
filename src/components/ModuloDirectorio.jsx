@@ -24,7 +24,7 @@ import SelectorPerfilRevender from "@/components/SelectorPerfilRevender";
 import Codigos2FA from "@/components/Codigos2FA";
 import { extraerDatosProveedor } from "@/utils/extractorProveedor";
 import { esRenovable } from "@/utils/renovables";
-import { conservarDatosSpotify, esSpotify } from "@/utils/spotify";
+import { conservarDatosSpotify, esSpotify, invitacionDeCuenta } from "@/utils/spotify";
 import { enlaceCodigo, MINUTOS_CODIGO } from "@/utils/enlaceCodigo";
 import { liberarPerfil, liberarPerfilesDeMatriz, ocupantesDePerfil } from "@/utils/perfiles";
 import { generarMensajeEntrega, generarMensajeRenovado, enviarWhatsappDirecto } from "@/utils/mensajesMoss";
@@ -323,8 +323,7 @@ export default function ModuloDirectorio({
           passFinal: s.password_cuenta,
           perfilFinal: s.nombre_perfil,
           pinFinal: s.pin_perfil,
-          linkInvitacion: esSpotifyInv ? s.password_cuenta : "",
-          direccion: esSpotifyInv ? s.pin_perfil : "",
+          ...(esSpotifyInv ? invitacionDeCuenta(s, matrices) : {}),
           meses: s.meses_contratados || 1,
           diasTotales: s.dias_totales || Number(s.meses_contratados || 1) * 30,
           fechaCorte: s.fecha_corte,

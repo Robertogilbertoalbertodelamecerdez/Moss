@@ -4,7 +4,18 @@ import { matrizVigente, diasHastaFecha, supabase, PLATAFORMAS, formatearFechaDMA
 import { calcularCicloMatriz, describirRenovacionMatriz, leerHistorialAnteriorStock, limiteHistorialInicial } from "@/utils/ciclosMatriz";
 import { coincideBusquedaTelefono } from "@/utils/telefonos";
 import { esRenovable } from "@/utils/renovables";
-import { conservarDatosSpotify, esSpotify, nombreEnSpotify } from "@/utils/spotify";
+import {
+  calleDeMatriz,
+  conservarDatosSpotify,
+  esMatrizSpotifyInvitacion,
+  esSpotify,
+  invitacionDeCuenta,
+  limpiarLinkSpotify,
+  linkEnNotas,
+  nombreEnSpotify,
+  notasConInvitacion,
+  notasSinInvitacion
+} from "@/utils/spotify";
 import { enlaceCodigo } from "@/utils/enlaceCodigo";
 import { liberarPerfil, liberarPerfilesDeMatriz, ocupantesDePerfil } from "@/utils/perfiles";
 import BotonCopiar from "@/components/BotonCopiar";
@@ -1354,9 +1365,19 @@ export default function ModuloStock({
     if (!Number.isSafeInteger(cupos) || cupos < 1) return notificar("Ingresa una cantidad válida de cupos.", "error");
     const provObj = proveedores.find((p) => String(p.id) === String(matrizEditar.proveedor_id));
     const plataformaNueva = matrizEditar.plataforma;
+    const conInvitacion = esMatrizSpotifyInvitacion(plataformaNueva);
+    const calle = String(matrizEditar.calleSpotify || "").trim();
+    const linkEscrito = String(matrizEditar.linkSpotify || "").trim();
+    // Uno ya guardado se respeta aunque tenga otro formato
+    const link = linkEscrito === matrizEditar.password ? linkEscrito : limpiarLinkSpotify(linkEscrito);
+    if (conInvitacion && linkEscrito && !link) {
+      return notificar("Ese no es un link de Spotify. Copia el link de invitación completo.", "error");
+    }
     const cambios = {
       correo: matrizEditar.correo,
-      notas: matrizEditar.notas || "",
+      notas: conInvitacion || matrizEditar.linkSpotify !== undefined
+        ? notasConInvitacion(matrizEditar.notas, link || linkEscrito, calle)
+        : matrizEditar.notas || "",
       costo_total: Number(matrizEditar.costo_total),
       fecha_corte_matriz: matrizEditar.fecha_corte_matriz || null,
       proveedor_id: provObj ? provObj.id : null,
@@ -1390,6 +1411,16 @@ export default function ModuloStock({
           ? "Cierra sesión y vuelve a entrar como administrador para cambiar la plataforma o los cupos."
           : error.message;
         return notificar(mensaje || "No se pudo guardar la matriz.", "error");
+      }
+      if (conInvitacion && (matrizEditar.linkSpotify !== undefined || calle)) {
+        // Las próximas ventas toman el link de la matriz y la calle de cada cupo
+        const guardados = await Promise.all([
+          supabase.from("matrices_stock").update(matrizEditar.linkSpotify === undefined ? { notas: cambios.notas } : { password: link }).eq("id", matrizEditar.id).select("id").single(),
+          supabase.from("perfiles_matriz").update({ pin: calle }).eq("matriz_id", matrizEditar.id)
+        ]);
+        if (guardados.some((r) => r.error)) {
+          return notificar("No se pudo guardar el link o la calle. Pulsa Guardar otra vez.", "error");
+        }
       }
       if (cambioPlataforma && filtroPlatStock === matrizEditar.plataformaOriginal) setFiltroPlatStock(plataformaNueva);
       setMatrizEditar(null);
@@ -2297,8 +2328,7 @@ export default function ModuloStock({
                                     passFinal: subOcup.password_cuenta,
                                     perfilFinal: subOcup.nombre_perfil,
                                     pinFinal: subOcup.pin_perfil,
-                                    linkInvitacion: esSpotInv ? subOcup.password_cuenta : "",
-                                    direccion: esSpotInv ? subOcup.pin_perfil : "",
+                                    ...(esSpotInv ? invitacionDeCuenta(subOcup, matrices) : {}),
                                     meses: subOcup.meses_contratados || 1,
                                     diasTotales: subOcup.dias_totales || 30,
                                     fechaCorte: subOcup.fecha_corte,
@@ -3122,7 +3152,13 @@ export default function ModuloStock({
                 setMatrizEditar({
                   ...target,
                   plataformaOriginal: target.plataforma,
-                  cupos: Number(target.capacidad_total) || target.perfiles_matriz?.length || 1
+                  cupos: Number(target.capacidad_total) || target.perfiles_matriz?.length || 1,
+                  ...(esMatrizSpotifyInvitacion(target.plataforma) && {
+                    notas: notasSinInvitacion(target.notas),
+                    linkSpotify: target.password || linkEnNotas(target.notas),
+                    calleSpotify: calleDeMatriz(target),
+                    linkDeNotas: linkEnNotas(target.notas)
+                  })
                 });
               }}
               className="w-full px-3.5 py-2.5 rounded-xl bg-well hover:bg-raised text-left font-bold text-gray-200 flex items-center gap-2 cursor-pointer"
@@ -4094,8 +4130,32 @@ export default function ModuloStock({
                 </div>
               </div>
 
+              {esMatrizSpotifyInvitacion(matrizEditar.plataforma) && (
+                <div className="space-y-2">
+                  <label className="block text-xs text-accent font-bold">🔗 Link de invitación de Spotify
+                    <input type="text" value={matrizEditar.linkSpotify || ""} placeholder="https://www.spotify.com/bo/family/join/invite/..."
+                      onChange={(e) => setMatrizEditar({ ...matrizEditar, linkSpotify: e.target.value })}
+                      className="w-full mt-1 bg-well border border-edge focus:border-accent/60 outline-none rounded-xl p-2 text-xs text-white font-mono" />
+                  </label>
+                  {matrizEditar.linkDeNotas && matrizEditar.linkDeNotas !== matrizEditar.linkSpotify && (
+                    <p className="text-xs text-amber-300 break-all">
+                      En las notas había otro link: {matrizEditar.linkDeNotas}{" "}
+                      <button type="button" onClick={() => setMatrizEditar({ ...matrizEditar, linkSpotify: matrizEditar.linkDeNotas })}
+                        className="font-bold underline cursor-pointer">Usar ese</button>
+                    </p>
+                  )}
+                  <label className="block text-xs text-accent font-bold">📍 Calle / Dirección
+                    <input type="text" value={matrizEditar.calleSpotify || ""}
+                      onChange={(e) => setMatrizEditar({ ...matrizEditar, calleSpotify: e.target.value })}
+                      className="w-full mt-1 bg-well border border-edge focus:border-accent/60 outline-none rounded-xl p-2 text-xs text-white" />
+                  </label>
+                </div>
+              )}
+
               <div>
-                <label className="text-xs text-cyan-300 font-bold">📝 Notas / Código 2FA / Calle de la Matriz</label>
+                <label className="text-xs text-cyan-300 font-bold">
+                  {esMatrizSpotifyInvitacion(matrizEditar.plataforma) ? "📝 Notas" : "📝 Notas / Código 2FA / Calle de la Matriz"}
+                </label>
                 <textarea
                   rows={3}
                   value={matrizEditar.notas || ""}
