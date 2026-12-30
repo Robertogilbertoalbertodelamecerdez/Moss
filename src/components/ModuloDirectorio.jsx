@@ -24,6 +24,7 @@ import SelectorPerfilRevender from "@/components/SelectorPerfilRevender";
 import Codigos2FA from "@/components/Codigos2FA";
 import { extraerDatosProveedor } from "@/utils/extractorProveedor";
 import { esRenovable } from "@/utils/renovables";
+import { conservarDatosSpotify, esSpotify } from "@/utils/spotify";
 import { enlaceCodigo, MINUTOS_CODIGO } from "@/utils/enlaceCodigo";
 import { liberarPerfil, liberarPerfilesDeMatriz, ocupantesDePerfil } from "@/utils/perfiles";
 import { generarMensajeEntrega, generarMensajeRenovado, enviarWhatsappDirecto } from "@/utils/mensajesMoss";
@@ -239,11 +240,11 @@ export default function ModuloDirectorio({
       const slot = perfilesRenovar.find((p) => p.id === perfilRenovarDirId) || perfilesRenovar[0];
       if (!slot) return notificar("Esa matriz no tiene perfiles libres", "error");
 
-      datosUpdate = { ...datosUpdate, ...datosDelPerfil(mat, slot, "stock") };
+      datosUpdate = { ...datosUpdate, ...datosDelPerfil(subRenovarDir, mat, slot, "stock") };
     } else if (origenRenovarDir === "revender") {
       const elegida = opcionesRevender.find((o) => o.perfil.id === perfilRevenderDirId) || opcionesRevender[0];
       if (!elegida) return notificar("No hay perfiles para revender de esta plataforma", "error");
-      datosUpdate = { ...datosUpdate, ...datosDelPerfil(elegida.matriz, elegida.perfil, "revendida") };
+      datosUpdate = { ...datosUpdate, ...datosDelPerfil(subRenovarDir, elegida.matriz, elegida.perfil, "revendida") };
     } else if (origenRenovarDir === "misma" && esCuentaDeProveedor(subRenovarDir)) {
       datosUpdate = { ...datosUpdate, costo_proveedor: Number(costoRenovarProv || 0) };
     } else if (origenRenovarDir === "proveedor") {
@@ -442,10 +443,12 @@ export default function ModuloDirectorio({
         proveedor_id: mat.proveedor_id || null,
         nombre_proveedor: mat.nombre_proveedor || null,
         telefono_proveedor: mat.telefono_proveedor || null,
-        correo_cuenta: mat.correo,
-        password_cuenta: mat.password,
-        nombre_perfil: slot.nombre_perfil,
-        pin_perfil: slot.pin
+        ...conservarDatosSpotify(subReemplazo, mat, {
+          correo_cuenta: mat.correo,
+          password_cuenta: mat.password,
+          nombre_perfil: slot.nombre_perfil,
+          pin_perfil: slot.pin
+        })
       };
     } else {
       if (!correoReemp.trim()) return notificar("Ingresa el nuevo correo de reemplazo", "error");
@@ -731,16 +734,19 @@ export default function ModuloDirectorio({
         plataforma: mat.plataforma,
         matriz_id: mat.id,
         perfil_id: slot.id,
-        correo_cuenta: mat.correo,
-        password_cuenta: mat.password,
-        nombre_perfil: slot.nombre_perfil,
-        pin_perfil: slot.pin
+        ...conservarDatosSpotify(subEditar, mat, {
+          correo_cuenta: mat.correo,
+          password_cuenta: mat.password,
+          nombre_perfil: slot.nombre_perfil,
+          pin_perfil: slot.pin
+        })
       };
     } else if (subEditar.perfil_id) {
       await supabase
         .from("perfiles_matriz")
         .update({
-          nombre_perfil: subEditar.nombre_perfil || "Perfil 1",
+          // En Spotify el nombre es del cliente: el cupo conserva el suyo
+          ...(esSpotify(subEditar.plataforma) ? {} : { nombre_perfil: subEditar.nombre_perfil || "Perfil 1" }),
           pin: subEditar.pin_perfil || ""
         })
         .eq("id", subEditar.perfil_id);

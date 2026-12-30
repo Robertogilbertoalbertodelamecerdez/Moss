@@ -198,11 +198,11 @@ export default function ModuloRenovaciones({
         .sort((a, b) => a.numero_slot - b.numero_slot);
       const slot = libres[0];
       if (!slot) return notificar("Esa matriz no tiene perfiles libres", "error");
-      datosUpdate = { ...datosUpdate, ...datosDelPerfil(mat, slot, "stock") };
+      datosUpdate = { ...datosUpdate, ...datosDelPerfil(subRenovar, mat, slot, "stock") };
     } else if (origenRenovacion === "revender") {
       const elegida = opcionesRevender.find((o) => o.perfil.id === perfilRevenderId) || opcionesRevender[0];
       if (!elegida) return notificar("No hay perfiles para revender de esta plataforma", "error");
-      datosUpdate = { ...datosUpdate, ...datosDelPerfil(elegida.matriz, elegida.perfil, "revendida") };
+      datosUpdate = { ...datosUpdate, ...datosDelPerfil(subRenovar, elegida.matriz, elegida.perfil, "revendida") };
     } else if (origenRenovacion === "misma" && esCuentaDeProveedor(subRenovar)) {
       datosUpdate = { ...datosUpdate, costo_proveedor: Number(costoProv || 0) };
     } else if (origenRenovacion === "proveedor") {

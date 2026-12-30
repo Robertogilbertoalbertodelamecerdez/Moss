@@ -4,6 +4,7 @@ import { matrizVigente, diasHastaFecha, supabase, PLATAFORMAS, formatearFechaDMA
 import { calcularCicloMatriz, describirRenovacionMatriz, leerHistorialAnteriorStock, limiteHistorialInicial } from "@/utils/ciclosMatriz";
 import { coincideBusquedaTelefono } from "@/utils/telefonos";
 import { esRenovable } from "@/utils/renovables";
+import { conservarDatosSpotify, esSpotify, nombreEnSpotify } from "@/utils/spotify";
 import { enlaceCodigo } from "@/utils/enlaceCodigo";
 import { liberarPerfil, liberarPerfilesDeMatriz, ocupantesDePerfil } from "@/utils/perfiles";
 import BotonCopiar from "@/components/BotonCopiar";
@@ -904,8 +905,9 @@ export default function ModuloStock({
     );
 
     setPerfilModal({ perfil, matriz, subOcupante });
-    setNombrePerfilEdit(perfil.nombre_perfil || "");
-    setPinPerfilEdit(perfil.pin || "");
+    const deSpotify = subOcupante && esSpotify(matriz.plataforma);
+    setNombrePerfilEdit((deSpotify && nombreEnSpotify(subOcupante)) || (deSpotify ? "" : perfil.nombre_perfil) || "");
+    setPinPerfilEdit((deSpotify && subOcupante.pin_perfil) || perfil.pin || "");
     setPassMatrizEnPerfilEdit(matriz.password || "");
     setModoReemplazoEnPersonita(false);
     setOrigenReempPersonita("stock");
@@ -1003,10 +1005,12 @@ export default function ModuloStock({
         origen: origenReempPersonita === "revendida" ? "revendida" : "stock",
         matriz_id: mat.id,
         perfil_id: slot.id,
-        correo_cuenta: mat.correo,
-        password_cuenta: mat.password,
-        nombre_perfil: slot.nombre_perfil,
-        pin_perfil: slot.pin
+        ...conservarDatosSpotify(sub, mat, {
+          correo_cuenta: mat.correo,
+          password_cuenta: mat.password,
+          nombre_perfil: slot.nombre_perfil,
+          pin_perfil: slot.pin
+        })
       };
     } else {
       if (!correoProvReempPersonita.trim()) return notificar("Escribe el correo de reemplazo", "error");
@@ -1142,16 +1146,21 @@ export default function ModuloStock({
     e.preventDefault();
     if (!perfilModal) return;
 
+    // En Spotify el nombre es del cliente: se guarda en su venta y el cupo conserva el suyo
+    const clienteSpotify = esSpotify(perfilModal.matriz.plataforma) ? perfilModal.subOcupante : null;
+    const nombre = nombrePerfilEdit.trim();
+    const pin = pinPerfilEdit.trim();
     await supabase
       .from("perfiles_matriz")
-      .update({ pin: pinPerfilEdit.trim(), nombre_perfil: nombrePerfilEdit.trim() })
+      .update(clienteSpotify ? { pin } : { pin, nombre_perfil: nombre })
       .eq("id", perfilModal.perfil.id);
 
-    await supabase
+    const guardarEnVenta = supabase
       .from("suscripciones")
-      .update({ pin_perfil: pinPerfilEdit.trim(), nombre_perfil: nombrePerfilEdit.trim() })
-      .eq("perfil_id", perfilModal.perfil.id)
-      .eq("estado", "Activa");
+      .update({ pin_perfil: pin, nombre_perfil: nombre || perfilModal.perfil.nombre_perfil });
+    await (clienteSpotify
+      ? guardarEnVenta.eq("id", clienteSpotify.id)
+      : guardarEnVenta.eq("perfil_id", perfilModal.perfil.id).eq("estado", "Activa"));
 
     let salida = null;
     if (passMatrizEnPerfilEdit.trim() !== (perfilModal.matriz.password || "")) {
@@ -2348,7 +2357,12 @@ export default function ModuloStock({
                                     className="min-w-0 flex-1 cursor-pointer"
                                   >
                                     <div className="flex flex-wrap items-center gap-1.5">
-                                      <span className="font-bold text-white">{p.nombre_perfil}</span>
+                                      <span className="font-bold text-white break-words min-w-0">{nombreEnSpotify(subOcup) || p.nombre_perfil}</span>
+                                      {nombreEnSpotify(subOcup) ? (
+                                        <span className="text-[11px] text-gray-400">{p.nombre_perfil}</span>
+                                      ) : esSpotInv && subOcup ? (
+                                        <span className="text-[11px] text-gray-400">Sin nombre de Spotify: toca para ponerlo</span>
+                                      ) : null}
                                       {p.pin && !esSpotInv && !matriz.plataforma.toLowerCase().includes("chat") ? (
                                         <span className="text-accent font-mono text-xs">(PIN {p.pin})</span>
                                       ) : null}
@@ -3648,7 +3662,9 @@ export default function ModuloStock({
 
                 <div className="grid grid-cols-2 gap-3">
                   <div>
-                    <label className="text-xs text-gray-400">Nombre Perfil</label>
+                    <label className="text-xs text-gray-400">
+                      {perfilModal.subOcupante && esSpotify(perfilModal.matriz.plataforma) ? "Nombre en Spotify" : "Nombre Perfil"}
+                    </label>
                     <input
                       type="text"
                       value={nombrePerfilEdit}

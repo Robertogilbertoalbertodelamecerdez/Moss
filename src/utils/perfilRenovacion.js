@@ -1,5 +1,6 @@
 import { extraerFechaLocalISO } from "@/config";
 import { ocupantesDePerfil } from "@/utils/perfiles";
+import { conservarDatosSpotify } from "@/utils/spotify";
 
 // Renovar a quien ya soltó su perfil (cambio de contraseña, "por revocar", "no renovó" o revendido).
 const ESTADOS_QUE_SUELTAN = ["Revocada", "Por Revocar", "No Renovo", "Revendida"];
@@ -49,7 +50,7 @@ export function perfilesParaRevender(sub, matrices, suscripciones, esVigente) {
     .sort((a, b) => a.corte.localeCompare(b.corte));
 }
 
-export const datosDelPerfil = (matriz, perfil, origen) => ({
+export const datosDelPerfil = (sub, matriz, perfil, origen) => conservarDatosSpotify(sub, matriz, {
   origen,
   matriz_id: matriz.id,
   perfil_id: perfil.id,
