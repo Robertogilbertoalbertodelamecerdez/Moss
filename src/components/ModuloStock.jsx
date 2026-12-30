@@ -111,6 +111,10 @@ const sumarDiasISO = (baseISO, dias) => {
   return d.toISOString().split("T")[0];
 };
 
+// La renovación sigue desde el corte anterior aunque se registre tarde: los días de atraso no se regalan
+const corteTrasRenovar = (matriz, dias) =>
+  sumarDiasISO(extraerFechaLocalISO(matriz.fecha_corte_matriz) || obtenerHoyBoliviaISO(), dias);
+
 const diferenciaDiasEntreFechasISO = (fechaA, fechaB) => {
   const a = extraerFechaLocalISO(fechaA);
   const b = extraerFechaLocalISO(fechaB);
@@ -1469,8 +1473,7 @@ export default function ModuloStock({
     setGuardandoRenovacionMatriz(true);
     try {
       const hoyRenov = obtenerHoyBoliviaISO();
-      const fechaAnterior = extraerFechaLocalISO(matrizRenovarModal.fecha_corte_matriz) || hoyRenov;
-      const nuevaCorteStr = sumarDiasISO(fechaAnterior < hoyRenov ? hoyRenov : fechaAnterior, diasSumar);
+      const nuevaCorteStr = corteTrasRenovar(matrizRenovarModal, diasSumar);
       const balanceAnterior = calcularBalanceMatriz(matrizRenovarModal);
       const datosAnteriores = {
         fecha_corte_matriz: matrizRenovarModal.fecha_corte_matriz ?? null,
@@ -3186,6 +3189,19 @@ export default function ModuloStock({
                 />
               </label>
             </fieldset>
+            {Number(diasRenovarMatriz) >= 1 && Number(diasRenovarMatriz) <= 3650 && (
+              <div aria-live="polite" className="text-xs text-gray-300">
+                <p>
+                  {matrizRenovarModal.fecha_corte_matriz
+                    ? `Corte anterior: ${formatearFechaDMA(matrizRenovarModal.fecha_corte_matriz)} · `
+                    : "Sin corte anterior, se cuenta desde hoy · "}
+                  Nuevo corte: <strong className="text-white">{formatearFechaDMA(corteTrasRenovar(matrizRenovarModal, diasRenovarMatriz))}</strong>
+                </p>
+                {corteTrasRenovar(matrizRenovarModal, diasRenovarMatriz) < obtenerHoyBoliviaISO() && (
+                  <p className="mt-1 text-amber-300">Con esos días la matriz sigue vencida. Aumenta los días si ya pagaste más tiempo.</p>
+                )}
+              </div>
+            )}
             <div className="flex gap-2">
               <button
                 type="button"
