@@ -1556,6 +1556,7 @@ export default function ModuloStock({
                 {
                   fecha: hoyRenov,
                   marca: new Date().toISOString(),
+                  corteAnterior: extraerFechaLocalISO(datosAnteriores.fecha_corte_matriz) || null,
                   anterior: { costo: balanceAnterior.costoMatriz, recuperado: balanceAnterior.recuperado, ganancia: balanceAnterior.balance }
                 }
               ),
@@ -1603,7 +1604,7 @@ export default function ModuloStock({
 
       setMatrizRenovarModal(null);
       await recargarTodo();
-      notificar(`Matriz renovada hasta el ${formatearFechaDMA(nuevaCorteStr)}. Recuperaste Bs ${balanceAnterior.recuperado.toFixed(2)} del ciclo anterior.`);
+      notificar(`Matriz renovada hasta el ${formatearFechaDMA(nuevaCorteStr)}.`);
     } finally {
       renovandoMatrizRef.current = false;
       setGuardandoRenovacionMatriz(false);
@@ -2143,6 +2144,13 @@ export default function ModuloStock({
                             <span className="text-amber-300 font-bold">⏳ Falta: Bs {Math.abs(bal.balance).toFixed(2)}</span>
                           )}
                         </p>
+                        {bal.pendientes.length > 0 && (
+                          <p className="text-xs text-amber-300 mt-0.5">
+                            Por cobrar a revendedores:{" "}
+                            <b>Bs {bal.pendientes.reduce((t, s) => t + Number(s.precio_venta), 0).toFixed(2)}</b>{" "}
+                            ({[...new Set(bal.pendientes.map((s) => s.nombre_cliente))].join(", ")}). Se suma cuando lo marques pagado.
+                          </p>
+                        )}
                         {bal.anterior && (
                           <div className="text-xs text-gray-400 mt-1">
                             <p>
@@ -2155,7 +2163,7 @@ export default function ModuloStock({
                               <p className="mt-0.5">
                                 Según movimientos vinculados
                                 {bal.anterior.desde && ` · Desde el ${formatearFechaDMA(bal.anterior.desde)}`}
-                                {` hasta la renovación del ${formatearFechaDMA(bal.anterior.hasta)}`}
+                                {` hasta el ${formatearFechaDMA(bal.anterior.hasta)}`}
                               </p>
                             )}
                           </div>
@@ -2438,6 +2446,12 @@ export default function ModuloStock({
                                     {subOcup && (
                                       <p className="text-xs text-gray-400 mt-0.5">
                                         Vence: <b className="text-gray-200">{formatearFechaDMA(subOcup.fecha_corte)}</b>
+                                        {bal.pagos.has(subOcup.id) && (
+                                          <> · Pagó <b className="text-accent">Bs {bal.pagos.get(subOcup.id).toFixed(2)}</b></>
+                                        )}
+                                        {bal.pendientes.some((s) => s.id === subOcup.id) && (
+                                          <> · <b className="text-amber-300">Debe Bs {Number(subOcup.precio_venta).toFixed(2)}</b></>
+                                        )}
                                       </p>
                                     )}
                                   </div>
@@ -3213,6 +3227,11 @@ export default function ModuloStock({
               Recuperado antes de renovar{" "}
               <strong className="text-white">Bs {calcularBalanceMatriz(matrizRenovarModal).recuperado.toFixed(2)}</strong>
               <p className="mt-1">El costo que ingreses será el del nuevo ciclo.</p>
+              {calcularDiasRestantes(matrizRenovarModal.fecha_corte_matriz) <= 0 && (
+                <p className="mt-1">
+                  Lo que te pagaron desde el corte ({formatearFechaDMA(matrizRenovarModal.fecha_corte_matriz)}) contará para el nuevo ciclo.
+                </p>
+              )}
             </div>
             <fieldset disabled={guardandoRenovacionMatriz} className="grid grid-cols-2 gap-3">
               <label className="text-xs text-gray-400">
