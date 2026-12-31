@@ -1,6 +1,6 @@
 "use client";
 import React, { useEffect, useId, useRef, useState } from "react";
-import { formatearFechaDMA } from "@/config";
+import { formatearFechaDMA } from "@/utils/fechas";
 
 const corta = (f) => formatearFechaDMA(f).slice(0, 5);
 const DIAS = ["Dom", "Lun", "Mar", "Mié", "Jue", "Vie", "Sáb"];

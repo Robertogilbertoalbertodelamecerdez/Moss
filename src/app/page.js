@@ -27,6 +27,7 @@ import {
 } from "@/utils/sincronizacion";
 import dynamic from "next/dynamic";
 import Image from "next/image";
+import Link from "next/link";
 import PaletaComandos from "@/components/PaletaComandos";
 
 // Cada sección se descarga solo cuando se abre (la app inicial carga mucho más rápido)
@@ -1160,6 +1161,9 @@ export default function MossCRM() {
             >
               {entrando ? "VERIFICANDO..." : "ENTRAR AL SISTEMA"}
             </button>
+            <Link href="/demo" className="block text-xs font-semibold text-accent underline underline-offset-4">
+              ¿Quieres un CRM así con tu marca? Prueba la demo
+            </Link>
           </form>
         </div>
       ) : sesionActual.rol === "revendedor" ? (

@@ -1,4 +1,4 @@
-import { diasHastaFecha, sumarDiasBoliviaISO } from "@/config";
+import { diasHastaFecha, sumarDiasBoliviaISO } from "@/utils/fechas";
 
 const DIAS_PREVISION = 30;
 // Con menos historial se divide al menos entre una semana, para que un solo día bueno no infle la cuenta

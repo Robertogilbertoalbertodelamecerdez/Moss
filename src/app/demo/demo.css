@@ -1,0 +1,53 @@
+/* Demo pública: los mismos estilos de MOSS, teñidos con el color de cada marca */
+.demo {
+  --color-accent: var(--marca-dia);
+  --color-accent-strong: color-mix(in oklab, var(--marca-dia) 85%, #000);
+  --color-ink: color-mix(in oklab, var(--marca) 9%, #fff);
+  --color-well: color-mix(in oklab, var(--marca) 3%, #fff);
+  --color-panel: color-mix(in oklab, var(--marca) 4%, #fff);
+  --color-raised: color-mix(in oklab, var(--marca) 11%, #fff);
+  --color-edge: color-mix(in oklab, var(--marca) 24%, #fff);
+  --color-edge-soft: color-mix(in oklab, var(--marca) 16%, #fff);
+  --fondo: var(--color-ink);
+  --b1: color-mix(in oklab, var(--marca) 34%, #fff);
+  --b2: color-mix(in oklab, var(--marca) 18%, #fff);
+  --b3: color-mix(in oklab, var(--marca) 22%, #fff);
+  --linea: var(--marca-dia);
+  --suave: color-mix(in oklab, var(--marca) 14%, transparent);
+  min-height: 100vh;
+  background: radial-gradient(48vw 44vw at 2% 4%, var(--b1), transparent 68%), radial-gradient(46vw 46vw at 102% 14%, var(--b2), transparent 66%), radial-gradient(52vw 44vw at 78% 104%, var(--b3), transparent 70%), var(--fondo);
+  background-attachment: fixed;
+}
+html.noche .demo {
+  --color-accent: var(--marca-noche);
+  --color-accent-strong: color-mix(in oklab, var(--marca-noche) 85%, #fff);
+  --color-ink: color-mix(in oklab, var(--marca) 16%, #0b0f10);
+  --color-well: color-mix(in oklab, var(--marca) 18%, #12191a);
+  --color-panel: color-mix(in oklab, var(--marca) 18%, #151d1e);
+  --color-raised: color-mix(in oklab, var(--marca) 24%, #1b2526);
+  --color-edge: color-mix(in oklab, var(--marca) 30%, #35403f);
+  --color-edge-soft: color-mix(in oklab, var(--marca) 26%, #28312f);
+  --color-black: #0b1212;
+  --vidrio2: color-mix(in oklab, var(--color-panel) 94%, transparent);
+  --papel: var(--color-panel);
+  --linea: var(--marca-noche);
+  --b1: color-mix(in oklab, var(--marca) 48%, #0b0f10);
+  --b2: color-mix(in oklab, var(--marca) 30%, #0b0f10);
+  --b3: color-mix(in oklab, var(--marca) 34%, #0b0f10);
+}
+
+.demo-logo { display: grid; place-items: center; flex: none; overflow: hidden; border-radius: 28%; background: var(--color-accent); color: var(--color-black); font: 800 1.1em var(--display); }
+.demo-logo.con-imagen { background: none; }
+.demo-logo img { width: 100%; height: 100%; object-fit: contain; }
+
+/* Lista de clientes y ventas */
+.demo-fila { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; padding: 14px 2px; border-top: 1px solid var(--pelo); }
+.demo-fila:first-child { border-top: 0; }
+
+/* Mientras el tutorial está activo, lo que se puede tocar queda marcado */
+.demo.con-tutorial [data-ayuda] { outline: 2px dashed color-mix(in oklab, var(--color-accent) 60%, transparent); outline-offset: 3px; cursor: help; }
+.demo.con-tutorial [data-ayuda] :is(input, select, textarea, button) { cursor: help; }
+.demo-foco { position: fixed; z-index: 80; border-radius: 18px; border: 3px solid var(--color-accent); box-shadow: 0 0 0 200vmax var(--velo); pointer-events: none; }
+.demo-globo { position: fixed; z-index: 90; border-radius: 22px; padding: 18px; background: var(--color-panel); color: var(--color-white); box-shadow: 0 24px 50px -20px rgba(0, 0, 0, .55); }
+.demo-aviso { position: sticky; top: 84px; z-index: 30; }
+@media (max-width: 600px) { .demo-aviso { top: 74px; } }
