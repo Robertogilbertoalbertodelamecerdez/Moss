@@ -1,42 +1,6 @@
-// Nombre, logo y color del negocio que prueba la demo. Se guardan solo en su navegador.
+// Nombre, logo y color del negocio que prueba la demo. No se guardan: cada entrada empieza de cero.
 export const MARCA_INICIAL = { nombre: "Tu Marca", logo: "", color: "#0b7568" };
 export const COLORES = ["#0b7568", "#2563a8", "#6a3fb5", "#b0306a", "#b3262e", "#b8540f", "#7a6000", "#3d4650"];
-
-const CLAVE_MARCA = "moss_demo_marca";
-const CLAVE_DATOS = "moss_demo_datos";
-
-const leer = (clave) => {
-  try {
-    return JSON.parse(localStorage.getItem(clave));
-  } catch {
-    return null;
-  }
-};
-const guardar = (clave, valor) => {
-  try {
-    localStorage.setItem(clave, JSON.stringify(valor));
-  } catch {
-    // Sin espacio o en modo privado la demo sigue funcionando, solo no recuerda
-  }
-};
-
-export const leerMarca = () => {
-  const m = leer(CLAVE_MARCA);
-  if (!m || typeof m.nombre !== "string") return null;
-  return {
-    nombre: m.nombre.slice(0, 30) || MARCA_INICIAL.nombre,
-    logo: /^data:image\/(png|webp|jpeg);/.test(m.logo) ? m.logo : "",
-    color: /^#[0-9a-f]{6}$/i.test(m.color) ? m.color : MARCA_INICIAL.color
-  };
-};
-export const guardarMarca = (marca) => guardar(CLAVE_MARCA, marca);
-
-// Los datos de ejemplo se renuevan cada día para que siempre haya vencimientos de hoy
-export const leerDatos = (hoy) => {
-  const guardado = leer(CLAVE_DATOS);
-  return guardado?.hoy === hoy && Array.isArray(guardado.datos?.ventas) ? guardado.datos : null;
-};
-export const guardarDatos = (hoy, datos) => guardar(CLAVE_DATOS, { hoy, datos });
 
 const aRgb = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
 const aHex = (rgb) => `#${rgb.map((v) => Math.round(v).toString(16).padStart(2, "0")).join("")}`;

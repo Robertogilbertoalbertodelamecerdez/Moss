@@ -4,7 +4,7 @@ import { BarChart3, BellRing, FolderSearch, GraduationCap, Layers, MessageCircle
 import BotonTema from "@/components/BotonTema";
 import { diasHastaFecha, obtenerFechaBoliviaISO } from "@/utils/fechas";
 import { crearDatos, enUso, perfilesLibres } from "./datos";
-import { coloresDeMarca, guardarDatos, guardarMarca, leerDatos, leerMarca, MARCA_INICIAL } from "./marca";
+import { coloresDeMarca, MARCA_INICIAL } from "./marca";
 import { Boton, LogoMarca } from "./piezas";
 import { EditorMarca, PantallaAjustes } from "./PantallaAjustes";
 import PantallaDirectorio from "./PantallaDirectorio";
@@ -30,10 +30,9 @@ const ORDEN = TABS.map((t) => t.id);
 
 export default function DemoCRM() {
   const [hoy] = useState(() => obtenerFechaBoliviaISO());
-  const [marcaGuardada] = useState(leerMarca);
-  const [marca, setMarca] = useState(marcaGuardada || MARCA_INICIAL);
-  const [bienvenida, setBienvenida] = useState(!marcaGuardada);
-  const [datos, setDatos] = useState(() => leerDatos(hoy) || crearDatos(hoy));
+  const [marca, setMarca] = useState(MARCA_INICIAL);
+  const [bienvenida, setBienvenida] = useState(true);
+  const [datos, setDatos] = useState(() => crearDatos(hoy));
   const [tab, setTab] = useState("ventas");
   const [matrizElegida, setMatrizElegida] = useState(null);
   const [mensaje, setMensaje] = useState(null);
@@ -44,11 +43,15 @@ export default function DemoCRM() {
   const nombre = marca.nombre.trim() || MARCA_INICIAL.nombre;
   const marcaLista = useMemo(() => ({ ...marca, nombre }), [marca, nombre]);
 
-  useEffect(() => guardarDatos(hoy, datos), [hoy, datos]);
   useEffect(() => {
-    if (!bienvenida) guardarMarca(marcaLista);
     document.title = `${nombre} · CRM`;
-  }, [marcaLista, nombre, bienvenida]);
+  }, [nombre]);
+  // Al volver con "atrás" el navegador puede mostrar la página tal como quedó: se recarga para empezar de cero
+  useEffect(() => {
+    const alVolver = (e) => e.persisted && window.location.reload();
+    window.addEventListener("pageshow", alVolver);
+    return () => window.removeEventListener("pageshow", alVolver);
+  }, []);
   useEffect(() => {
     if (!aviso) return;
     const t = setTimeout(() => setAviso(null), 3500);
@@ -86,7 +89,7 @@ export default function DemoCRM() {
             <Boton className="py-3" onClick={() => entrar(false)}>Entrar y explorar</Boton>
           </div>
           <p className="text-xs text-gray-400 text-center">
-            Es una demo con clientes inventados. Tu nombre y logo se quedan en este navegador.
+            Es una demo con clientes inventados. Nada se guarda: cada vez que entras empieza de cero.
           </p>
         </div>
         {aviso && <Aviso texto={aviso.texto} />}

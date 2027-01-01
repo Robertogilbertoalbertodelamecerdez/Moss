@@ -74,14 +74,14 @@ export const AYUDA = {
 
   // Ajustes
   "aj-nombre": ["Nombre del negocio", "Aparece arriba, en la pestaña y en todos los mensajes a tus clientes."],
-  "aj-logo": ["Subir logo", "Elige una imagen de tu equipo. En la demo se queda solo en este navegador."],
+  "aj-logo": ["Subir logo", "Elige una imagen de tu equipo. En la demo no se sube ni se guarda: se borra al salir."],
   "aj-quitar-logo": ["Quitar logo", "Vuelve a mostrar la inicial de tu marca."],
   "aj-color": ["Color de marca", "Pinta los botones y el fondo con tu color. Se ajusta solo para que los textos siempre se lean."],
   "aj-color-libre": ["Otro color", "Elige cualquier color, por ejemplo el exacto de tu logo."],
   "aj-precio": ["Precio de venta", "Tu precio normal. Aparece ya puesto cuando registras una venta."],
   "aj-nueva-plataforma": ["Nombre de la plataforma", "Escribe un servicio que quieras vender y no esté en la lista."],
   "aj-agregar": ["Agregar plataforma", "La suma a tu lista. Después registra una matriz en Stock para tener cupos."],
-  "aj-reiniciar": ["Reiniciar la demo", "Borra tus pruebas y vuelve a los datos de ejemplo. Tu nombre y logo se quedan."],
+  "aj-reiniciar": ["Reiniciar la demo", "Borra tus pruebas y vuelve a los datos de ejemplo. Tu nombre y logo se quedan hasta que cierres o recargues la página."],
 
   // General
   "cerrar": ["Cerrar", "Cierra esta ventana sin guardar cambios."]

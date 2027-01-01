@@ -97,7 +97,7 @@ export function PantallaAjustes({ datos, setDatos, hoy, marca, setMarca, avisar 
           <Boton ayuda="aj-agregar" type="submit" tono="principal" className="py-2.5"><Plus className="w-4 h-4" /> Agregar</Boton>
         </form>
       </Panel>
-      <Panel titulo="Datos de la demo" detalle="Lo que pruebes se guarda en este navegador y se renueva cada día.">
+      <Panel titulo="Datos de la demo" detalle="Lo que pruebes no se guarda: al cerrar o recargar la página, la demo empieza de cero.">
         {confirmar ? (
           <div className="flex flex-wrap items-center gap-2 text-sm">
             ¿Volver a los datos de ejemplo?
