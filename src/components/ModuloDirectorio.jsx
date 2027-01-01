@@ -1,5 +1,5 @@
 "use client";
-import React, { useState, useMemo } from "react";
+import React, { useDeferredValue, useState, useMemo } from "react";
 import { matrizVigente, diasHastaFecha,
   supabase,
   PLATAFORMAS,
@@ -8,7 +8,7 @@ import { matrizVigente, diasHastaFecha,
   sumarDiasBoliviaISO,
   extraerFechaLocalISO
 } from "@/config";
-import { coincideBusquedaTelefono } from "@/utils/telefonos";
+import { coincideBusqueda } from "@/utils/telefonos";
 import { requiereSoporteMatriz } from "@/utils/vencimientoMatriz";
 import { guardarRenovacion } from "@/utils/renovarSuscripcion";
 import {
@@ -593,8 +593,9 @@ export default function ModuloDirectorio({
     (suscripcion.matriz_id ? matricesPorId.get(suscripcion.matriz_id) : matricesPorPerfil.get(suscripcion.perfil_id)) || null;
   const necesitaSoporte = (suscripcion) => requiereSoporteMatriz(suscripcion, buscarMatriz(suscripcion), hoyISO);
 
-  const suscripcionesFiltradas = suscripciones
-    .filter((s) => {
+  // El campo de texto responde al instante y la lista se actualiza detrás
+  const busquedaLista = useDeferredValue(busqueda).trim();
+  const esDeEstaVista = (s) => {
       const owner = s.admin_propietario || "admin";
       const vinculadaAMateus = esVentaFieDeSubAdminParaMateus(s);
 
@@ -607,6 +608,20 @@ export default function ModuloDirectorio({
       } else {
         if (owner !== adminKeyActual) return false;
       }
+      return true;
+  };
+  const coincideConTexto = (s) => {
+    const matriz = buscarMatriz(s);
+    return coincideBusqueda(busquedaLista, [
+      s.nombre_cliente, s.nombre_cliente_final, s.correo_cuenta, s.nombre_perfil, s.pin_perfil, s.plataforma,
+      s.notas, matriz?.notas, s.nombre_proveedor, matriz?.nombre_proveedor
+    ], [s.telefono_cliente, s.telefono_cliente_final]);
+  };
+  const encontradas = suscripciones.filter((s) => esDeEstaVista(s) && (!busquedaLista || coincideConTexto(s)));
+
+  const suscripcionesFiltradas = encontradas
+    .filter((s) => {
+      const vinculadaAMateus = esVentaFieDeSubAdminParaMateus(s);
 
       if (filtroEstado === "papelera") {
         if (!s.en_papelera) return false;
@@ -636,23 +651,6 @@ export default function ModuloDirectorio({
       if (filtroEstado === "caidos" && s.estado !== "Caida") return false;
       if (filtroEstado === "revendedores" && s.tipo_comprador !== "revendedor" && !vinculadaAMateus) return false;
       if (filtroEstado === "reembolsados" && s.estado !== "Reembolsada") return false;
-
-      if (busqueda.trim() !== "") {
-        const q = busqueda.trim().toLowerCase();
-        const matAsociada = s.matriz_id ? matrices.find((m) => m.id === s.matriz_id) : null;
-        const coincide =
-          (s.nombre_cliente || "").toLowerCase().includes(q) ||
-          coincideBusquedaTelefono(s.telefono_cliente, q) ||
-          (s.nombre_cliente_final || "").toLowerCase().includes(q) ||
-          coincideBusquedaTelefono(s.telefono_cliente_final, q) ||
-          (s.correo_cuenta || "").toLowerCase().includes(q) ||
-          (s.nombre_perfil || "").toLowerCase().includes(q) ||
-          (s.pin_perfil || "").toLowerCase().includes(q) ||
-          (s.notas || "").toLowerCase().includes(q) ||
-          (matAsociada?.notas || "").toLowerCase().includes(q) ||
-          (s.nombre_proveedor || "").toLowerCase().includes(q);
-        if (!coincide) return false;
-      }
       return true;
     })
     .sort((a, b) => {
@@ -663,6 +661,18 @@ export default function ModuloDirectorio({
       if (aVencida !== bVencida) return aVencida - bVencida;
       return String(b.creado_en || "").localeCompare(String(a.creado_en || ""));
     });
+
+  // Lo que sí coincide con el texto pero queda tapado por un filtro puesto o está en la papelera
+  const enPapelera = busquedaLista ? encontradas.filter((s) => s.en_papelera).length : 0;
+  const ocultasPapelera = filtroEstado === "papelera" ? 0 : enPapelera;
+  const ocultasFiltros = busquedaLista
+    ? encontradas.length - enPapelera - (filtroEstado === "papelera" ? 0 : suscripcionesFiltradas.length)
+    : 0;
+  const quitarFiltros = (estado) => {
+    setFiltroPlataforma("Todas");
+    setFiltroProveedorId("todos");
+    setFiltroEstado(estado);
+  };
 
   const toggleCaido = async (s) => {
     const nuevo = s.estado === "Caida" ? "Activa" : "Caida";
@@ -950,6 +960,26 @@ export default function ModuloDirectorio({
           ))}
         </div>
       </div>
+
+      {busquedaLista && (ocultasFiltros > 0 || ocultasPapelera > 0 || suscripcionesFiltradas.length === 0) && (
+        <div role="status" className="bg-panel border border-edge-soft rounded-2xl p-4 flex flex-wrap items-center gap-3 text-xs text-gray-300">
+          <span>
+            {suscripcionesFiltradas.length === 0
+              ? `Nada con “${busquedaLista}” en esta vista.`
+              : "Hay más resultados que no se ven."}
+          </span>
+          {ocultasFiltros > 0 && (
+            <button type="button" onClick={() => quitarFiltros("todos")} className="px-3 py-1.5 rounded-xl bg-accent text-black font-bold cursor-pointer">
+              Ver {ocultasFiltros} fuera de tus filtros
+            </button>
+          )}
+          {ocultasPapelera > 0 && (
+            <button type="button" onClick={() => quitarFiltros("papelera")} className="px-3 py-1.5 rounded-xl border border-edge font-bold cursor-pointer">
+              Ver {ocultasPapelera} en la Papelera
+            </button>
+          )}
+        </div>
+      )}
 
       <div className="space-y-3">
         {suscripcionesFiltradas.map((s) => {

@@ -1,7 +1,7 @@
 "use client";
 import React, { useState, useRef, useMemo } from "react";
 import { esNoRenovablePorDefecto, esRenovable } from "@/utils/renovables";
-import { coincideBusquedaTelefono } from "@/utils/telefonos";
+import { coincideBusqueda } from "@/utils/telefonos";
 import { prepararBackup, restaurarBackup } from "@/utils/backup";
 import { supabase, PLATAFORMAS, formatearFechaDMA, extraerFechaLocalISO } from "@/config";
 import {
@@ -570,11 +570,7 @@ export default function ModuloConfig({
     const owner = r.admin_propietario || "admin";
     const ownerFiltro = esSuperAdmin ? propietarioRevFiltro : adminKeyActual;
     if (owner !== ownerFiltro) return false;
-    if (!busquedaRev.trim()) return true;
-    return (
-      r.nombre.toLowerCase().includes(busquedaRev.toLowerCase()) ||
-      coincideBusquedaTelefono(r.telefono, busquedaRev)
-    );
+    return coincideBusqueda(busquedaRev, [r.nombre], [r.telefono]);
   });
 
   const pagosAgrupadosPorDia = useMemo(() => {
@@ -1442,7 +1438,7 @@ export default function ModuloConfig({
             <input type="text" placeholder="Buscar proveedor..." value={busquedaProv} onChange={(e) => setBusquedaProv(e.target.value)} className="w-full bg-well border border-edge rounded-xl p-2 text-xs text-white" />
             <div className="space-y-2 max-h-64 overflow-y-auto">
               {proveedores
-                .filter((p) => !busquedaProv.trim() || p.nombre.toLowerCase().includes(busquedaProv.toLowerCase()) || coincideBusquedaTelefono(p.telefono, busquedaProv))
+                .filter((p) => coincideBusqueda(busquedaProv, [p.nombre], [p.telefono]))
                 .map((p) => (
                   <div key={p.id} className="bg-well border border-edge-soft p-2.5 rounded-xl flex justify-between items-center text-xs">
                     {editProv?.id === p.id ? (

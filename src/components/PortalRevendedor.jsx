@@ -1,6 +1,6 @@
 "use client";
 import React, { useState, useMemo, useEffect } from "react";
-import { coincideBusquedaTelefono } from "@/utils/telefonos";
+import { coincideBusqueda } from "@/utils/telefonos";
 import { esCobroPendienteRevendedor, perteneceAlRevendedor } from "@/utils/cobrosRevendedor";
 import { esRenovable } from "@/utils/renovables";
 import { invitacionDeCuenta } from "@/utils/spotify";
@@ -236,14 +236,14 @@ export default function PortalRevendedor({
     return null;
   };
 
-  const abrirModalNuevaVenta = (platInicial = null) => {
-    const plat = platInicial || plataformaSel || catalogoActivo[0]?.nombre || "Netflix";
+  const abrirModalNuevaVenta = (platInicial = null, cuentaAnterior = null) => {
+    const plat = catalogoActivo.find((p) => coincidePlataforma(p.nombre, platInicial || ""))?.nombre || platInicial || plataformaSel || catalogoActivo[0]?.nombre || "Netflix";
     const mIni = 1;
     setPlataformaSel(plat);
     setMesesVenta(mIni);
     setDiasVenta(30);
-    setNomClienteFinal("");
-    setTelClienteFinal("");
+    setNomClienteFinal(cuentaAnterior?.nombre_cliente_final || "");
+    setTelClienteFinal(cuentaAnterior?.telefono_cliente_final || "");
     setCorreoClienteInv("");
     setNombrePerfilSpotify("");
     setPrecioQueMePagaRev(String(obtenerPrecioFijoRevendedor(plat, mIni)));
@@ -394,15 +394,12 @@ export default function PortalRevendedor({
   const puedeRenovarCuenta = (s) =>
     Boolean(s?.matriz_id) && s.estado === "Activa" && esRenovablePlataforma(s.plataforma);
 
-  // Renovaciones: las que vencen hoy (0) o en 1 día (1), aunque las renueve el admin.
-  // ChatGPT, Prime y las demás no renovables no salen.
-  const seCortaPronto = (s) => {
-    if (s.estado !== "Activa" || !esRenovablePlataforma(s.plataforma)) return false;
-    const d = calcularDias(s.fecha_corte);
-    return d === 0 || d === 1;
-  };
-  const misRenovaciones = misVentas.filter(seCortaPronto);
-  const cortesProximos = [...misRenovaciones].sort((a, b) => calcularDias(a.fecha_corte) - calcularDias(b.fecha_corte));
+  const venceHoyOManana = (s) => s.estado === "Activa" && [0, 1].includes(calcularDias(s.fecha_corte));
+  // El aviso rojo de Ventas y Directorio es solo para las que se renuevan (ChatGPT y Prime no salen ahí)
+  const seCortaPronto = (s) => venceHoyOManana(s) && esRenovablePlataforma(s.plataforma);
+  // Renovaciones: todas las que vencen hoy o mañana, porque a todos los clientes se les avisa
+  const misRenovaciones = misVentas.filter(venceHoyOManana);
+  const cortesProximos = misVentas.filter(seCortaPronto).sort((a, b) => calcularDias(a.fecha_corte) - calcularDias(b.fecha_corte));
 
   // Cuentas vigentes que el admin cambió y el cliente todavía no sabe (columna de avisos_cambios.sql)
   const cambiosPorAvisar = misVentas.filter((s) => s.aviso_cambio && s.estado === "Activa" && calcularDias(s.fecha_corte) >= 0);
@@ -467,7 +464,16 @@ export default function PortalRevendedor({
       await recargarTodo(["suscripciones"]);
       return notificar("Este cliente ya está marcado como avisado.", "exito", false, true);
     }
-    enviarWhatsappDirecto(sub.telefono_cliente_final, generarAvisoRenovacion(sub, dias));
+    enviarWhatsappDirecto(sub.telefono_cliente_final, generarAvisoRenovacion(sub, dias, esRenovablePlataforma(sub.plataforma)));
+  };
+
+  const copiarAvisoRenovacion = async (sub, dias) => {
+    try {
+      await navigator.clipboard.writeText(generarAvisoRenovacion(sub, dias, esRenovablePlataforma(sub.plataforma)));
+      notificar("Aviso copiado. Cuando lo envíes, toca \"Avisado\".");
+    } catch {
+      notificar("No se pudo copiar el aviso.", "error");
+    }
   };
 
   const marcarAvisadoRevendedor = async (sub, estadoBool) => {
@@ -881,13 +887,7 @@ export default function PortalRevendedor({
         return false;
       }
       if (busqueda.trim()) {
-        const q = busqueda.trim().toLowerCase();
-        const coincide =
-          (s.nombre_cliente_final || "").toLowerCase().includes(q) ||
-          coincideBusquedaTelefono(s.telefono_cliente_final, q) ||
-          (s.correo_cuenta || "").toLowerCase().includes(q) ||
-          (s.plataforma || "").toLowerCase().includes(q);
-        if (!coincide) return false;
+        if (!coincideBusqueda(busqueda, [s.nombre_cliente_final, s.correo_cuenta, s.nombre_perfil, s.plataforma], [s.telefono_cliente_final])) return false;
       }
       return true;
     });
@@ -1281,7 +1281,15 @@ export default function PortalRevendedor({
           <div className="space-y-3">
             {ventasDirectorioFiltradas.length === 0 ? (
               <div className="bg-panel border border-edge-soft rounded-2xl p-8 text-center text-gray-400 text-xs">
-                No hay cuentas que coincidan con el filtro seleccionado.
+                <p>No hay cuentas que coincidan.</p>
+                {(filtroDiaDirectorio || filtroPlataformaDir !== "Todas") && (
+                  <button type="button" className="mt-3 px-3 py-2 bg-accent text-black font-bold rounded-xl cursor-pointer" onClick={() => {
+                    setFiltroDiaDirectorio("");
+                    setFiltroPlataformaDir("Todas");
+                  }}>
+                    Quitar fecha y plataforma{busqueda.trim() ? " y buscar en todas" : ""}
+                  </button>
+                )}
               </div>
             ) : (
               ventasDirectorioFiltradas.map((s) => {
@@ -1451,6 +1459,9 @@ export default function PortalRevendedor({
                         {s.plataforma}
                       </span>
                       <span className="ml-2 text-xs font-bold text-orange-400">{textoDias}</span>
+                      {!esRenovablePlataforma(s.plataforma) && (
+                        <span className="ml-2 text-xs text-gray-400">No se renueva · se vende cuenta nueva</span>
+                      )}
                       <p className="font-bold text-white text-sm mt-1">
                         Cliente: {s.nombre_cliente_final || "Sin nombre anotado"} — 📞{" "}
                         {s.telefono_cliente_final || "Sin número"}
@@ -1482,7 +1493,25 @@ export default function PortalRevendedor({
                         </button>
                       )}
 
-                      {puedeRenovarCuenta(s) ? (
+                      <button
+                        type="button"
+                        onClick={() => copiarAvisoRenovacion(s, dias)}
+                        className="px-3 py-1.5 bg-raised text-white border border-accent/40 font-bold rounded-xl text-xs flex items-center gap-1 cursor-pointer"
+                      >
+                        <Copy className="w-3.5 h-3.5" /> Copiar aviso
+                      </button>
+
+                      {!esRenovablePlataforma(s.plataforma) ? (
+                        <button
+                          type="button"
+                          onClick={() => bloqueadoPorDeuda
+                            ? notificar("⛔ Tienes 3 cuentas sin pagar al Admin.", "error")
+                            : abrirModalNuevaVenta(s.plataforma, s)}
+                          className="px-3 py-1.5 bg-amber-400 text-black font-bold rounded-xl text-xs flex items-center gap-1 cursor-pointer"
+                        >
+                          <PlusCircle className="w-3.5 h-3.5" /> Vender cuenta nueva
+                        </button>
+                      ) : puedeRenovarCuenta(s) ? (
                         <button
                           type="button"
                           onClick={() => abrirRenovarRev(s)}
@@ -1498,7 +1527,7 @@ export default function PortalRevendedor({
                     </div>
                   </div>
 
-                  <div className="flex justify-end pt-2 border-t border-edge-soft">
+                  {esRenovablePlataforma(s.plataforma) && <div className="flex justify-end pt-2 border-t border-edge-soft">
                     {confirmarNoRenuevaRevId === s.id ? (
                       <div className="flex items-center gap-2">
                         <span className="text-xs text-red-300 font-bold">
@@ -1528,7 +1557,7 @@ export default function PortalRevendedor({
                         <XCircle className="w-3.5 h-3.5" /> No va a renovar
                       </button>
                     )}
-                  </div>
+                  </div>}
                 </div>
               );
             })

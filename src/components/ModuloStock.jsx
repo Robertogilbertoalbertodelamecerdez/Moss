@@ -2,7 +2,7 @@
 import React, { useState, useEffect, useMemo, useRef } from "react";
 import { matrizVigente, diasHastaFecha, supabase, PLATAFORMAS, formatearFechaDMA, extraerFechaLocalISO } from "@/config";
 import { calcularCicloMatriz, describirRenovacionMatriz, leerHistorialAnteriorStock, limiteHistorialInicial } from "@/utils/ciclosMatriz";
-import { coincideBusquedaTelefono } from "@/utils/telefonos";
+import { coincideBusqueda } from "@/utils/telefonos";
 import { esRenovable } from "@/utils/renovables";
 import {
   calleDeMatriz,
@@ -1707,7 +1707,7 @@ export default function ModuloStock({
 
   const cantidadEnPapelera = matricesDelPropietario.filter((m) => m.en_papelera).length;
 
-  const textoBusquedaStock = busquedaStock.trim().toLowerCase();
+  const textoBusquedaStock = busquedaStock.trim();
   const matricesActivas =
     estadoVistaMatriz === "papelera"
       ? matricesDelPropietario.filter((m) => m.en_papelera)
@@ -1744,18 +1744,10 @@ export default function ModuloStock({
       }
       if (filtroPlatStock !== "Todas" && m.plataforma !== filtroPlatStock) return false;
       if (textoBusquedaStock) {
-        const q = textoBusquedaStock;
-        const coincideM =
-          (m.correo || "").toLowerCase().includes(q) ||
-          (m.plataforma || "").toLowerCase().includes(q) ||
-          (m.notas || "").toLowerCase().includes(q) ||
-          (m.nombre_proveedor || "").toLowerCase().includes(q);
-        const clientesDentro = (cuentasPorMatriz.get(m.id) || []).filter((s) => !s.en_papelera);
-        const coincideC = clientesDentro.some(
-          (s) => coincideBusquedaTelefono(s.telefono_cliente, q) || coincideBusquedaTelefono(s.telefono_cliente_final, q) ||
-            (s.nombre_cliente || "").toLowerCase().includes(q) || (s.nombre_cliente_final || "").toLowerCase().includes(q)
-        );
-        if (!coincideM && !coincideC) return false;
+        const coincideM = coincideBusqueda(textoBusquedaStock, [m.correo, m.plataforma, m.notas, m.nombre_proveedor]);
+        const coincideC = () => (cuentasPorMatriz.get(m.id) || []).some((s) => !s.en_papelera &&
+          coincideBusqueda(textoBusquedaStock, [s.nombre_cliente, s.nombre_cliente_final, s.nombre_perfil, m.plataforma], [s.telefono_cliente, s.telefono_cliente_final]));
+        if (!coincideM && !coincideC()) return false;
       }
       return true;
     });
@@ -2048,6 +2040,21 @@ export default function ModuloStock({
           })}
         </div>
       </div>
+
+      {textoBusquedaStock && matricesFiltradas.length === 0 && (
+        <div role="status" className="bg-panel border border-edge-soft rounded-2xl p-4 flex flex-wrap items-center gap-3 text-xs text-gray-300">
+          <span>Ninguna matriz con “{textoBusquedaStock}” en esta vista.</span>
+          {(filtroPlatStock !== "Todas" || filtroFechaCalendario || estadoVistaMatriz !== "activas") && (
+            <button type="button" className="px-3 py-1.5 rounded-xl bg-accent text-black font-bold cursor-pointer" onClick={() => {
+              setFiltroPlatStock("Todas");
+              setFiltroFechaCalendario("");
+              setEstadoVistaMatriz("activas");
+            }}>
+              Quitar filtros y buscar en todas
+            </button>
+          )}
+        </div>
+      )}
 
       <div className="space-y-6">
         {gruposPorCategoria.map(([nombreCategoria, listaCat]) => (

@@ -92,6 +92,8 @@ export default function ModuloVentas({
   suscripciones = [],
   linkWhatsappMoss = "",
   plataformasList = PLATAFORMAS,
+  ventaPreparada = null,
+  onVentaAbierta,
   recargarTodo,
   notificar
 }) {
@@ -397,6 +399,22 @@ export default function ModuloVentas({
     }
     setOrigen(cupos > 0 ? "stock" : "proveedor");
   };
+
+  // "Vender cuenta nueva" en Renovaciones abre la venta con el cliente y la plataforma puestos
+  useEffect(() => {
+    if (!ventaPreparada) return;
+    /* eslint-disable react-hooks/set-state-in-effect -- se aplica una sola vez al llegar desde Renovaciones */
+    setTelefono(ventaPreparada.telefono);
+    setNombreCliente(ventaPreparada.nombre);
+    seleccionarPlataforma(
+      plataformasList.find((p) => coincidePlataforma(p.nombre, ventaPreparada.plataforma))?.nombre || ventaPreparada.plataforma
+    );
+    setFechaVenta(obtenerFechaBoliviaISO());
+    setModalVentaAbierto(true);
+    /* eslint-enable react-hooks/set-state-in-effect */
+    onVentaAbierta?.();
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- solo depende de la venta que llega
+  }, [ventaPreparada]);
 
   const procesarTextoProveedor = (texto) => {
     setTextoProveedorCrudo(texto);

@@ -1,7 +1,7 @@
 "use client";
 import { esReventaSinCobro } from "@/utils/ventasRegistradas";
 import PedidosCodigo from "@/components/PedidosCodigo";
-import { esRenovable } from "@/utils/renovables";
+import { esClienteDirecto, esRenovable } from "@/utils/renovables";
 import { calcularGananciaVenta } from "@/utils/ganancia";
 import { actualizarTextoMovimientoMatriz, textoMovimientoMatriz } from "@/utils/ciclosMatriz";
 import { cobrarConReintentos } from "@/utils/cobrarRevendedor";
@@ -86,6 +86,7 @@ export default function MossCRM() {
   const [tabActiva, setTabActiva] = useState("ventas");
   const [paletaAbierta, setPaletaAbierta] = useState(false);
   // Búsqueda que llega desde la paleta al abrir Directorio o Stock
+  const [ventaPreparada, setVentaPreparada] = useState(null);
   const [busquedaDestino, setBusquedaDestino] = useState({ tab: null, texto: "", token: 0 });
   const [perfilesCreadosPorMatriz, setPerfilesCreadosPorMatriz] = useState({});
   const [nombreBilletera, setNombreBilletera] = useState("Yolo");
@@ -209,8 +210,8 @@ export default function MossCRM() {
     const [mRes, sRes, cRes, pRes, revRes, yRes, movRevRes, platRes, ajuRes, notRes, subAdmRes] = await Promise.all([
       pedir("matrices_stock")
         ? revId
-          ? supabase.from("matrices_stock").select("*, perfiles_matriz(*)").not("en_papelera", "is", true).order("creado_en", { ascending: false })
-          : supabase.from("matrices_stock").select("*, perfiles_matriz(*)").order("creado_en", { ascending: false })
+          ? leerTodasLasFilas(() => supabase.from("matrices_stock").select("*, perfiles_matriz(*)").not("en_papelera", "is", true).order("creado_en", { ascending: false }))
+          : leerTodasLasFilas(() => supabase.from("matrices_stock").select("*, perfiles_matriz(*)").order("creado_en", { ascending: false }))
         : vacio,
       pedir("suscripciones")
         ? leerTodasLasFilas(() => soloDelRevendedor(supabase.from("suscripciones").select("*")).order("creado_en", { ascending: false }), revId ? 1 : 2)
@@ -225,8 +226,8 @@ export default function MossCRM() {
       pedir("movimientos_yolo") ? leerTodasLasFilas(() => supabase.from("movimientos_yolo").select("*").order("fecha", { ascending: false }), 2) : vacio,
       pedir("movimientos_revendedor")
         ? revId
-          ? supabase.from("movimientos_revendedor").select("*").eq("revendedor_id", revId).order("fecha", { ascending: false })
-          : supabase.from("movimientos_revendedor").select("*").order("fecha", { ascending: false })
+          ? leerTodasLasFilas(() => supabase.from("movimientos_revendedor").select("*").eq("revendedor_id", revId).order("fecha", { ascending: false }))
+          : leerTodasLasFilas(() => supabase.from("movimientos_revendedor").select("*").order("fecha", { ascending: false }))
         : vacio,
       pedir("plataformas") ? supabase.from("plataformas").select("*").order("orden", { ascending: true }).order("creado_en", { ascending: true }) : vacio,
       pedir("ajustes_sistema") ? supabase.from("ajustes_sistema").select("*") : vacio,
@@ -966,9 +967,12 @@ export default function MossCRM() {
   const calcularDiasSafe = (fechaCorte) => diasHastaFecha(fechaCorte, hoyBolivia);
 
   const cantidadPorRenovar = misSuscripcionesPropias.filter((s) => {
-    if (s.en_papelera || !esRenovable(s.plataforma, plataformasList)) return false;
+    if (s.en_papelera) return false;
     if (s.estado && String(s.estado).trim().toLowerCase() !== "activa") return false;
     const dias = calcularDiasSafe(s.fecha_corte);
+    // Las no renovables solo cuentan mientras falte avisarle al cliente, hoy o mañana
+    if (!esRenovable(s.plataforma, plataformasList))
+      return esClienteDirecto(s) && !s.avisado_renovacion && (dias === 0 || dias === 1);
     const venceCliente = dias <= 3 && !s.avisado_renovacion;
     const venceProveedorIntermedio =
       s.fecha_renovacion_proveedor &&
@@ -1521,6 +1525,8 @@ export default function MossCRM() {
                 suscripciones={misSuscripcionesPropias}
                 linkWhatsappMoss={linkWhatsappMoss}
                 plataformasList={plataformasList}
+                ventaPreparada={ventaPreparada}
+                onVentaAbierta={() => setVentaPreparada(null)}
                 recargarTodo={recargarTodo}
                 notificar={notificar}
               />
@@ -1563,6 +1569,11 @@ export default function MossCRM() {
 
             {tabActiva === "renovaciones" && (
               <ModuloRenovaciones
+                onVenderNueva={(s) => {
+                  setVentaPreparada({ nombre: s.nombre_cliente || "", telefono: s.telefono_cliente || "", plataforma: s.plataforma });
+                  abrirEnSeccion("ventas");
+                }}
+                onBuscarEnDirectorio={(texto) => abrirEnSeccion("directorio", texto)}
                 plataformasList={plataformasList}
                 suscripciones={misSuscripcionesPropias}
                 matrices={matrices.filter((m) => (m.admin_propietario || "admin") === adminKeyActual)}

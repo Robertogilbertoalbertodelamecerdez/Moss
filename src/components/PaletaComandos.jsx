@@ -1,5 +1,5 @@
 "use client";
-import { coincideBusquedaTelefono } from "@/utils/telefonos";
+import { coincideBusqueda, normalizarBusqueda as normalizar } from "@/utils/telefonos";
 import React, { useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import {
   Search,
@@ -15,15 +15,7 @@ import {
 } from "lucide-react";
 import { diasHastaFecha, formatearFechaDMA } from "@/config";
 
-// Quita tildes y pasa a minúsculas para buscar sin importar cómo se escribió
-const normalizar = (txt) =>
-  String(txt ?? "")
-    .normalize("NFD")
-    .replace(/[̀-ͯ]/g, "")
-    .toLowerCase()
-    .trim();
-
-const contiene = (campos, q) => campos.some((c) => normalizar(c).includes(q));
+const contiene = (campos, q) => coincideBusqueda(q, campos);
 
 function EtiquetaDias({ dias }) {
   if (dias === 999) return null;
@@ -127,25 +119,12 @@ export default function PaletaComandos({
     }
 
     // Cuentas de clientes
-    suscripciones
-      .filter(
-        (s) =>
-          !s.en_papelera &&
-          (coincideBusquedaTelefono(s.telefono_cliente, q) ||
-          coincideBusquedaTelefono(s.telefono_cliente_final, q) ||
-          contiene(
-            [
-              s.nombre_cliente,
-              s.nombre_cliente_final,
-              s.correo_cuenta,
-              s.nombre_perfil,
-              s.pin_perfil,
-              s.plataforma,
-              s.nombre_proveedor
-            ],
-            q
-          ))
-      )
+    const cuentas = suscripciones.filter((s) => !s.en_papelera && coincideBusqueda(
+      q,
+      [s.nombre_cliente, s.nombre_cliente_final, s.correo_cuenta, s.nombre_perfil, s.pin_perfil, s.plataforma, s.nombre_proveedor],
+      [s.telefono_cliente, s.telefono_cliente_final]
+    ));
+    cuentas
       // Primero las activas y por vencer pronto; al final las vencidas o dadas de baja
       .map((s) => {
         const dias = diasHastaFecha(s.fecha_corte);
@@ -165,6 +144,16 @@ export default function PaletaComandos({
         })
       );
 
+    if (cuentas.length > 8)
+      lista.push({
+        tipo: "accion",
+        id: "s-todas",
+        grupo: "Cuentas de clientes",
+        label: `Ver las ${cuentas.length} cuentas en Directorio`,
+        Icono: Search,
+        ejecutar: () => onAbrirEn("directorio", q)
+      });
+
     // Matrices
     matrices
       .filter((m) => !m.en_papelera && contiene([m.correo, m.plataforma, m.nombre_proveedor, m.notas], q))
@@ -181,7 +170,7 @@ export default function PaletaComandos({
 
     // Revendedores
     revendedores
-      .filter((r) => contiene([r.nombre, r.usuario], q) || coincideBusquedaTelefono(r.telefono, q))
+      .filter((r) => coincideBusqueda(q, [r.nombre, r.usuario], [r.telefono]))
       .slice(0, 4)
       .forEach((r) =>
         lista.push({

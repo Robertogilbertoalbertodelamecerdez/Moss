@@ -7,7 +7,7 @@ import { matrizVigente, diasHastaFecha,
   sumarDiasBoliviaISO,
   extraerFechaLocalISO
 } from "@/config";
-import { esRenovable } from "@/utils/renovables";
+import { esClienteDirecto, esRenovable } from "@/utils/renovables";
 import { enlaceCodigo } from "@/utils/enlaceCodigo";
 import { liberarPerfil } from "@/utils/perfiles";
 import { generarAvisoRenovacion } from "@/utils/avisosRenovacion";
@@ -15,7 +15,7 @@ import { guardarRenovacion } from "@/utils/renovarSuscripcion";
 import SelectorPerfilRevender from "@/components/SelectorPerfilRevender";
 import { datosDelPerfil, perfilesParaRevender } from "@/utils/perfilRenovacion";
 import { extraerDatosProveedor } from "@/utils/extractorProveedor";
-import { coincideBusquedaTelefono } from "@/utils/telefonos";
+import { coincideBusqueda } from "@/utils/telefonos";
 import {
   generarMensajeRenovado,
   enviarWhatsappDirecto
@@ -29,20 +29,17 @@ import {
   Truck,
   Send,
   Layers,
-  Search
+  Search,
+  ShoppingCart
 } from "lucide-react";
-
-function esClienteDirecto(suscripcion) {
-  const tipo = String(suscripcion.tipo_comprador || "").trim().toLowerCase();
-  return (!tipo || tipo === "cliente") && !suscripcion.revendedor_id &&
-    !suscripcion.nombre_cliente_final && !suscripcion.telefono_cliente_final;
-}
 
 export default function ModuloRenovaciones({
   suscripciones = [],
   matrices = [],
   proveedores = [],
   plataformasList = [],
+  onVenderNueva,
+  onBuscarEnDirectorio,
   recargarTodo,
   notificar
 }) {
@@ -74,8 +71,10 @@ export default function ModuloRenovaciones({
     !estado || String(estado).trim().toLowerCase() === "activa";
 
   const subsActivasDirectas = suscripciones.filter(
-    (s) => !s.en_papelera && estaActiva(s.estado) && esClienteDirecto(s) && esRenovable(s.plataforma, plataformasList)
+    (s) => !s.en_papelera && estaActiva(s.estado) && esClienteDirecto(s)
   );
+  // ChatGPT, Prime y las no renovables también se avisan; para seguir se vende una cuenta nueva
+  const seRenueva = (s) => esRenovable(s.plataforma, plataformasList);
 
   const subsPorVencer = subsActivasDirectas
     .filter((s) => {
@@ -84,7 +83,7 @@ export default function ModuloRenovaciones({
     });
 
   const subsProveedorPorRenovar = subsActivasDirectas.filter((s) => {
-    if (!s.fecha_renovacion_proveedor) return false;
+    if (!s.fecha_renovacion_proveedor || !seRenueva(s)) return false;
     const fProv = extraerFechaLocalISO(s.fecha_renovacion_proveedor);
     const fCorte = extraerFechaLocalISO(s.fecha_corte);
     if (fProv >= fCorte) return false;
@@ -252,12 +251,9 @@ export default function ModuloRenovaciones({
   ];
   const bandeja = bandejas.find((item) => item.id === subTab);
   const viendoProveedores = subTab === "proveedores_largos";
-  const consulta = busqueda.trim().toLowerCase();
-  const listaMostrar = bandeja.cuentas.filter((s) => !consulta ||
-    [s.nombre_cliente, s.plataforma, s.correo_cuenta, s.nombre_proveedor]
-      .some((valor) => String(valor || "").toLowerCase().includes(consulta)) ||
-    coincideBusquedaTelefono(s.telefono_cliente, consulta)
-  );
+  const consulta = busqueda.trim();
+  const listaMostrar = bandeja.cuentas.filter((s) =>
+    coincideBusqueda(consulta, [s.nombre_cliente, s.plataforma, s.correo_cuenta, s.nombre_proveedor], [s.telefono_cliente]));
   const grupos = [0, 1].map((dias) => ({
     dias,
     titulo: dias === 0 ? "Hoy" : "Mañana",
@@ -302,12 +298,20 @@ export default function ModuloRenovaciones({
       </div>
 
       {listaMostrar.length === 0 ? (
-        <p className="rounded-2xl border border-edge-soft bg-panel p-8 text-center text-sm text-gray-400">
-          {consulta ? "No hay coincidencias en esta bandeja." : viendoProveedores
+        <div className="rounded-2xl border border-edge-soft bg-panel p-8 text-center text-sm text-gray-400">
+          {consulta ? (
+            <>
+              <p>Aquí solo se busca entre tus clientes de hoy y mañana.</p>
+              <button type="button" onClick={() => onBuscarEnDirectorio?.(consulta)}
+                className="mt-3 rounded-xl bg-accent px-3 py-2 text-xs font-bold text-black cursor-pointer">
+                Buscar “{consulta}” en todo el Directorio
+              </button>
+            </>
+          ) : viendoProveedores
             ? "No hay pagos a proveedores para hoy o mañana."
             : subTab === "avisados" ? "Aún no marcaste clientes como avisados para hoy o mañana."
               : "No hay clientes pendientes de avisar para hoy o mañana."}
-        </p>
+        </div>
       ) : grupos.filter((grupo) => grupo.cuentas.length > 0).map(({ dias, titulo, fecha, cuentas }) => (
         <section key={fecha} aria-labelledby={`renovaciones-${fecha}`} className="space-y-2">
           <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1 border-b border-edge-soft pb-2">
@@ -357,6 +361,7 @@ export default function ModuloRenovaciones({
                     <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs">
                       <span className="font-semibold text-accent">{s.plataforma}</span>
                       {telefono && <span className="font-mono text-gray-300">{telefono}</span>}
+                      {!seRenueva(s) && <span className="rounded-md border border-edge px-1.5 py-0.5 text-gray-300">No se renueva · cuenta nueva</span>}
                       {s.avisado_renovacion && <span className="text-emerald-300">Avisado</span>}
                     </p>
                     <p className="break-all text-xs text-gray-300">
@@ -377,7 +382,7 @@ export default function ModuloRenovaciones({
                   <div className="flex flex-wrap gap-2">
                     <button type="button" onClick={async () => {
                       try {
-                        await navigator.clipboard.writeText(generarAvisoRenovacion(s, dias));
+                        await navigator.clipboard.writeText(generarAvisoRenovacion(s, dias, seRenueva(s)));
                         notificar("Aviso de renovación copiado");
                       } catch {
                         notificar("No se pudo copiar el aviso de renovación.", "error");
@@ -385,7 +390,7 @@ export default function ModuloRenovaciones({
                     }} className="flex items-center gap-1 rounded-xl border border-edge bg-raised px-3 py-1.5 text-xs font-semibold text-gray-200 cursor-pointer">
                       <Copy className="w-3.5 h-3.5" /> Copiar aviso
                     </button>
-                    <button type="button" onClick={() => enviarWhatsappDirecto(telefono, generarAvisoRenovacion(s, dias))}
+                    <button type="button" onClick={() => enviarWhatsappDirecto(telefono, generarAvisoRenovacion(s, dias, seRenueva(s)))}
                       className="flex items-center gap-1 rounded-xl bg-accent px-3 py-1.5 text-xs font-bold text-black cursor-pointer">
                       <Send className="w-3.5 h-3.5" /> WhatsApp
                     </button>
@@ -397,11 +402,18 @@ export default function ModuloRenovaciones({
                     className="flex items-center gap-1 rounded-xl border border-edge px-3 py-1.5 text-xs font-semibold text-gray-200 hover:bg-raised cursor-pointer">
                     <Check className="w-3.5 h-3.5" /> {s.avisado_renovacion ? "Desmarcar aviso" : "Marcar avisado"}
                   </button>
-                  <button type="button" onClick={() => abrirModalRenovar(s)}
-                    className="flex items-center gap-1 rounded-xl border border-accent/40 bg-raised px-3 py-1.5 text-xs font-semibold text-accent cursor-pointer">
-                    <RefreshCw className="w-3.5 h-3.5" /> Renovar
-                  </button>
-                  {confirmandoNoRenuevaId === s.id ? (
+                  {seRenueva(s) ? (
+                    <button type="button" onClick={() => abrirModalRenovar(s)}
+                      className="flex items-center gap-1 rounded-xl border border-accent/40 bg-raised px-3 py-1.5 text-xs font-semibold text-accent cursor-pointer">
+                      <RefreshCw className="w-3.5 h-3.5" /> Renovar
+                    </button>
+                  ) : (
+                    <button type="button" onClick={() => onVenderNueva?.(s)}
+                      className="flex items-center gap-1 rounded-xl border border-accent/40 bg-raised px-3 py-1.5 text-xs font-semibold text-accent cursor-pointer">
+                      <ShoppingCart className="w-3.5 h-3.5" /> Vender cuenta nueva
+                    </button>
+                  )}
+                  {!seRenueva(s) ? null : confirmandoNoRenuevaId === s.id ? (
                     <div className="ml-auto flex gap-1.5">
                       <button type="button" onClick={() => ejecutarNoVaARenovar(s)} className="rounded-lg bg-red-600 px-2.5 py-1 text-xs font-bold text-white cursor-pointer">Sí, liberar</button>
                       <button type="button" onClick={() => setConfirmandoNoRenuevaId(null)} className="rounded-lg bg-gray-800 px-2.5 py-1 text-xs cursor-pointer">Cancelar</button>
